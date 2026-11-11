@@ -55,6 +55,22 @@ class SqlitePreferencesRepository implements PreferencesRepository {
   }
 
   @override
+  Future<AppPreferences> setNovelTextSize(double size) {
+    if (!AppPreferences.novelTextSizes.contains(size)) {
+      throw const StorageFailure(StorageFailureKind.invalidData);
+    }
+    return _set('novel.textSize', '$size');
+  }
+
+  @override
+  Future<AppPreferences> setNovelLineHeight(double height) {
+    if (!AppPreferences.novelLineHeights.contains(height)) {
+      throw const StorageFailure(StorageFailureKind.invalidData);
+    }
+    return _set('novel.lineHeight', '$height');
+  }
+
+  @override
   Future<AppPreferences> acceptDisclaimer() =>
       _set('app.disclaimer.accepted', 'true');
 
@@ -103,7 +119,21 @@ class SqlitePreferencesRepository implements PreferencesRepository {
     if (volume == null || !volume.isFinite || volume < 0 || volume > 1) {
       throw const StorageFailure(StorageFailureKind.invalidData);
     }
+    // Any value in a sane range reads back, so a step a newer build adds
+    // still opens here; anything else is damage and fails like the rest.
+    double ranged(String key, double min, double max, double fallback) {
+      final raw = values[key];
+      if (raw == null) return fallback;
+      final value = double.tryParse(raw);
+      if (value == null || !value.isFinite || value < min || value > max) {
+        throw const StorageFailure(StorageFailureKind.invalidData);
+      }
+      return value;
+    }
+
     return AppPreferences(
+      novelTextSize: ranged('novel.textSize', 12, 28, 17),
+      novelLineHeight: ranged('novel.lineHeight', 1.2, 2.6, 1.85),
       musicVolume: volume,
       musicLoudnessEnabled: values['music.loudness'] != 'false',
       appearance: matched ?? AppAppearance.system,

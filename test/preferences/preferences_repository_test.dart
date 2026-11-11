@@ -43,6 +43,33 @@ void main() {
     },
   );
 
+  test('reading size and spacing save as steps and read back in range', () async {
+    final db = MemoryLocalDatabase();
+    addTearDown(db.close);
+    final repository = SqlitePreferencesRepository(db);
+    final defaults = await repository.load();
+    expect((defaults.novelTextSize, defaults.novelLineHeight), (17, 1.85));
+    await repository.setNovelTextSize(21);
+    final saved = await repository.setNovelLineHeight(2.1);
+    expect((saved.novelTextSize, saved.novelLineHeight), (21, 2.1));
+    expect(() => repository.setNovelTextSize(18), throwsA(isA<StorageFailure>()));
+    // A newer build's step still reads; a damaged value does not.
+    await db.batch(const [
+      SqlStatement('UPDATE preferences SET value = ? WHERE key = ?', [
+        '23',
+        'novel.textSize',
+      ]),
+    ], write: true);
+    expect((await repository.load()).novelTextSize, 23);
+    await db.batch(const [
+      SqlStatement('UPDATE preferences SET value = ? WHERE key = ?', [
+        'huge',
+        'novel.textSize',
+      ]),
+    ], write: true);
+    await expectLater(repository.load(), throwsA(isA<StorageFailure>()));
+  });
+
   test(
     'invalid known settings surface an error rather than silently resetting them',
     () async {

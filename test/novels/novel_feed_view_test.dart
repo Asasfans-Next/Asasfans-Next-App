@@ -6,6 +6,8 @@ import 'package:asasfans_next/shared/widgets/app_controls.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/preferences_fixture.dart';
+
 NovelSummary _summary(String tid, {NovelRating rating = NovelRating.sfw}) =>
     NovelSummary(
       id: 'w$tid',
@@ -91,7 +93,10 @@ void main() {
     final repository = _Repository();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [novelRepositoryProvider.overrideWithValue(repository)],
+        overrides: [
+          novelRepositoryProvider.overrideWithValue(repository),
+          offlinePreferences(),
+        ],
         child: const MaterialApp(home: Scaffold(body: NovelFeedView())),
       ),
     );
@@ -230,6 +235,15 @@ void main() {
     expect(find.textContaining('正文第一段'), findsOneWidget);
     expect(find.byType(Divider), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    double bodySize() =>
+        tester.widget<Text>(find.textContaining('正文第一段')).style!.fontSize!;
+    expect(bodySize(), 17);
+    await tester.tap(find.byTooltip('阅读设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('特大'));
+    await tester.pumpAndSettle();
+    expect(bodySize(), 21);
   });
 
   testWidgets('an R18 work shows warnings and links, never text', (

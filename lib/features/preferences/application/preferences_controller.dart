@@ -89,6 +89,11 @@ class PreferencesController extends StateNotifier<PreferencesState> {
   Future<bool> setMusicVolume(double value) =>
       _write(() => _repository.setMusicVolume(value));
 
+  Future<bool> setNovelTextSize(double value) =>
+      _write(() => _repository.setNovelTextSize(value));
+  Future<bool> setNovelLineHeight(double value) =>
+      _write(() => _repository.setNovelLineHeight(value));
+
   Future<bool> acceptDisclaimer() => _write(_repository.acceptDisclaimer);
 
   Future<bool> _write(Future<AppPreferences> Function() action) {

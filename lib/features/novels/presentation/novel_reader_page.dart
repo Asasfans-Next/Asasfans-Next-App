@@ -10,7 +10,10 @@ import '../../../shared/widgets/member_tone.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_panel.dart';
 import '../../content/presentation/content_images.dart';
+import '../../preferences/application/preferences_controller.dart';
+import '../../preferences/domain/app_preferences.dart';
 import '../../../shared/widgets/feed_scroll_view.dart';
 import '../application/novel_providers.dart';
 import '../domain/novel_repository.dart';
@@ -59,11 +62,26 @@ class NovelReaderPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(novelDetailProvider(item.sourceTid));
     final source = item.sourceUrl;
+    final settings = ref.watch(
+      preferencesControllerProvider.select(
+        (s) => (s.values.novelTextSize, s.values.novelLineHeight),
+      ),
+    );
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppPageBar(
         title: Text(item.title.isEmpty ? '小说' : item.title),
         actions: [
+          AppButton.icon(
+            tooltip: '阅读设置',
+            icon: const Icon(Icons.format_size_rounded),
+            onPressed: () => showAppPanel<void>(
+              context: context,
+              maxWidth: 480,
+              heightFactor: .45,
+              builder: (_) => const _ReadingSettings(),
+            ),
+          ),
           if (source != null)
             AppButton.icon(
               tooltip: '打开豆瓣原帖',
@@ -76,7 +94,11 @@ class NovelReaderPage extends ConsumerWidget {
       body: Builder(
         builder: (context) => detail.when(
           skipLoadingOnRefresh: false,
-          data: (value) => _NovelReader(detail: value),
+          data: (value) => _NovelReader(
+            detail: value,
+            textSize: settings.$1,
+            lineHeight: settings.$2,
+          ),
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) {
             final failure = error is ApiFailure ? error : null;
@@ -94,9 +116,69 @@ class NovelReaderPage extends ConsumerWidget {
   }
 }
 
+/// Text size and line spacing for reading, saved with the preferences.
+class _ReadingSettings extends ConsumerWidget {
+  const _ReadingSettings();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(preferencesControllerProvider);
+    final controller = ref.read(preferencesControllerProvider.notifier);
+    final theme = Theme.of(context);
+    Widget label(String text) => Padding(
+      padding: const EdgeInsets.only(top: 18, bottom: 8),
+      child: Text(text, style: theme.textTheme.titleSmall),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const AppPanelHeader(title: '阅读设置'),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            children: [
+              label('字号'),
+              AppSegments<double>(
+                values: AppPreferences.novelTextSizes,
+                labelOf: (size) => switch (size) {
+                  15 => '小',
+                  17 => '标准',
+                  19 => '大',
+                  _ => '特大',
+                },
+                selected: state.values.novelTextSize,
+                onChanged: state.canEdit ? controller.setNovelTextSize : null,
+              ),
+              label('行距'),
+              AppSegments<double>(
+                values: AppPreferences.novelLineHeights,
+                labelOf: (height) => switch (height) {
+                  1.6 => '紧凑',
+                  1.85 => '标准',
+                  _ => '宽松',
+                },
+                selected: state.values.novelLineHeight,
+                onChanged: state.canEdit
+                    ? controller.setNovelLineHeight
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _NovelReader extends StatelessWidget {
-  const _NovelReader({required this.detail});
+  const _NovelReader({
+    required this.detail,
+    required this.textSize,
+    required this.lineHeight,
+  });
   final NovelDetail detail;
+  final double textSize;
+  final double lineHeight;
 
   static const _measure = 720.0;
 
@@ -117,7 +199,13 @@ class _NovelReader extends StatelessWidget {
           itemBuilder: (context, index) {
             if (index < header.length) return header[index];
             index -= header.length;
-            if (index < blocks.length) return _BlockView(block: blocks[index]);
+            if (index < blocks.length) {
+              return _BlockView(
+                block: blocks[index],
+                textSize: textSize,
+                lineHeight: lineHeight,
+              );
+            }
             return tail[index - blocks.length];
           },
         ),
@@ -220,15 +308,21 @@ class _NovelReader extends StatelessWidget {
 }
 
 class _BlockView extends StatelessWidget {
-  const _BlockView({required this.block});
+  const _BlockView({
+    required this.block,
+    required this.textSize,
+    required this.lineHeight,
+  });
   final NovelBlock block;
+  final double textSize;
+  final double lineHeight;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final body = theme.textTheme.bodyLarge?.copyWith(
-      fontSize: 17,
-      height: 1.85,
+      fontSize: textSize,
+      height: lineHeight,
       letterSpacing: .2,
     );
     return switch (block) {
@@ -261,7 +355,7 @@ class _BlockView extends StatelessWidget {
         child: Text(
           text,
           style: body?.copyWith(
-            fontSize: 16,
+            fontSize: textSize - 1,
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),

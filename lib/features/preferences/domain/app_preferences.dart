@@ -22,6 +22,8 @@ class AppPreferences {
     this.disclaimerAccepted = false,
     this.musicLoudnessEnabled = true,
     this.musicVolume = .6,
+    this.novelTextSize = 17,
+    this.novelLineHeight = 1.85,
   });
   final AppAppearance appearance;
   final AppMaterial material;
@@ -34,87 +36,66 @@ class AppPreferences {
   final bool musicLoudnessEnabled;
   final double musicVolume;
 
+  /// The reader's body text, in logical pixels before the system's own
+  /// text scale, and its line height; each one of the steps below.
+  final double novelTextSize;
+  final double novelLineHeight;
+  static const novelTextSizes = [15.0, 17.0, 19.0, 21.0];
+  static const novelLineHeights = [1.6, 1.85, 2.1];
+
   GlassChoice get glass => material == AppMaterial.clear
       ? GlassChoice.smooth
       : visualGlass
       ? GlassChoice.visual
       : GlassChoice.auto;
 
-  AppPreferences withGlass(GlassChoice value) => AppPreferences(
-    musicVolume: musicVolume,
-    musicLoudnessEnabled: musicLoudnessEnabled,
-    appearance: appearance,
+  AppPreferences _copy({
+    AppAppearance? appearance,
+    AppMaterial? material,
+    bool? visualGlass,
+    Set<HomeSection>? hiddenHomeSections,
+    bool? disclaimerAccepted,
+    bool? musicLoudnessEnabled,
+    double? musicVolume,
+    double? novelTextSize,
+    double? novelLineHeight,
+  }) => AppPreferences(
+    appearance: appearance ?? this.appearance,
+    material: material ?? this.material,
+    visualGlass: visualGlass ?? this.visualGlass,
+    hiddenHomeSections: hiddenHomeSections ?? this.hiddenHomeSections,
+    disclaimerAccepted: disclaimerAccepted ?? this.disclaimerAccepted,
+    musicLoudnessEnabled: musicLoudnessEnabled ?? this.musicLoudnessEnabled,
+    musicVolume: musicVolume ?? this.musicVolume,
+    novelTextSize: novelTextSize ?? this.novelTextSize,
+    novelLineHeight: novelLineHeight ?? this.novelLineHeight,
+  );
+
+  AppPreferences withGlass(GlassChoice value) => _copy(
     material: value == GlassChoice.smooth
         ? AppMaterial.clear
         : AppMaterial.liquid,
     visualGlass: value == GlassChoice.visual,
-    hiddenHomeSections: hiddenHomeSections,
-    disclaimerAccepted: disclaimerAccepted,
   );
   bool shows(HomeSection section) => !hiddenHomeSections.contains(section);
 
-  AppPreferences withAppearance(AppAppearance value) => AppPreferences(
-    musicVolume: musicVolume,
-    musicLoudnessEnabled: musicLoudnessEnabled,
-    appearance: value,
-    material: material,
-    visualGlass: visualGlass,
-    hiddenHomeSections: hiddenHomeSections,
-    disclaimerAccepted: disclaimerAccepted,
+  AppPreferences withAppearance(AppAppearance value) =>
+      _copy(appearance: value);
+  AppPreferences withMaterial(AppMaterial value) => _copy(material: value);
+  AppPreferences withSection(HomeSection section, bool visible) => _copy(
+    hiddenHomeSections: Set.unmodifiable(
+      visible
+          ? ({...hiddenHomeSections}..remove(section))
+          : {...hiddenHomeSections, section},
+    ),
   );
-  AppPreferences withMaterial(AppMaterial value) => AppPreferences(
-    musicVolume: musicVolume,
-    musicLoudnessEnabled: musicLoudnessEnabled,
-    appearance: appearance,
-    material: value,
-    visualGlass: visualGlass,
-    hiddenHomeSections: hiddenHomeSections,
-    disclaimerAccepted: disclaimerAccepted,
-  );
-  AppPreferences withSection(HomeSection section, bool visible) =>
-      AppPreferences(
-        musicVolume: musicVolume,
-        musicLoudnessEnabled: musicLoudnessEnabled,
-        appearance: appearance,
-        material: material,
-        visualGlass: visualGlass,
-        disclaimerAccepted: disclaimerAccepted,
-        hiddenHomeSections: Set.unmodifiable(
-          visible
-              ? ({...hiddenHomeSections}..remove(section))
-              : {...hiddenHomeSections, section},
-        ),
-      );
-
-  AppPreferences withMusicLoudnessEnabled(bool value) => AppPreferences(
-    appearance: appearance,
-    material: material,
-    visualGlass: visualGlass,
-    hiddenHomeSections: hiddenHomeSections,
-    disclaimerAccepted: disclaimerAccepted,
-    musicLoudnessEnabled: value,
-    musicVolume: musicVolume,
-  );
-
-  AppPreferences withMusicVolume(double value) => AppPreferences(
-    appearance: appearance,
-    material: material,
-    visualGlass: visualGlass,
-    hiddenHomeSections: hiddenHomeSections,
-    disclaimerAccepted: disclaimerAccepted,
-    musicLoudnessEnabled: musicLoudnessEnabled,
-    musicVolume: value,
-  );
-
-  AppPreferences withDisclaimerAccepted() => AppPreferences(
-    musicVolume: musicVolume,
-    musicLoudnessEnabled: musicLoudnessEnabled,
-    appearance: appearance,
-    material: material,
-    visualGlass: visualGlass,
-    hiddenHomeSections: hiddenHomeSections,
-    disclaimerAccepted: true,
-  );
+  AppPreferences withMusicLoudnessEnabled(bool value) =>
+      _copy(musicLoudnessEnabled: value);
+  AppPreferences withMusicVolume(double value) => _copy(musicVolume: value);
+  AppPreferences withNovelTextSize(double value) => _copy(novelTextSize: value);
+  AppPreferences withNovelLineHeight(double value) =>
+      _copy(novelLineHeight: value);
+  AppPreferences withDisclaimerAccepted() => _copy(disclaimerAccepted: true);
 }
 
 abstract interface class PreferencesRepository {
@@ -130,4 +111,6 @@ abstract interface class PreferencesRepository {
   Future<AppPreferences> acceptDisclaimer();
   Future<AppPreferences> setMusicLoudnessEnabled(bool enabled);
   Future<AppPreferences> setMusicVolume(double volume);
+  Future<AppPreferences> setNovelTextSize(double size);
+  Future<AppPreferences> setNovelLineHeight(double height);
 }

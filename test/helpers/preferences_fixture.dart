@@ -31,6 +31,20 @@ class MemoryPreferencesRepository implements PreferencesRepository {
   }
 
   @override
+  Future<AppPreferences> setNovelTextSize(double size) async {
+    if (failure != null) throw failure!;
+    writes++;
+    return values = values.withNovelTextSize(size);
+  }
+
+  @override
+  Future<AppPreferences> setNovelLineHeight(double height) async {
+    if (failure != null) throw failure!;
+    writes++;
+    return values = values.withNovelLineHeight(height);
+  }
+
+  @override
   Future<AppPreferences> load() async {
     if (failure != null) throw failure!;
     return values;
