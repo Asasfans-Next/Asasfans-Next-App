@@ -262,6 +262,58 @@ class MusicShuffleButton extends StatelessWidget {
   );
 }
 
+/// The sleep timer: a moon while it is off, the time left once it is on.
+class MusicSleepButton extends StatelessWidget {
+  const MusicSleepButton({super.key, required this.handler});
+  final MusicAudioHandler handler;
+
+  @override
+  Widget build(BuildContext context) {
+    final left = handler.sleepAt?.difference(DateTime.now());
+    final label = handler.sleepAfterSong
+        ? '播完这首'
+        : left == null
+        ? null
+        : '${math.max(1, (left.inSeconds / 60).ceil())} 分钟';
+    return MenuAnchor(
+      menuChildren: [
+        for (final minutes in const [15, 30, 60, 90])
+          MenuItemButton(
+            onPressed: () =>
+                handler.setSleepTimer(Duration(minutes: minutes)),
+            child: Text('$minutes 分钟后停止'),
+          ),
+        MenuItemButton(
+          onPressed: () => handler.setSleepTimer(null, afterSong: true),
+          child: const Text('播完这首停止'),
+        ),
+        if (label != null)
+          MenuItemButton(
+            onPressed: () => handler.setSleepTimer(null),
+            child: const Text('关闭定时'),
+          ),
+      ],
+      builder: (context, menu, _) {
+        void toggle() => menu.isOpen ? menu.close() : menu.open();
+        return label == null
+            ? AppButton.icon(
+                tooltip: '定时停止',
+                onPressed: toggle,
+                icon: const Icon(Icons.bedtime_outlined),
+              )
+            : AppButton.withIcon(
+                onPressed: toggle,
+                icon: const Icon(Icons.bedtime_rounded),
+                label: Text(
+                  label,
+                  style: const TextStyle(fontFeatures: AppTheme.tabular),
+                ),
+              );
+      },
+    );
+  }
+}
+
 class MusicRepeatButton extends StatelessWidget {
   const MusicRepeatButton({super.key, required this.handler});
   final MusicAudioHandler handler;

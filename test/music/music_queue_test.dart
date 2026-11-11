@@ -52,6 +52,27 @@ void main() {
     expect(file.existsSync(), isFalse);
   });
 
+  testWidgets('the sleep timer runs out once and can wait for the song', (
+    tester,
+  ) async {
+    final handler = MusicAudioHandler(MusicStreamRepository(Dio()));
+    addTearDown(handler.dispose);
+    handler.restore([_song('1')], index: 0);
+    handler.setSleepTimer(const Duration(minutes: 15));
+    expect(handler.sleepAt, isNotNull);
+    await tester.pump(const Duration(minutes: 14));
+    expect(handler.sleepAt, isNotNull);
+    await tester.pump(const Duration(minutes: 1));
+    expect(handler.sleepAt, isNull);
+
+    handler.setSleepTimer(null, afterSong: true);
+    expect((handler.sleepAt, handler.sleepAfterSong), (null, true));
+    handler.setSleepTimer(const Duration(minutes: 30));
+    expect(handler.sleepAfterSong, isFalse);
+    handler.setSleepTimer(null);
+    expect((handler.sleepAt, handler.sleepAfterSong), (null, false));
+  });
+
   test('a damaged saved queue is ignored', () async {
     final dir = await Directory.systemTemp.createTemp('asasfans-queue-');
     addTearDown(() => dir.delete(recursive: true));

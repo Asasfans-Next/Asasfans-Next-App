@@ -44,6 +44,32 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
 
   /// Changes whenever the songs in the queue change, for whoever keeps it.
   int queueRevision = 0;
+
+  /// When the sleep timer pauses playback, or, with [sleepAfterSong], the
+  /// end of the current song. For this run only.
+  DateTime? get sleepAt => _sleepAt;
+  DateTime? _sleepAt;
+  bool get sleepAfterSong => _sleepAfterSong;
+  bool _sleepAfterSong = false;
+  Timer? _sleepTimer;
+
+  /// Pauses after [after], or at the end of this song with [afterSong];
+  /// neither turns the timer off.
+  void setSleepTimer(Duration? after, {bool afterSong = false}) {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    _sleepAt = after == null ? null : DateTime.now().add(after);
+    _sleepAfterSong = after == null && afterSong;
+    if (after != null) {
+      _sleepTimer = Timer(after, () {
+        _sleepTimer = null;
+        _sleepAt = null;
+        unawaited(pause());
+        notifyListeners();
+      });
+    }
+    notifyListeners();
+  }
   Duration get duration =>
       _engine?.duration ?? current?.duration ?? Duration.zero;
   bool get loading => _loading;
@@ -375,6 +401,19 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   }
 
   Future<void> _completed() async {
+    if (_sleepAfterSong) {
+      // Rests on the next song, so 播放 goes on from there.
+      _sleepAfterSong = false;
+      final next = _nextIndex;
+      if (next != null) {
+        _index = next;
+        _resumeAt = Duration.zero;
+        mediaItem.add(_media(_tracks[next]));
+      }
+      await _engine?.stop();
+      _publish();
+      return;
+    }
     if (_repeat == AudioServiceRepeatMode.one) {
       await seek(Duration.zero);
       await play();
@@ -558,6 +597,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   void dispose() {
     _disposed = true;
     _generation++;
+    _sleepTimer?.cancel();
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
     }

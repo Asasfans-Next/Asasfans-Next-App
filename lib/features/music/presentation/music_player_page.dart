@@ -35,6 +35,7 @@ class MusicPlayerPage extends ConsumerWidget {
           icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 28),
         ),
         actions: [
+          if (track != null) MusicSleepButton(handler: handler),
           // A wide window shows the queue beside the player instead.
           if (track != null &&
               MediaQuery.sizeOf(context).width -
