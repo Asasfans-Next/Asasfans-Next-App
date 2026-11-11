@@ -58,8 +58,9 @@ Map<String, dynamic> _notice(String id, {List<String> platforms = const []}) =>
 
 Map<String, dynamic> _policy([String platform = 'android']) => {
   'platform': platform,
-  'recommendedVersion': '3.1.5',
-  'minimumVersion': '3.1.5',
+  // Ahead of any real release, so the running build is always behind it.
+  'recommendedVersion': '9.0.0',
+  'minimumVersion': '9.0.0',
   'message': '更新后继续使用',
 };
 
@@ -125,10 +126,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('发现新版本 3.1.5'), findsOneWidget);
+      expect(find.text('发现新版本 9.0.0'), findsOneWidget);
       await tester.tap(find.text('稍后'));
       await tester.pumpAndSettle();
-      expect(find.text('发现新版本 3.1.5'), findsNothing);
+      expect(find.text('发现新版本 9.0.0'), findsNothing);
       expect(find.text('更新偏好保存失败'), findsOneWidget);
       expect(repository.events, [
         'update:android:impression',
@@ -297,8 +298,8 @@ void main() {
       expect(item.activeAt(DateTime.parse('2026-10-31T16:00:00Z')), isFalse);
       final policy = AppUpdatePolicy.fromJson(_policy());
       expect(policy.requires(AppVersion.tryParse('3.1.3')!), isTrue);
-      expect(policy.requires(AppVersion.tryParse('3.1.5')!), isFalse);
-      expect(policy.requires(AppVersion.tryParse('3.2.0')!), isFalse);
+      expect(policy.requires(AppVersion.tryParse('9.0.0')!), isFalse);
+      expect(policy.requires(AppVersion.tryParse('9.1.0')!), isFalse);
     },
   );
 
@@ -492,13 +493,13 @@ void main() {
         () => widgetRef.read(operationsProvider.notifier).refresh(),
       );
       await tester.pumpAndSettle();
-      expect(find.text('发现新版本 3.1.5'), findsOneWidget);
+      expect(find.text('发现新版本 9.0.0'), findsOneWidget);
       repository.value = config;
       await tester.runAsync(
         () => widgetRef.read(operationsProvider.notifier).refresh(),
       );
       await tester.pumpAndSettle();
-      expect(find.text('发现新版本 3.1.5'), findsNothing);
+      expect(find.text('发现新版本 9.0.0'), findsNothing);
       expect(find.byTooltip('刷新今日'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await db.close();
