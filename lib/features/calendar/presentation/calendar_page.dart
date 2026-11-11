@@ -28,6 +28,9 @@ import '../domain/calendar_agenda.dart';
 import '../domain/calendar_event.dart';
 import '../domain/event_classifier.dart';
 import 'calendar_event_widgets.dart';
+import '../../music/application/music_providers.dart';
+import '../../music/domain/music_track.dart';
+import '../../music/presentation/music_widgets.dart';
 
 export '../domain/calendar_agenda.dart' show CalendarFilter;
 
@@ -1008,6 +1011,8 @@ class _Agenda extends StatelessWidget {
                   ],
                 ),
               ],
+              // A day that has been also offers what was sung on it.
+              if (!week && !day.isAfter(today)) _DaySongs(day: day),
               // A single day also says what comes next, from what is
               // already loaded, so the next event is never a hunt.
               if (!week)
@@ -1062,6 +1067,84 @@ class _Agenda extends StatelessWidget {
       primary: false,
       physics: scrollable ? null : const NeverScrollableScrollPhysics(),
       children: children,
+    );
+  }
+}
+
+/// The 歌回 the song catalogue dates to [day], as one line with a button
+/// that plays them; nothing when there are none or the list is not read.
+class _DaySongs extends ConsumerWidget {
+  const _DaySongs({required this.day});
+  final DateTime day;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final catalog = ref.watch(musicCatalogProvider).valueOrNull;
+    final more = ref.watch(musicMoreMembersProvider);
+    final songs = [
+      for (final track in catalog?.tracks ?? const <MusicTrack>[])
+        if (track.date.year == day.year &&
+            track.date.month == day.month &&
+            track.date.day == day.day &&
+            (more || !track.hasMoreMembers))
+          track,
+    ];
+    if (songs.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final members = MusicSession(day, songs).members;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 20, 0, 6),
+          child: Text(
+            '这天的歌回',
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.primary,
+            ),
+          ),
+        ),
+        AppCard(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+          child: Row(
+            children: [
+              MusicCover(members: members, size: 44),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${songs.length} 首',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: AppTheme.tabular,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      members.join('、'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              AppButton.withIcon(
+                tonal: true,
+                onPressed: () =>
+                    ref.read(musicAudioHandlerProvider).playTracks(songs),
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: const Text('播放这天'),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

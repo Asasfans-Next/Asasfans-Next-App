@@ -15,6 +15,7 @@ import '../../../shared/widgets/member_tone.dart';
 import '../../../shared/widgets/glass/app_glass_navigation.dart';
 import '../../library/application/library_providers.dart';
 import '../../library/presentation/library_common.dart';
+import '../../calendar/application/calendar_providers.dart';
 import '../../preferences/application/preferences_controller.dart';
 import '../application/music_audio_handler.dart';
 import '../application/music_providers.dart';
@@ -977,6 +978,28 @@ class _SongMenu extends ConsumerWidget {
         onPressed: () =>
             unawaited(openMusicSearch(context, ref, track, replay: true)),
         child: const Text('搜这天的录播'),
+      ),
+      MenuItemButton(
+        leadingIcon: const Icon(Icons.event_note_outlined),
+        // The catalogue's day in the calendar, over any sheet it is in.
+        onPressed: () {
+          final day = DateTime.utc(
+            track.date.year,
+            track.date.month,
+            track.date.day,
+          );
+          ref.read(visibleMonthProvider.notifier).state = DateTime.utc(
+            day.year,
+            day.month,
+          );
+          ref.read(selectedCalendarDayProvider.notifier).state = day;
+          Navigator.of(
+            context,
+            rootNavigator: true,
+          ).popUntil((route) => route is! PopupRoute);
+          GoRouter.of(context).go('/calendar');
+        },
+        child: const Text('看这天的日程'),
       ),
       Consumer(
         builder: (context, ref, _) {
