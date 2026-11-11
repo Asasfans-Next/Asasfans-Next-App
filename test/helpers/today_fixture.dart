@@ -1,3 +1,5 @@
+import 'package:asasfans_next/features/music/application/music_providers.dart';
+import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
 import 'package:asasfans_next/core/time/local_date_provider.dart';
 import 'package:asasfans_next/features/calendar/domain/calendar_event.dart';
 import 'package:asasfans_next/features/content/application/content_providers.dart';
@@ -35,4 +37,5 @@ List<Override> offlineTodayOverrides({
   todayFanartProvider.overrideWith((ref) async => fanart),
   todayClipsProvider.overrideWith((ref) async => clips),
   onThisDayProvider.overrideWith((ref) async => const []),
+  musicCatalogProvider.overrideWith((ref) async => const MusicCatalog([])),
 ];

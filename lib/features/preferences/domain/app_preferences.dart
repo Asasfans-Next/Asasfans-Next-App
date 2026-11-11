@@ -11,7 +11,7 @@ enum AppMaterial { liquid, clear }
 /// - [visual]: the most detailed glass the renderer supports.
 enum GlassChoice { smooth, auto, visual }
 
-enum HomeSection { calendar, fanart, clips, history }
+enum HomeSection { calendar, fanart, clips, history, music }
 
 class AppPreferences {
   const AppPreferences({

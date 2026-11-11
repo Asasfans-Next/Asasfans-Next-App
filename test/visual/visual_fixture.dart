@@ -1,3 +1,4 @@
+import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/core/domain/content_identity.dart';
 import 'package:asasfans_next/core/network/api_failure.dart';
 import 'package:asasfans_next/features/calendar/domain/calendar_event.dart';
@@ -462,6 +463,27 @@ final fixtureEvents = <CalendarEvent>[
     start: DateTime.utc(2026, 9, 22, 12),
     members: ['嘉然'],
   ),
+];
+
+MusicTrack _song(String id, DateTime date, String title, List<String> members) =>
+    MusicTrack(
+      id: id,
+      date: date,
+      title: title,
+      members: members,
+      duration: const Duration(minutes: 4, seconds: 12),
+      status: '完整',
+    );
+
+/// Songs dated by Beijing day: the 22nd matches e7, the newest stream.
+final fixtureSongs = <MusicTrack>[
+  _song('2001', DateTime(2026, 9, 22), '小幸运', ['嘉然']),
+  _song('2002', DateTime(2026, 9, 22), '晴天', ['嘉然']),
+  _song('2003', DateTime(2026, 9, 22), '告白气球', ['嘉然', '乃琳']),
+  _song('2004', DateTime(2026, 9, 22), '起风了', ['嘉然']),
+  _song('2005', DateTime(2026, 9, 22), '后来', ['嘉然']),
+  _song('2006', DateTime(2026, 9, 19), '星辰大海', ['贝拉', '乃琳', '嘉然']),
+  _song('2007', DateTime(2026, 9, 19), '平凡之路', ['乃琳']),
 ];
 
 /// Repositories that answer from the fixture and never touch the network.

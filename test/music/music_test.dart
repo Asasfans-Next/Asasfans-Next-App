@@ -330,6 +330,54 @@ void main() {
     );
   });
 
+  test('a stream takes the songs of its Beijing day sung by its members', () {
+    MusicTrack song(String id, DateTime date, List<String> members) =>
+        MusicTrack(
+          id: id,
+          date: date,
+          title: id,
+          members: members,
+          duration: const Duration(minutes: 3),
+          status: '完整',
+        );
+    final tracks = [
+      song('a', DateTime(2026, 9, 5), ['嘉然']),
+      song('b', DateTime(2026, 9, 5), ['乃琳', '嘉然']),
+      song('c', DateTime(2026, 9, 5), ['贝拉']),
+      song('d', DateTime(2026, 9, 4), ['嘉然']),
+      song('e', DateTime(2026, 9, 5), ['向晚', '嘉然']),
+    ];
+    // 20:00 in Beijing on the 5th is still the 5th in UTC; 00:30 on the
+    // 5th in Beijing is the 4th in UTC and in the Americas.
+    final evening = DateTime.utc(2026, 9, 5, 12);
+    final pastMidnight = DateTime.utc(2026, 9, 4, 16, 30);
+    String ids(List<MusicTrack> songs) => songs.map((s) => s.id).join();
+    expect(
+      ids(musicOfStream(tracks, start: evening, members: ['嘉然'])),
+      'ab',
+    );
+    expect(
+      ids(musicOfStream(tracks, start: pastMidnight, members: ['嘉然'])),
+      'ab',
+    );
+    expect(
+      ids(musicOfStream(tracks, start: evening, members: ['A-SOUL'])),
+      'abc',
+    );
+    expect(
+      ids(
+        musicOfStream(
+          tracks,
+          start: evening,
+          members: ['嘉然'],
+          moreMembers: true,
+        ),
+      ),
+      'abe',
+    );
+    expect(musicOfStream(tracks, start: evening, members: ['心宜']), isEmpty);
+  });
+
   test('studio search rules use new group names and Beijing date bounds', () {
     MusicTrack song(List<String> members) => MusicTrack(
       id: '1',

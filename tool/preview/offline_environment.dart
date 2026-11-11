@@ -14,6 +14,8 @@ import 'package:asasfans_next/features/content/application/content_providers.dar
 import 'package:asasfans_next/features/content/domain/community_video_repository.dart';
 import 'package:asasfans_next/features/content/domain/dynamic_repository.dart';
 import 'package:asasfans_next/features/content/domain/fanart_repository.dart';
+import 'package:asasfans_next/features/music/application/music_providers.dart';
+import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Reuse the same real-schema in-memory fixtures as the offline test suite.
@@ -53,6 +55,7 @@ List<Override> offlinePreviewOverrides() => [
   dynamicRepositoryProvider.overrideWithValue(const _EmptyDynamics()),
   communityVideoRepositoryProvider.overrideWithValue(const _EmptyVideos()),
   calendarRepositoryProvider.overrideWithValue(const _PreviewCalendar()),
+  musicCatalogProvider.overrideWith((ref) async => const MusicCatalog([])),
 ];
 
 class _NoExternalLinks implements ExternalLinkService {

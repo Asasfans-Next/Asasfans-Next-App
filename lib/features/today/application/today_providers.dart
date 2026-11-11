@@ -1,3 +1,4 @@
+import '../../music/application/music_providers.dart';
 import '../../../core/network/api_failure.dart';
 import '../../rules/application/feed_visibility.dart';
 import '../../rules/application/rules_providers.dart';
@@ -143,6 +144,10 @@ final refreshTodayProvider = Provider<Future<void> Function(bool)>((ref) {
       if (settings.shows(HomeSection.history))
         _settle(ref.refresh(onThisDayProvider.future)),
       if (settings.shows(HomeSection.calendar)) _settle(calendar()),
+      // The song list is large and changes about weekly: only a pull or
+      // the refresh button asks for it again, not a return to the app.
+      if (forceCalendar && settings.shows(HomeSection.music))
+        _settle(ref.refresh(musicCatalogProvider.future)),
     ]);
   };
 });

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import '../../../shared/widgets/app_panel.dart';
@@ -20,6 +21,9 @@ import '../domain/calendar_agenda.dart';
 import '../domain/calendar_event.dart';
 import '../domain/event_classifier.dart';
 import '../../library/presentation/calendar_follow_button.dart';
+import '../../music/application/music_providers.dart';
+import '../../music/domain/music_track.dart';
+import '../../music/presentation/music_widgets.dart';
 
 Future<void> showCalendarEvent(
   BuildContext context,
@@ -656,6 +660,11 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
                     label: '分类',
                     value: event.categories.join(' · '),
                   ),
+                // A stream that has begun may already be in the song
+                // catalogue; a future one never is, so it does not load it.
+                if (EventClassifier.classify(event) == EventKind.live &&
+                    !ref.watch(currentTimeProvider)().isBefore(event.start))
+                  _StreamSongs(event: event, members: members),
                 if (event.description.isNotEmpty) ...[
                   const Divider(height: 32),
                   Text('简介', style: theme.textTheme.titleSmall),
@@ -700,6 +709,78 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// The songs sung in a stream, as the song catalogue dates and credits
+/// them, with a button that plays them all. Shows nothing until the
+/// catalogue is read, and nothing when it has no songs for the stream.
+class _StreamSongs extends ConsumerWidget {
+  const _StreamSongs({required this.event, required this.members});
+  final CalendarEvent event;
+  final List<String> members;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final catalog = ref.watch(musicCatalogProvider).valueOrNull;
+    if (catalog == null || members.isEmpty) return const SizedBox.shrink();
+    final songs = musicOfStream(
+      catalog.tracks,
+      start: event.start,
+      members: members,
+      moreMembers: ref.watch(musicMoreMembersProvider),
+    );
+    if (songs.isEmpty) return const SizedBox.shrink();
+    final currentId = ref.watch(
+      musicAudioHandlerProvider.select((h) => h.current?.id),
+    );
+    void play(int start) => unawaited(
+      ref.read(musicAudioHandlerProvider).playTracks(songs, start: start),
+    );
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 32),
+        Row(
+          children: [
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  text: '这场的歌回',
+                  children: [
+                    TextSpan(
+                      text: '  ${songs.length} 首',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontFeatures: AppTheme.tabular,
+                      ),
+                    ),
+                  ],
+                ),
+                style: theme.textTheme.titleSmall,
+              ),
+            ),
+            AppButton.withIcon(
+              tonal: true,
+              onPressed: () => play(0),
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('播放这场'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        for (final (index, song) in songs.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: MusicSongTile(
+              track: song,
+              selected: song.id == currentId,
+              onPlay: () => play(index),
+            ),
+          ),
+      ],
     );
   }
 }

@@ -13,6 +13,8 @@ import 'package:asasfans_next/features/content/domain/community_video_repository
 import 'package:asasfans_next/features/content/domain/fanart_repository.dart';
 import 'package:asasfans_next/features/content/presentation/video_card.dart';
 import 'package:asasfans_next/features/content/presentation/fanart_card.dart';
+import 'package:asasfans_next/features/music/application/music_providers.dart';
+import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
 import 'package:asasfans_next/features/today/application/today_providers.dart';
 import 'package:asasfans_next/features/today/presentation/today_page.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
@@ -112,6 +114,7 @@ Widget _host(
       ),
       todayClipsProvider.overrideWith((ref) async => [_clip]),
       onThisDayProvider.overrideWith((ref) async => []),
+      musicCatalogProvider.overrideWith((ref) async => const MusicCatalog([])),
     ],
     child: MaterialApp.router(
       routerConfig: router,

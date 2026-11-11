@@ -55,6 +55,29 @@ List<MusicSession> musicSessions(
   return sessions;
 }
 
+/// The 歌回 of a stream that began at [start]: songs the catalogue dates to
+/// that Beijing calendar day and that one of [members] sang. 'A-SOUL' is
+/// the whole group, so a group stream takes every song of the day. Songs
+/// with members who have left stay out unless [moreMembers] is on.
+List<MusicTrack> musicOfStream(
+  Iterable<MusicTrack> tracks, {
+  required DateTime start,
+  required List<String> members,
+  bool moreMembers = false,
+}) {
+  final day = start.toUtc().add(const Duration(hours: 8));
+  final group = members.contains('A-SOUL');
+  return [
+    for (final track in tracks)
+      if (track.date.year == day.year &&
+          track.date.month == day.month &&
+          track.date.day == day.day &&
+          (moreMembers || !track.hasMoreMembers) &&
+          (group || track.members.any(members.contains)))
+        track,
+  ];
+}
+
 String musicDuration(Duration value) =>
     '${value.inMinutes}:${(value.inSeconds % 60).toString().padLeft(2, '0')}';
 

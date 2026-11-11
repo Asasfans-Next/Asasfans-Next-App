@@ -37,6 +37,9 @@ import 'on_this_day_section.dart';
 import '../../handoff/presentation/continue_browsing.dart';
 import '../../operations/application/operations_controller.dart';
 import '../../operations/presentation/operation_widgets.dart';
+import '../../music/application/music_providers.dart';
+import '../../music/domain/music_track.dart';
+import '../../music/presentation/music_widgets.dart';
 
 class TodayPage extends ConsumerStatefulWidget {
   const TodayPage({super.key});
@@ -101,6 +104,7 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
     final showClips = settings.shows(HomeSection.clips);
     final calendar = settings.shows(HomeSection.calendar);
     final history = settings.shows(HomeSection.history);
+    final music = settings.shows(HomeSection.music);
     final day = ref.watch(localDateProvider);
     final heading = RootHeading(
       title: '${day.month}月${day.day}日 星期${'一二三四五六日'[day.weekday - 1]}',
@@ -182,11 +186,16 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
                       child: OnThisDaySection(inset: edge),
                     ),
                   ),
+                if (music) box(const _MusicSection()),
                 if (showClips) box(const _ClipsSection()),
                 if (showFanart) box(const _WorksSection()),
                 // Every module hidden is a choice, not a failure: say so
                 // and point at the setting that undoes it.
-                if (!calendar && !history && !showClips && !showFanart)
+                if (!calendar &&
+                    !history &&
+                    !music &&
+                    !showClips &&
+                    !showFanart)
                   box(const _AllHidden()),
                 SliverToBoxAdapter(
                   child: SizedBox(height: padding.bottom + 24),
@@ -598,6 +607,155 @@ class _WorksGrid extends ConsumerWidget {
       );
     },
   );
+}
+
+/// The newest day in the song catalogue as one card: when, who, how many,
+/// a button for the whole day and its first songs.
+class _MusicSection extends ConsumerWidget {
+  const _MusicSection();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final catalog = ref.watch(musicCatalogProvider);
+    final more = ref.watch(musicMoreMembersProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeading(
+          title: '最新歌回',
+          action: '音乐',
+          onAction: () => context.go('/music'),
+        ),
+        AppFadeSwitcher(
+          phase: asyncPhase(catalog),
+          child: catalog.when(
+            loading: () => const _SectionLoading(),
+            error: (error, _) => _SectionError(
+              error: error,
+              onRetry: () => ref.invalidate(musicCatalogProvider),
+            ),
+            data: (value) {
+              final latest = musicSessions(
+                value.tracks.where((track) => more || !track.hasMoreMembers),
+              ).firstOrNull;
+              return latest == null
+                  ? const _EmptySection('暂时没有歌回')
+                  : _MusicDay(session: latest);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MusicDay extends ConsumerWidget {
+  const _MusicDay({required this.session});
+  final MusicSession session;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final tracks = session.tracks;
+    final currentId = ref.watch(
+      musicAudioHandlerProvider.select((h) => h.current?.id),
+    );
+    void play(int start) => unawaited(
+      ref.read(musicAudioHandlerProvider).playTracks(tracks, start: start),
+    );
+    final date = session.date;
+    final today = ref.watch(localDateProvider);
+    // An older year names the year in place of the weekday.
+    final day = date.year != today.year
+        ? '${date.year}年${date.month}月${date.day}日'
+        : '${date.month}月${date.day}日 星期${'一二三四五六日'[date.weekday - 1]}';
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Two columns of songs once each can keep ~340 px, as the clips.
+          final columns = constraints.maxWidth >= 700 ? 2 : 1;
+          final shown = tracks.take(columns == 2 ? 4 : 3).toList();
+          final button = AppButton.withIcon(
+            selected: true,
+            onPressed: () => play(0),
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text('播放这天'),
+          );
+          // The button keeps to the date's line; a narrow card drops the
+          // cover for it, and only large text moves it to a line below.
+          final stacked =
+              MediaQuery.textScalerOf(context).scale(14) > 19 ||
+              constraints.maxWidth < 280;
+          final cover = constraints.maxWidth >= 340;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Row(
+                  children: [
+                    if (cover) ...[
+                      MusicCover(members: session.members, size: 52),
+                      const SizedBox(width: 14),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            day,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: AppTheme.tabular,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${session.members.join('、')} · ${tracks.length} 首',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontFeatures: AppTheme.tabular,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (!stacked) ...[const SizedBox(width: 12), button],
+                  ],
+                ),
+              ),
+              if (stacked)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Align(alignment: Alignment.centerLeft, child: button),
+                ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Wrap(
+                  children: [
+                    for (final (index, track) in shown.indexed)
+                      SizedBox(
+                        width: constraints.maxWidth / columns,
+                        child: MusicSongTile(
+                          track: track,
+                          card: false,
+                          selected: track.id == currentId,
+                          onPlay: () => play(index),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
 /// A few new clips as list lines: they accompany the works, not compete.

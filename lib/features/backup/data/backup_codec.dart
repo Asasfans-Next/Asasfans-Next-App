@@ -158,7 +158,10 @@ abstract final class BackupCodec {
     'music.volume',
     'calendar.reminders.enabled',
     'calendar.reminders.minutes',
-    for (final section in HomeSection.values) 'home.${section.name}.visible',
+    // The 歌回 module came after format 8; its switch stays on the device
+    // so a backup from this build still opens in builds without it.
+    for (final section in HomeSection.values)
+      if (section != HomeSection.music) 'home.${section.name}.visible',
   };
 
   static Uint8List encode(

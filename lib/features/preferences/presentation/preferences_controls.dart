@@ -78,6 +78,7 @@ class PreferencesControls extends ConsumerWidget {
           for (final section in const [
             HomeSection.calendar,
             HomeSection.history,
+            HomeSection.music,
             HomeSection.clips,
             HomeSection.fanart,
           ])
@@ -118,6 +119,7 @@ class PreferencesControls extends ConsumerWidget {
     HomeSection.fanart => '首页二创',
     HomeSection.clips => '首页切片',
     HomeSection.history => '历史上的今天',
+    HomeSection.music => '首页歌回',
   };
 }
 
