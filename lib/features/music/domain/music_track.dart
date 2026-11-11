@@ -78,6 +78,40 @@ List<MusicTrack> musicOfStream(
   ];
 }
 
+/// Two 歌回 are the same song when their titles match, ignoring case and
+/// spaces.
+String musicTitleKey(String title) =>
+    title.toLowerCase().replaceAll(RegExp(r'\s+'), '');
+
+/// One song across every day it was sung: its versions newest first.
+class MusicTitle {
+  const MusicTitle(this.versions);
+  final List<MusicTrack> versions;
+  String get title => versions.first.title;
+  MusicTrack get latest => versions.first;
+
+  /// Everyone who sang it, in the order they first appear.
+  List<String> get members => [
+    ...{for (final track in versions) ...track.members},
+  ];
+}
+
+/// [tracks] merged by title, the most often sung first; a tie goes to the
+/// one sung most recently.
+List<MusicTitle> musicTitles(Iterable<MusicTrack> tracks) {
+  final byTitle = <String, List<MusicTrack>>{};
+  for (final track in tracks) {
+    byTitle.putIfAbsent(musicTitleKey(track.title), () => []).add(track);
+  }
+  return [
+    for (final versions in byTitle.values)
+      MusicTitle(versions..sort((a, b) => b.date.compareTo(a.date))),
+  ]..sort((a, b) {
+    final count = b.versions.length.compareTo(a.versions.length);
+    return count != 0 ? count : b.latest.date.compareTo(a.latest.date);
+  });
+}
+
 String musicDuration(Duration value) =>
     '${value.inMinutes}:${(value.inSeconds % 60).toString().padLeft(2, '0')}';
 

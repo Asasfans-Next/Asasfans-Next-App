@@ -639,12 +639,23 @@ class _MusicSection extends ConsumerWidget {
               onRetry: () => ref.invalidate(musicCatalogProvider),
             ),
             data: (value) {
-              final latest = musicSessions(
+              final sessions = musicSessions(
                 value.tracks.where((track) => more || !track.hasMoreMembers),
-              ).firstOrNull;
-              return latest == null
+              );
+              final today = ref.watch(localDateProvider);
+              return sessions.isEmpty
                   ? const _EmptySection('暂时没有歌回')
-                  : _MusicDay(session: latest);
+                  : _MusicDay(
+                      session: sessions.first,
+                      // This day in earlier years, newest first.
+                      anniversaries: [
+                        for (final session in sessions)
+                          if (session.date.month == today.month &&
+                              session.date.day == today.day &&
+                              session.date.year < today.year)
+                            session,
+                      ],
+                    );
             },
           ),
         ),
@@ -654,8 +665,9 @@ class _MusicSection extends ConsumerWidget {
 }
 
 class _MusicDay extends ConsumerWidget {
-  const _MusicDay({required this.session});
+  const _MusicDay({required this.session, this.anniversaries = const []});
   final MusicSession session;
+  final List<MusicSession> anniversaries;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -739,7 +751,9 @@ class _MusicDay extends ConsumerWidget {
                   child: Align(alignment: Alignment.centerLeft, child: button),
                 ),
               Padding(
-                padding: const EdgeInsets.only(bottom: 6),
+                padding: EdgeInsets.only(
+                  bottom: anniversaries.isEmpty ? 6 : 0,
+                ),
                 child: Wrap(
                   children: [
                     for (final (index, track) in shown.indexed)
@@ -755,6 +769,42 @@ class _MusicDay extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (anniversaries.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '往年今天',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      for (final day in anniversaries)
+                        AppChoice(
+                          label: Text(
+                            '${day.date.year} · ${day.tracks.length} 首',
+                            style: const TextStyle(
+                              fontFeatures: AppTheme.tabular,
+                            ),
+                          ),
+                          avatar: const Icon(
+                            Icons.play_arrow_rounded,
+                            size: 18,
+                          ),
+                          selected: false,
+                          onSelected: (_) => unawaited(
+                            ref
+                                .read(musicAudioHandlerProvider)
+                                .playTracks(day.tracks),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
             ],
           );
         },

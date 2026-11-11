@@ -973,6 +973,39 @@ class _SongMenu extends ConsumerWidget {
         },
         child: const Text('播放这天'),
       ),
+      // Every day this song was sung, newest first, from this one on.
+      Consumer(
+        builder: (context, ref, _) {
+          final key = musicTitleKey(track.title);
+          final more = ref.watch(musicMoreMembersProvider);
+          final versions = musicTitles([
+            for (final song
+                in ref.watch(musicCatalogProvider).valueOrNull?.tracks ??
+                    const <MusicTrack>[])
+              if (musicTitleKey(song.title) == key &&
+                  (more || !song.hasMoreMembers))
+                song,
+          ]).firstOrNull?.versions;
+          if (versions == null || versions.length < 2) {
+            return const SizedBox.shrink();
+          }
+          return MenuItemButton(
+            leadingIcon: const Icon(Icons.queue_music_rounded),
+            onPressed: () => unawaited(
+              ref
+                  .read(musicAudioHandlerProvider)
+                  .playTracks(
+                    versions,
+                    start: math.max(
+                      0,
+                      versions.indexWhere((song) => song.id == track.id),
+                    ),
+                  ),
+            ),
+            child: Text('播放所有版本 · ${versions.length} 首'),
+          );
+        },
+      ),
       MenuItemButton(
         leadingIcon: const Icon(Icons.video_library_outlined),
         onPressed: () =>

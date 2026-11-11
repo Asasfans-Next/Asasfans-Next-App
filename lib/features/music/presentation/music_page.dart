@@ -8,6 +8,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/member_tone.dart';
 import '../../../shared/widgets/page_heading.dart';
 import '../../content/presentation/content_images.dart';
 import '../../content/presentation/content_search_control.dart';
@@ -24,11 +25,15 @@ class MusicQuery {
     this.members = const {},
     this.year,
     this.oldest = false,
+    this.ranked = false,
   });
   final String keyword;
   final Set<String> members;
   final int? year;
   final bool oldest;
+
+  /// Songs merged by title, the most often sung first.
+  final bool ranked;
 
   MusicQuery copyWith({
     String? keyword,
@@ -36,11 +41,13 @@ class MusicQuery {
     int? year,
     bool clearYear = false,
     bool? oldest,
+    bool? ranked,
   }) => MusicQuery(
     keyword: keyword ?? this.keyword,
     members: members ?? this.members,
     year: clearYear ? null : year ?? this.year,
     oldest: oldest ?? this.oldest,
+    ranked: ranked ?? this.ranked,
   );
 
   bool matches(MusicTrack track) =>
@@ -70,6 +77,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
   MusicCatalog? _catalog;
   MusicQuery? _shownQuery;
   List<MusicTrack> _shown = const [];
+  List<MusicTitle> _titles = const [];
 
   void _apply(MusicQuery query) => setState(() => _query = query);
 
@@ -108,6 +116,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
       ))
         ...session.tracks,
     ];
+    _titles = _query.ranked ? musicTitles(_shown) : const [];
   }
 
   Future<void> _toggleMore() async {
@@ -267,7 +276,9 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                           children: [
                             if (value != null)
                               TextSpan(
-                                text: '  ${_shown.length} 首',
+                                text: _query.ranked
+                                    ? '  ${_titles.length} 首歌'
+                                    : '  ${_shown.length} 首',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                   fontFeatures: AppTheme.tabular,
@@ -311,24 +322,39 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                         ),
                       ),
                     ),
-                    AppButton.withIcon(
-                      onPressed: () =>
-                          _apply(_query.copyWith(oldest: !_query.oldest)),
-                      icon: const Icon(Icons.swap_vert_rounded),
-                      label: Text(_query.oldest ? '最早在前' : '最新在前'),
-                    ),
+                    if (!_query.ranked)
+                      AppButton.withIcon(
+                        onPressed: () =>
+                            _apply(_query.copyWith(oldest: !_query.oldest)),
+                        icon: const Icon(Icons.swap_vert_rounded),
+                        label: Text(_query.oldest ? '最早在前' : '最新在前'),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                AppButton.withIcon(
-                  tonal: true,
-                  onPressed: _shown.isEmpty
-                      ? null
-                      : () => ref
-                            .read(musicAudioHandlerProvider)
-                            .playTracks(_shown, shuffle: true),
-                  icon: const Icon(Icons.shuffle_rounded),
-                  label: const Text('随机播放'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    AppButton.withIcon(
+                      tonal: true,
+                      onPressed: _shown.isEmpty
+                          ? null
+                          : () => ref
+                                .read(musicAudioHandlerProvider)
+                                .playTracks(_shown, shuffle: true),
+                      icon: const Icon(Icons.shuffle_rounded),
+                      label: const Text('随机播放'),
+                    ),
+                    AppButton.withIcon(
+                      tonal: true,
+                      selected: _query.ranked,
+                      onPressed: () =>
+                          _apply(_query.copyWith(ranked: !_query.ranked)),
+                      icon: const Icon(Icons.leaderboard_outlined),
+                      label: const Text('唱得最多'),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -384,17 +410,35 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                       gutter,
                       MediaQuery.paddingOf(context).bottom + 24,
                     ),
-                    sliver: SliverList.separated(
-                      itemCount: _shown.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) => MusicSongTile(
-                        track: _shown[index],
-                        selected: _shown[index].id == currentId,
-                        // On through the list as it is shown.
-                        onPlay: () =>
-                            unawaited(handler.playTracks(_shown, start: index)),
-                      ),
-                    ),
+                    sliver: _query.ranked
+                        ? SliverList.separated(
+                            itemCount: _titles.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (context, index) => _TitleTile(
+                              rank: index + 1,
+                              title: _titles[index],
+                              playing: _titles[index].versions.any(
+                                (track) => track.id == currentId,
+                              ),
+                              onPlay: () => unawaited(
+                                handler.playTracks(_titles[index].versions),
+                              ),
+                            ),
+                          )
+                        : SliverList.separated(
+                            itemCount: _shown.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (context, index) => MusicSongTile(
+                              track: _shown[index],
+                              selected: _shown[index].id == currentId,
+                              // On through the list as it is shown.
+                              onPlay: () => unawaited(
+                                handler.playTracks(_shown, start: index),
+                              ),
+                            ),
+                          ),
                   ),
               ],
             ),
@@ -410,4 +454,94 @@ class _MusicPageState extends ConsumerState<MusicPage> {
         if (_moreOpen || !track.hasMoreMembers) track.date.year,
     },
   ]..sort((a, b) => b.compareTo(a));
+}
+
+/// A song merged across the days it was sung: its place, how often and
+/// when last, in its singers' colours; a tap plays every version, newest
+/// first.
+class _TitleTile extends StatelessWidget {
+  const _TitleTile({
+    required this.rank,
+    required this.title,
+    required this.playing,
+    required this.onPlay,
+  });
+  final int rank;
+  final MusicTitle title;
+  final bool playing;
+  final VoidCallback onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+      fontFeatures: AppTheme.tabular,
+    );
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: InkWell(
+        onTap: onPlay,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 32,
+                child: Text(
+                  '$rank',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: rank <= 3 ? colors.primary : colors.onSurfaceVariant,
+                    fontFeatures: AppTheme.tabular,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              MemberBar(
+                members: title.members,
+                fallback: AppTheme.dianaPink,
+                length: 40,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: playing ? colors.primary : null,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '唱过 ${title.versions.length} 次 · 最近 ${title.latest.dateLabel}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: muted,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              AppButton.icon(
+                tooltip: '播放所有版本',
+                onPressed: onPlay,
+                icon: Icon(
+                  playing ? Icons.graphic_eq : Icons.play_circle_outline,
+                  color: playing ? colors.primary : null,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

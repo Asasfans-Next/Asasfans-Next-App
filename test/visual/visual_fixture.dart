@@ -484,6 +484,10 @@ final fixtureSongs = <MusicTrack>[
   _song('2005', DateTime(2026, 9, 22), '后来', ['嘉然']),
   _song('2006', DateTime(2026, 9, 19), '星辰大海', ['贝拉', '乃琳', '嘉然']),
   _song('2007', DateTime(2026, 9, 19), '平凡之路', ['乃琳']),
+  // Earlier years on the fixture's day, for 往年今天, in both its zones.
+  _song('2008', DateTime(2024, 9, 25), '晴天', ['嘉然', '贝拉']),
+  _song('2009', DateTime(2024, 9, 25), '小幸运', ['贝拉']),
+  _song('2010', DateTime(2023, 9, 26), '晴天', ['嘉然']),
 ];
 
 /// Repositories that answer from the fixture and never touch the network.

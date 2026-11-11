@@ -378,6 +378,30 @@ void main() {
     expect(musicOfStream(tracks, start: evening, members: ['心宜']), isEmpty);
   });
 
+  test('songs merge by title, the most often sung first', () {
+    MusicTrack song(String id, DateTime date, String title) => MusicTrack(
+      id: id,
+      date: date,
+      title: title,
+      members: const ['嘉然'],
+      duration: const Duration(minutes: 3),
+      status: '完整',
+    );
+    final titles = musicTitles([
+      song('1', DateTime(2024, 1, 1), '晴天'),
+      song('2', DateTime(2025, 1, 1), '小幸运'),
+      song('3', DateTime(2025, 6, 1), ' 晴 天'),
+      song('4', DateTime(2023, 1, 1), 'Hello'),
+      song('5', DateTime(2025, 2, 1), 'hello'),
+    ]);
+    expect(titles.map((t) => t.versions.map((s) => s.id).join()), [
+      '31',
+      '54',
+      '2',
+    ]);
+    expect(titles.first.latest.id, '3');
+  });
+
   test('studio search rules use new group names and Beijing date bounds', () {
     MusicTrack song(List<String> members) => MusicTrack(
       id: '1',
