@@ -1,3 +1,4 @@
+import '../../features/search/presentation/global_search_page.dart';
 import '../../features/account/presentation/main_account_page.dart';
 import '../../features/rules/presentation/rules_page.dart';
 import 'package:flutter/material.dart';
@@ -39,6 +40,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/music/player',
         builder: (context, state) => const MusicPlayerPage(),
+      ),
+      GoRoute(
+        path: '/search',
+        builder: (context, state) => const GlobalSearchPage(),
       ),
       StatefulShellRoute(
         navigatorContainerBuilder: (context, shell, children) =>

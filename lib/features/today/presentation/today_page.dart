@@ -110,6 +110,11 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
       title: '${day.month}月${day.day}日 星期${'一二三四五六日'[day.weekday - 1]}',
       subtitle: _TodaySummary(day: day, calendar: calendar),
       actions: [
+        AppButton.icon(
+          tooltip: '搜索',
+          onPressed: () => context.push('/search'),
+          icon: const Icon(Icons.search),
+        ),
         const UpdatesBellButton(),
         AppButton.icon(
           tooltip: '刷新今日',

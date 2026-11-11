@@ -53,6 +53,10 @@ final musicDownloadsProvider = ChangeNotifierProvider<MusicDownloads>((ref) {
 });
 final musicMoreMembersProvider = StateProvider<bool>((ref) => false);
 
+/// A title for the music page to search for when it next builds, as a
+/// global search's 查看全部 leaves it.
+final musicKeywordRequestProvider = StateProvider<String?>((ref) => null);
+
 /// The last run's queue, beside the personal database and outside backups.
 final musicQueueStoreProvider = Provider(
   (ref) => MusicQueueStore(

@@ -73,6 +73,21 @@ class _MusicPageState extends ConsumerState<MusicPage> {
 
   void _apply(MusicQuery query) => setState(() => _query = query);
 
+  /// A title left by a global search's 查看全部, taken up once.
+  void _takeKeyword(String? keyword) {
+    if (keyword == null) return;
+    _query = MusicQuery(keyword: keyword);
+    Future.microtask(
+      () => ref.read(musicKeywordRequestProvider.notifier).state = null,
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _takeKeyword(ref.read(musicKeywordRequestProvider));
+  }
+
   void _filter(MusicCatalog catalog) {
     if (identical(catalog, _catalog) &&
         identical(_query, _shownQuery) &&
@@ -110,6 +125,10 @@ class _MusicPageState extends ConsumerState<MusicPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(
+      musicKeywordRequestProvider,
+      (_, keyword) => setState(() => _takeKeyword(keyword)),
+    );
     final catalog = ref.watch(musicCatalogProvider);
     ref.watch(musicMoreMembersProvider);
     final currentId = ref.watch(
