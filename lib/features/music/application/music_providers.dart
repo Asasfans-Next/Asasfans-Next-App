@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as path;
 
@@ -10,6 +11,7 @@ import '../../../core/storage/storage_providers.dart';
 import '../../preferences/application/preferences_controller.dart';
 import '../data/music_catalog_repository.dart';
 import '../data/music_download_store.dart';
+import '../data/music_queue_store.dart';
 import '../data/music_stream_repository.dart';
 import 'music_audio_handler.dart';
 import 'music_downloads.dart';
@@ -51,6 +53,18 @@ final musicDownloadsProvider = ChangeNotifierProvider<MusicDownloads>((ref) {
 });
 final musicMoreMembersProvider = StateProvider<bool>((ref) => false);
 
+/// The last run's queue, beside the personal database and outside backups.
+final musicQueueStoreProvider = Provider(
+  (ref) => MusicQueueStore(
+    () async => File(
+      path.join(
+        path.dirname(await resolvePersonalDatabasePath()),
+        'music_queue.json',
+      ),
+    ),
+  ),
+);
+
 final musicAudioHandlerProvider = ChangeNotifierProvider<MusicAudioHandler>((
   ref,
 ) {
@@ -71,5 +85,60 @@ final musicAudioHandlerProvider = ChangeNotifierProvider<MusicAudioHandler>((
     (_, volume) => unawaited(handler.setVolume(volume)),
     fireImmediately: true,
   );
+  _keepQueue(ref, handler, ref.read(musicQueueStoreProvider));
   return handler;
 });
+
+/// Puts back the last run's queue, paused where it stopped, then keeps the
+/// file in step: when the songs or the current one change, when playback
+/// pauses, every half minute while it plays and when the app is hidden.
+void _keepQueue(Ref ref, MusicAudioHandler handler, MusicQueueStore store) {
+  var ready = false;
+  var revision = handler.queueRevision;
+  var index = handler.index;
+  var playing = handler.playing;
+  var savedAt = DateTime.now();
+  var writing = Future<void>.value();
+  void save() {
+    // Until the old queue has been read, an empty one must not erase it.
+    if (!ready) return;
+    savedAt = DateTime.now();
+    final tracks = handler.tracks.toList();
+    final at = handler.index;
+    final position = handler.position;
+    writing = writing
+        .then((_) => store.write(tracks, at, position))
+        .catchError((Object _) {
+          // The next change tries again; playback does not depend on it.
+        });
+  }
+
+  void changed() {
+    final moved = handler.queueRevision != revision || handler.index != index;
+    final paused = playing && !handler.playing;
+    revision = handler.queueRevision;
+    index = handler.index;
+    playing = handler.playing;
+    if (moved ||
+        paused ||
+        (playing &&
+            DateTime.now().difference(savedAt) > const Duration(seconds: 30))) {
+      save();
+    }
+  }
+
+  handler.addListener(changed);
+  final lifecycle = AppLifecycleListener(onHide: save);
+  ref.onDispose(() {
+    handler.removeListener(changed);
+    lifecycle.dispose();
+  });
+  unawaited(
+    store.read().then((saved) {
+      if (saved != null) {
+        handler.restore(saved.tracks, index: saved.index, at: saved.at);
+      }
+      ready = true;
+    }),
+  );
+}

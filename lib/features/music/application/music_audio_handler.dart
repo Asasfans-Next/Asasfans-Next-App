@@ -36,7 +36,14 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   MusicTrack? get current =>
       _index >= 0 && _index < _tracks.length ? _tracks[_index] : null;
   bool get playing => _engine?.playing ?? false;
-  Duration get position => _engine?.position ?? Duration.zero;
+  Duration get position => _engine?.position ?? _resumeAt ?? Duration.zero;
+
+  /// Where a queue put back from the last run stopped. Nothing opens until
+  /// 播放, which starts the song from here.
+  Duration? _resumeAt;
+
+  /// Changes whenever the songs in the queue change, for whoever keeps it.
+  int queueRevision = 0;
   Duration get duration =>
       _engine?.duration ?? current?.duration ?? Duration.zero;
   bool get loading => _loading;
@@ -162,6 +169,29 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     await _load();
   }
 
+  /// Puts back a queue from the last run, paused at [at]: no player, no
+  /// stream and no media session until the user presses play. Does nothing
+  /// once something has been queued in this run.
+  void restore(List<MusicTrack> values, {required int index, Duration at = Duration.zero}) {
+    if (_tracks.isNotEmpty || values.isEmpty) return;
+    _tracks = values.take(maxQueue).toList();
+    _index = index.clamp(0, _tracks.length - 1);
+    _resumeAt = at;
+    mediaItem.add(_media(_tracks[_index]));
+    _publishQueue();
+  }
+
+  /// Stops and empties the queue, which also puts the player away.
+  Future<void> clear() async {
+    _tracks = [];
+    _order = [];
+    _index = -1;
+    _resumeAt = null;
+    await stop();
+    mediaItem.add(null);
+    _publishQueue();
+  }
+
   Future<void> enqueue(MusicTrack track, {bool next = false}) async {
     if (_tracks.length >= maxQueue) {
       _say('队列已满（最多 $maxQueue 首）');
@@ -219,6 +249,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   }) async {
     final generation = ++_generation;
     if (!retry) _retried = false;
+    _resumeAt = null;
     for (var skipped = 0; ; skipped++) {
       final song = current;
       if (song == null) return;
@@ -387,7 +418,9 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     if (current == null || _loading) return;
     if (_engine == null ||
         _player.processingState == audio.ProcessingState.idle) {
-      await _load();
+      final at = _resumeAt ?? Duration.zero;
+      _resumeAt = null;
+      await _load(at: at);
       return;
     }
     if (_player.processingState == audio.ProcessingState.completed) {
@@ -407,6 +440,11 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
 
   @override
   Future<void> seek(Duration position) async {
+    if (_engine == null && current != null) {
+      _resumeAt = position;
+      _publish();
+      return;
+    }
     await _engine?.seek(position);
   }
 
@@ -470,6 +508,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     displaySubtitle: '${track.singers} · ${track.dateLabel}',
   );
   void _publishQueue() {
+    queueRevision++;
     queue.add(_tracks.map(_media).toList());
     _publish();
   }

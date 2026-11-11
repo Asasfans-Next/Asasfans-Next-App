@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -128,10 +129,35 @@ class _QueuePanel extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        child: Text(
-          '播放队列 · ${handler.tracks.length}',
-          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+        padding: const EdgeInsets.fromLTRB(12, 0, 4, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                '播放队列 · ${handler.tracks.length}',
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            AppButton.withIcon(
+              onPressed: handler.tracks.isEmpty
+                  ? null
+                  : () {
+                      // An empty queue puts the player away with it: the
+                      // sheet the queue is in, if any, then the page.
+                      final navigator = Navigator.of(context);
+                      if (ModalRoute.of(context) is ModalBottomSheetRoute) {
+                        navigator.pop();
+                      }
+                      unawaited(navigator.maybePop());
+                      unawaited(handler.clear());
+                    },
+              icon: const Icon(Icons.clear_all_rounded),
+              label: const Text('清空'),
+            ),
+          ],
         ),
       ),
       Expanded(child: MusicQueue(handler: handler)),
