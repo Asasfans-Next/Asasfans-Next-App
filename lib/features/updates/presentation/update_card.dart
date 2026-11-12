@@ -160,10 +160,12 @@ class UpdateCard extends ConsumerWidget {
       case UpdateKind.scheduleChange:
         final key = event.followKey;
         if (key == null) return;
-        // Land on the month the occurrence is in rather than today's.
+        // Land on the month the occurrence is in rather than today's: the
+        // month of the date this card shows, which is the local one.
+        final at = event.occurredAt.toLocal();
         ref.read(visibleMonthProvider.notifier).state = DateTime.utc(
-          event.occurredAt.year,
-          event.occurredAt.month,
+          at.year,
+          at.month,
         );
         ref.read(selectedCalendarDayProvider.notifier).state = null;
         await controller.markRead([event.id]);

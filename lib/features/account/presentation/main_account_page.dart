@@ -109,9 +109,13 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
   void _startCooldown() {
     _ticker?.cancel();
     _cooldown = 60;
+    // Counted from the clock, not from ticks: a phone that puts the app
+    // to sleep while the mail is read stops the ticks, not the time.
+    final until = DateTime.now().add(const Duration(seconds: 60));
     _ticker = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return timer.cancel();
-      setState(() => _cooldown--);
+      final left = until.difference(DateTime.now()).inMilliseconds;
+      setState(() => _cooldown = left <= 0 ? 0 : (left / 1000).ceil());
       if (_cooldown <= 0) timer.cancel();
     });
   }
@@ -492,10 +496,17 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         ),
       _codeField(busy, _codeSentTo != null, send),
       ?message,
-      _primary(
-        '完成绑定',
-        busy,
-        () => _act(
+      _primary('完成绑定', busy, () {
+        // The code binds the address it was sent to, not what the field
+        // says now.
+        if (_codeSentTo case final sent? when _email.text.trim() != sent) {
+          setState(() {
+            _notice = null;
+            _formError = '邮箱已修改，请重新获取验证码';
+          });
+          return;
+        }
+        _act(
           () => controller.verifyEmail(_code.text.trim(), _chooseImport),
           () {
             _clearSecrets();
@@ -503,8 +514,8 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
             _changingEmail = false;
             _notice = '邮箱已绑定';
           },
-        ),
-      ),
+        );
+      }),
       if (!replacing) _link('退出登录', busy ? null : controller.logout),
     ];
   }

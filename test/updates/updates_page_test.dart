@@ -8,6 +8,8 @@ import 'package:asasfans_next/features/updates/presentation/updates_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:asasfans_next/features/calendar/application/calendar_providers.dart';
 
 import '../helpers/sqlite_fixture.dart';
 
@@ -75,6 +77,72 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('a schedule change opens the month of the date it shows', (
+    tester,
+  ) async {
+    // 16:30 UTC on 10-31 is already 11-01 east of UTC+7.
+    final at = DateTime.utc(2026, 10, 31, 16, 30);
+    final followKey = CalendarFollowKey(
+      source: Uri.https('asoul.love', '/calendar.ics'),
+      uid: 'e1',
+      recurrenceId: null,
+    );
+    final db = MemoryLocalDatabase();
+    addTearDown(db.close);
+    final container = ProviderContainer(
+      overrides: [
+        localDatabaseProvider.overrideWithValue(db),
+        currentTimeProvider.overrideWithValue(() => _now),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container
+        .read(updateRepositoryProvider)
+        .commit(
+          UpdateHarvest(
+            events: [
+              UpdateEvent(
+                id: UpdateIds.scheduleChange(followKey, 2),
+                kind: UpdateKind.scheduleChange,
+                title: '直播',
+                subtitle: '时间有变动',
+                occurredAt: at,
+                observedAt: _now,
+                followKey: followKey,
+                scheduleChange: ScheduleChange.rescheduled,
+              ),
+            ],
+            cursors: const {},
+            failedSources: const {},
+          ),
+        );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          routerConfig: GoRouter(
+            routes: [
+              GoRoute(path: '/', builder: (_, _) => const UpdatesPage()),
+              GoRoute(
+                path: '/calendar',
+                builder: (_, _) => const Scaffold(body: Text('日历')),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('直播'));
+    await tester.pumpAndSettle();
+    expect(find.text('日历'), findsOneWidget);
+    final local = at.toLocal();
+    expect(
+      container.read(visibleMonthProvider),
+      DateTime.utc(local.year, local.month),
+    );
+  });
+
   testWidgets('the filters show the slice of the inbox they name', (
     tester,
   ) async {

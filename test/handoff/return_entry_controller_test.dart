@@ -80,6 +80,12 @@ void main() {
       expect(await controller.enable(), isTrue);
       expect(controller.enabled, isTrue);
       expect(service.permissionRequests, 0);
+      // Turned off before any handoff, the switch still hears of it.
+      var heard = 0;
+      controller.addListener(() => heard++);
+      controller.disable();
+      expect(controller.enabled, isFalse);
+      expect(heard, greaterThan(0));
     });
 
     test('a missing permission asks once and waits for the return', () async {

@@ -7,7 +7,12 @@ import 'package:asasfans_next/features/library/data/cloud_collections.dart';
 import 'package:asasfans_next/features/library/data/sqlite_library_repository.dart';
 import 'package:asasfans_next/features/library/domain/library_models.dart';
 import 'package:asasfans_next/core/domain/content_identity.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:asasfans_next/features/account/application/main_account_providers.dart';
+import 'package:asasfans_next/features/account/presentation/main_account_page.dart';
+import '../helpers/library_fixture.dart';
 import '../helpers/account_fixture.dart';
 import '../helpers/sqlite_fixture.dart';
 
@@ -93,6 +98,35 @@ class FakeMainApi implements MainAccountApi {
 }
 
 void main() {
+  testWidgets('a code sent to one address does not bind another typed '
+      'after it', (tester) async {
+    final api = FakeMainApi()..issued = unbound;
+    final vault = MemoryMainAccountVault()..session = unbound;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...offlineLibrary(),
+          mainCredentialVaultProvider.overrideWith((ref) => vault),
+          mainAccountApiProvider.overrideWithValue(api),
+        ],
+        child: const MaterialApp(home: MainAccountPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final email = find.widgetWithText(TextField, '邮箱');
+    await tester.enterText(email, 'a@example.com');
+    await tester.tap(find.text('发送验证码'));
+    await tester.pumpAndSettle();
+    expect(api.sentTo, 'a@example.com');
+    expect(find.text('60 秒'), findsOneWidget);
+    await tester.enterText(email, 'b@example.com');
+    await tester.enterText(find.widgetWithText(TextField, '邮箱验证码'), '123456');
+    await tester.tap(find.text('完成绑定'));
+    await tester.pumpAndSettle();
+    expect(find.text('邮箱已修改，请重新获取验证码'), findsOneWidget);
+    expect(vault.session?.user.email, isNull);
+  });
+
   test(
     'login imports visitor collections once and logout returns to visitor',
     () async {

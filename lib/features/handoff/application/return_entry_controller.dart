@@ -126,6 +126,8 @@ class ReturnEntryController extends ChangeNotifier {
   void disable() {
     _chosen = true;
     enabled = false;
+    // The switch follows even with no session for [_end] to close.
+    _notify();
     unawaited(_service.writeEnabled(false));
     unawaited(_end(ReturnEntryEnd.dismissed));
   }
