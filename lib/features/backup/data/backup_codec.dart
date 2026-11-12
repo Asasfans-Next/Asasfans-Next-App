@@ -356,7 +356,7 @@ abstract final class BackupCodec {
       // Same shape the repository enforces on save, so an imported channel can
       // never be one the app itself would have refused to create.
       final name = _text(row['name'], 64);
-      if (name.trim() != name || name.isEmpty || name.contains(' ')) {
+      if (name.trim() != name || name.isEmpty) {
         throw _invalid;
       }
       if (!ChannelFeed.values.any((feed) => feed.name == row['feed'])) {

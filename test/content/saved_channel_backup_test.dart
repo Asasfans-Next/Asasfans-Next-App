@@ -50,8 +50,9 @@ void main() {
   test(
     'named channels reach an empty store with their queries intact',
     () async {
+      // A space inside a name is allowed when saving, so the backup takes it.
       await channels.save(
-        '嘉然生日',
+        '嘉然 生日',
         ChannelFeed.fanart,
         ChannelSpec.ofFanart(
           const FanartQuery(
