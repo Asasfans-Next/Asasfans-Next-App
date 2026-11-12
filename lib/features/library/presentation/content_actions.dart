@@ -8,6 +8,7 @@ import '../../rules/presentation/blocking_actions.dart';
 import '../../rules/presentation/rule_common.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../shared/widgets/app_controls.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -190,6 +191,17 @@ class _ContentActionsSheetState extends ConsumerState<ContentActionsSheet> {
                           ),
                         ),
                       ),
+                    ListTile(
+                      leading: const Icon(Icons.link_rounded),
+                      title: const Text('复制原帖链接'),
+                      enabled: !_busy,
+                      onTap: () => _act(
+                        () => Clipboard.setData(
+                          ClipboardData(text: '${widget.item.sourceUrl}'),
+                        ),
+                        done: '已复制链接',
+                      ),
+                    ),
                     ListTile(
                       leading: const Icon(Icons.block_outlined),
                       title: const Text('屏蔽'),

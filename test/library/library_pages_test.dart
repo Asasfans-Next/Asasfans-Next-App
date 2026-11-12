@@ -16,6 +16,7 @@ import 'package:asasfans_next/features/library/presentation/library_pages.dart';
 import 'package:asasfans_next/features/library/presentation/saved_content_page.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -137,6 +138,28 @@ void main() {
       await tester.tap(subscribe);
       await tester.pumpAndSettle();
       expect((await repository.subscriptions()).single.mid, '123');
+
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await tester.ensureVisible(find.text('复制原帖链接'));
+      await tester.tap(find.text('复制原帖链接'));
+      await tester.pumpAndSettle();
+      expect(copied, '${_item.sourceUrl}');
+      expect(find.text('已复制链接'), findsOneWidget);
     },
   );
 
@@ -272,8 +295,8 @@ void main() {
       final event = CalendarEvent(
         uid: 'event',
         title: '已关注歌会',
-        start: DateTime.utc(2026, 9, 21, 12),
-        end: DateTime.utc(2026, 9, 21, 14),
+        start: DateTime.utc(2099, 9, 21, 12),
+        end: DateTime.utc(2099, 9, 21, 14),
         allDay: false,
       );
       await repository.followCalendar(
