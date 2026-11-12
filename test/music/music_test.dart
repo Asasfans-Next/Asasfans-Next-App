@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -49,9 +50,16 @@ class _StreamsFixture extends MusicStreamRepository {
 
   final resolved = <String>[];
 
+  /// Holds each request until completed; [reached] says one is waiting.
+  Completer<void>? gate;
+  Completer<void>? reached;
+
   @override
   Future<MusicStream?> resolve(String id) async {
     resolved.add(id);
+    reached?.complete();
+    reached = null;
+    if (gate case final gate?) await gate.future;
     return MusicStream(
       Uri.parse('https://example.com/$id.mp3'),
       0,
@@ -171,6 +179,19 @@ void main() {
     await handler.setShuffleMode(AudioServiceShuffleMode.none);
     expect(handler.current, current);
     expect(handler.playOrder, List.generate(7, (i) => i));
+
+    // A song removed while it loads, paused meanwhile, hands its play on.
+    final gate = streams.gate = Completer<void>();
+    final reached = streams.reached = Completer<void>();
+    final skipping = handler.skipToQueueItem(handler.index == 0 ? 1 : 0);
+    await reached.future;
+    expect(handler.playing, isFalse);
+    final removing = handler.removeTrack(handler.index);
+    streams.gate = null;
+    gate.complete();
+    await skipping;
+    await removing;
+    expect(handler.playing, isTrue);
 
     await handler.playTracks(songs, shuffle: true);
     final shuffled = handler.playOrder;

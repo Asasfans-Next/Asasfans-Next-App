@@ -62,6 +62,9 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   /// that load opens it paused instead of playing.
   bool _holdPlay = false;
 
+  /// Whether the load under way plays its song once open.
+  bool _loadPlays = false;
+
   /// Changes whenever the songs in the queue change, for whoever keeps it.
   int queueRevision = 0;
 
@@ -304,7 +307,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     final wasCurrent = at == _index;
     // The song that takes over plays only if this one was playing, or
     // was about to once loaded.
-    final resume = playing || (_loading && !_holdPlay);
+    final resume = _loading ? _loadPlays && !_holdPlay : playing;
     final order = playOrder;
     final position = order.indexOf(at);
     final successor = wasCurrent && order.length > 1
@@ -353,6 +356,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     }
     _resumeAt = null;
     _holdPlay = false;
+    _loadPlays = resume;
     for (var skipped = 0; ; skipped++) {
       final song = current;
       if (song == null) return;
