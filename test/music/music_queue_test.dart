@@ -1,12 +1,15 @@
 import 'dart:io';
 
 import 'package:asasfans_next/features/music/application/music_audio_handler.dart';
+import 'package:audio_service/audio_service.dart';
 import 'package:asasfans_next/features/music/application/music_recent.dart';
 import 'package:asasfans_next/features/music/data/music_recent_store.dart';
 import 'package:asasfans_next/features/music/data/music_queue_store.dart';
 import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:dio/dio.dart';
+import 'package:asasfans_next/features/music/presentation/music_widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 MusicTrack _song(String id) => MusicTrack(
@@ -137,5 +140,70 @@ void main() {
       file.writeAsStringSync(text);
       expect(await store.read(), isNull, reason: text);
     }
+  });
+
+  test(
+    'a dragged song moves in the play order, the current one kept',
+    () async {
+      final handler = MusicAudioHandler(MusicStreamRepository(Dio()));
+      addTearDown(handler.dispose);
+      handler.restore([
+        for (final id in '12345'.split('')) _song(id),
+      ], index: 2);
+      List<String> ids() => [
+        for (final i in handler.playOrder) handler.tracks[i].id,
+      ];
+      final revision = handler.queueRevision;
+      handler.moveInQueue(4, 0);
+      expect(ids(), ['5', '1', '2', '3', '4']);
+      expect(handler.current?.id, '3');
+      expect(handler.queueRevision, greaterThan(revision));
+      handler.moveInQueue(3, 0);
+      expect(ids(), ['3', '5', '1', '2', '4']);
+      expect(handler.current?.id, '3');
+      handler.moveInQueue(0, 4);
+      expect(ids(), ['5', '1', '2', '4', '3']);
+      expect(handler.index, 4);
+
+      // Shuffled, only that order moves; the queue itself stays as it was.
+      await handler.setShuffleMode(AudioServiceShuffleMode.all);
+      final shuffled = ids();
+      handler.moveInQueue(0, 4);
+      expect(ids(), [...shuffled.skip(1), shuffled.first]);
+      expect(handler.current?.id, '3');
+      await handler.setShuffleMode(AudioServiceShuffleMode.none);
+      expect(ids(), ['5', '1', '2', '4', '3']);
+    },
+  );
+
+  testWidgets('the queue list moves a song by its handle', (tester) async {
+    final handler = MusicAudioHandler(MusicStreamRepository(Dio()));
+    addTearDown(handler.dispose);
+    handler.restore([for (final id in '123'.split('')) _song(id)], index: 0);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: handler,
+            builder: (context, _) => MusicQueue(handler: handler),
+          ),
+        ),
+      ),
+    );
+    final handle = find.byIcon(Icons.drag_handle_rounded).first;
+    final row = tester.getSize(
+      find.ancestor(of: handle, matching: find.byType(Material)).first,
+    );
+    final gesture = await tester.startGesture(tester.getCenter(handle));
+    await tester.pump();
+    // Past the last row, in small steps as a finger moves.
+    for (var i = 0; i < 20; i++) {
+      await gesture.moveBy(Offset(0, row.height * 3 / 20));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(handler.tracks.map((t) => t.id), ['2', '3', '1']);
+    expect(handler.current?.id, '1');
   });
 }

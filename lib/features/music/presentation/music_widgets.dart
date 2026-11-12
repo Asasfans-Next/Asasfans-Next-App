@@ -1059,12 +1059,17 @@ class MusicQueue extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final order = handler.playOrder;
-    return ListView.builder(
+    // Each song is dragged by its handle, so a tap still plays it and the
+    // list still scrolls under a finger.
+    return ReorderableListView.builder(
+      buildDefaultDragHandles: false,
       itemCount: order.length,
+      onReorderItem: handler.moveInQueue,
       itemBuilder: (context, at) {
         final index = order[at];
         final selected = index == handler.index;
         return Material(
+          key: ValueKey(index),
           color: selected
               ? colors.primaryContainer.withValues(alpha: .45)
               : Colors.transparent,
@@ -1083,6 +1088,20 @@ class MusicQueue extends StatelessWidget {
                     tooltip: '移出队列',
                     onPressed: () => handler.removeTrack(index),
                     icon: const Icon(Icons.close, size: 18),
+                  ),
+                  ReorderableDragStartListener(
+                    index: at,
+                    child: Tooltip(
+                      message: '拖动调整顺序',
+                      child: SizedBox.square(
+                        dimension: 40,
+                        child: Icon(
+                          Icons.drag_handle_rounded,
+                          size: 20,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),

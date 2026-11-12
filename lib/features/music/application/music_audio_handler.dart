@@ -260,6 +260,29 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     _say(next ? '已设为下一首' : '已加入队列');
   }
 
+  /// Moves the song at [from] in the play order to [to], the place it ends
+  /// up at. With shuffle on, only the shuffled order changes, so turning it
+  /// off still gives back the queue as it was.
+  void moveInQueue(int from, int to) {
+    final count = _tracks.length;
+    if (from == to || from < 0 || to < 0 || from >= count || to >= count) {
+      return;
+    }
+    if (_shuffled) {
+      _order.insert(to, _order.removeAt(from));
+    } else {
+      _tracks.insert(to, _tracks.removeAt(from));
+      if (_index == from) {
+        _index = to;
+      } else if (from < _index && to >= _index) {
+        _index--;
+      } else if (from > _index && to <= _index) {
+        _index++;
+      }
+    }
+    _publishQueue();
+  }
+
   Future<void> removeTrack(int at) async {
     if (at < 0 || at >= _tracks.length) return;
     final wasCurrent = at == _index;
