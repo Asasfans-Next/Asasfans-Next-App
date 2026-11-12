@@ -256,6 +256,40 @@ void main() {
     },
   );
 
+  testWidgets('done items leave watch later together, the rest stay', (
+    tester,
+  ) async {
+    const other = ContentSnapshot(
+      identity: ContentIdentity(
+        source: ContentSource.bilibiliDynamic,
+        value: '67890',
+      ),
+      title: '还没看的作品',
+      body: '',
+      authorName: '作者',
+      authorId: '123',
+    );
+    await repository.setLater(_item, true);
+    await repository.setLater(other, true);
+    await repository.setLaterDone(_item.identity, true);
+    await repository.setCollected(_item, 'default', true);
+    await tester.pumpWidget(_host(repository, const WatchLaterPage()));
+    await tester.pumpAndSettle();
+    // Done items are out of sight while only pending ones show.
+    expect(find.byTooltip('清除已处理'), findsNothing);
+    await tester.tap(find.widgetWithText(AppChoice, '全部'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('清除已处理'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确认'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存的作品'), findsNothing);
+    expect(find.text('还没看的作品'), findsOneWidget);
+    expect(find.byTooltip('清除已处理'), findsNothing);
+    expect((await repository.later()).single.item.title, '还没看的作品');
+    expect(await repository.collection('default'), hasLength(1));
+  });
+
   testWidgets('history is headed by day, each row with its time', (
     tester,
   ) async {

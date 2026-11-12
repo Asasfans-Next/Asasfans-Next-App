@@ -47,6 +47,9 @@ abstract interface class LibraryRepository {
   Future<List<LibraryRecord>> collection(String folderId);
   Future<void> setLater(ContentSnapshot item, bool saved);
   Future<void> setLaterDone(ContentIdentity identity, bool done);
+
+  /// Takes everything marked done out of 稍后看.
+  Future<void> clearLaterDone();
   Future<List<LibraryRecord>> later();
   Future<void> recordHistory(ContentSnapshot item, HistoryAction action);
   Future<List<LibraryRecord>> history({HistoryAction? action});

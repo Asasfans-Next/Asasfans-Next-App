@@ -151,7 +151,26 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
     final repository = ref.read(libraryRepositoryProvider);
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppPageBar(title: const Text('稍后看')),
+      appBar: AppPageBar(
+        title: const Text('稍后看'),
+        actions: [
+          if (!_pendingOnly && records.items.any((entry) => entry.done))
+            AppButton.icon(
+              tooltip: '清除已处理',
+              icon: const Icon(Icons.playlist_remove_rounded),
+              onPressed: () async {
+                if (await confirmLibraryAction(
+                      context,
+                      '清除已处理的内容？',
+                      body: '只移出标为已处理的稍后看，不影响收藏和历史记录。',
+                    ) &&
+                    context.mounted) {
+                  await libraryAction(context, repository.clearLaterDone);
+                }
+              },
+            ),
+        ],
+      ),
       body: LibraryBody(
         child: LibraryRecordList(
           header: Padding(

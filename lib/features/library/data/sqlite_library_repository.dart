@@ -482,6 +482,11 @@ class SqliteLibraryRepository implements LibraryRepository {
     ),
   ]);
   @override
+  Future<void> clearLaterDone() => _write([
+    const SqlStatement('DELETE FROM watch_later WHERE done=1'),
+    _prune,
+  ]);
+  @override
   Future<List<LibraryRecord>> later() => _records(
     '''SELECT c.source,c.content_id,c.snapshot,w.added_at AS at,w.done FROM watch_later w
     JOIN content_refs c ON c.source=w.source AND c.content_id=w.content_id ORDER BY w.done,w.added_at DESC,c.source,c.content_id''',
