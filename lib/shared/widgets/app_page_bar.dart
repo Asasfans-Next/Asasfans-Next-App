@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'app_backdrop.dart';
 import 'app_controls.dart';
 
 /// Floating page controls: a back button, a title/control and ordinary actions. Use it with `Scaffold(extendBodyBehindAppBar: true)`; the Scaffold
@@ -19,7 +18,6 @@ class AppPageBar extends StatefulWidget implements PreferredSizeWidget {
     this.actionsBelow = false,
     this.controlExtent = controlHeight,
     this.revealKey,
-    this.onBackdrop = false,
   });
   final Widget title;
   final List<Widget>? actions;
@@ -27,10 +25,6 @@ class AppPageBar extends StatefulWidget implements PreferredSizeWidget {
   final bool actionsBelow;
   final double controlExtent;
   final Object? revealKey;
-
-  /// Over a main page, where the shell's backdrop shows: the fade is that
-  /// backdrop rather than the plain page colour.
-  final bool onBackdrop;
 
   static const rowHeight = 58.0;
   static const controlHeight = 48.0;
@@ -122,16 +116,6 @@ class _AppPageBarState extends State<AppPageBar> {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 220);
-    LinearGradient fade(Color color) => LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      stops: [0, (top + rowHeight * .7) / (top + rowHeight + 24), 1],
-      colors: [
-        color.withValues(alpha: .95),
-        color.withValues(alpha: .86),
-        color.withValues(alpha: 0),
-      ],
-    );
     return AnimatedSlide(
       offset: _hidden ? const Offset(0, -1.6) : Offset.zero,
       duration: duration,
@@ -150,15 +134,24 @@ class _AppPageBarState extends State<AppPageBar> {
               child: AnimatedOpacity(
                 opacity: _scrolled ? 1 : 0,
                 duration: duration,
-                child: widget.onBackdrop
-                    ? ShaderMask(
-                        blendMode: BlendMode.dstIn,
-                        shaderCallback: fade(Colors.white).createShader,
-                        child: const AppBackdropCanvas(),
-                      )
-                    : DecoratedBox(
-                        decoration: BoxDecoration(gradient: fade(page)),
-                      ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [
+                        0,
+                        (top + rowHeight * .7) / (top + rowHeight + 24),
+                        1,
+                      ],
+                      colors: [
+                        page.withValues(alpha: .95),
+                        page.withValues(alpha: .86),
+                        page.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

@@ -210,7 +210,6 @@ class _ContentPageState extends ConsumerState<ContentPage>
       // The shell's backdrop shows through the main pages.
       backgroundColor: Colors.transparent,
       appBar: AppPageBar(
-        onBackdrop: true,
         // A new channel starts with its controls visible.
         revealKey: _current,
         titleIsControl: true,
