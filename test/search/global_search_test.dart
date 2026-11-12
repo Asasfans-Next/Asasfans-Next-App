@@ -6,7 +6,10 @@ import 'package:asasfans_next/features/calendar/application/calendar_follow_sele
 import 'package:asasfans_next/core/domain/content_identity.dart';
 import 'package:asasfans_next/features/library/application/library_providers.dart';
 import 'package:asasfans_next/features/library/domain/library_models.dart';
+import 'package:asasfans_next/features/music/application/music_providers.dart';
+import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../visual/visual_fixture.dart';
@@ -30,24 +33,38 @@ void main() {
 
   testVisual('the same words again retry a group that failed', (tester) async {
     final fanart = _Flaky();
-    await pumpVisualApp(
+    var songsFail = true;
+    final container = await pumpVisualApp(
       tester,
       view: VisualView.phone,
       location: '/search',
       overrides: visualOverrides(
-        extra: [fanartRepositoryProvider.overrideWithValue(fanart)],
+        extra: [
+          fanartRepositoryProvider.overrideWithValue(fanart),
+          musicCatalogProvider.overrideWith((ref) async {
+            if (songsFail) throw const ApiFailure(ApiFailureKind.offline);
+            return MusicCatalog(fixtureSongs);
+          }),
+        ],
       ),
     );
     await tester.enterText(find.byType(TextField), '晴天');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settleVisual(tester);
     expect(find.text('重试'), findsOneWidget);
+    expect(container.read(musicCatalogProvider).hasError, isTrue);
     fanart.failing = false;
+    songsFail = false;
     await tester.showKeyboard(find.byType(TextField));
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settleVisual(tester);
     expect(find.text('重试'), findsNothing);
     expect(find.textContaining(RegExp('^二创')), findsOneWidget);
+    // The song list is read again rather than kept as it failed.
+    expect(
+      await container.read(musicCatalogProvider.future),
+      isA<MusicCatalog>(),
+    );
   });
 
   testVisual('one search covers every source and leads on to music', (

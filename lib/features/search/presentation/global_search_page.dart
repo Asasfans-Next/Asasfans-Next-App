@@ -72,6 +72,10 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
       ]) {
         if (ref.read(provider).hasError) ref.invalidate(provider);
       }
+      // 歌回 reads the song list; its retry reads that again too.
+      if (ref.read(musicCatalogProvider).hasError) {
+        ref.invalidate(musicCatalogProvider);
+      }
     }
     _field.text = keyword;
     // The search goes ahead even when the history cannot be saved.
