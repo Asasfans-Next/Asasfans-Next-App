@@ -103,6 +103,38 @@ List<MusicSession> musicEarlierYears(
       session,
 ];
 
+/// What a list of 歌回 adds up to: how many songs were sung, on how many
+/// days, and how many of them each singer was in, most first.
+class MusicTally {
+  const MusicTally({
+    required this.performances,
+    required this.days,
+    required this.members,
+  });
+  final int performances;
+  final int days;
+  final List<(String, int)> members;
+}
+
+MusicTally musicTally(Iterable<MusicTrack> tracks) {
+  final days = <DateTime>{};
+  final counts = <String, int>{};
+  var performances = 0;
+  for (final track in tracks) {
+    performances++;
+    days.add(DateTime(track.date.year, track.date.month, track.date.day));
+    for (final member in track.members) {
+      counts[member] = (counts[member] ?? 0) + 1;
+    }
+  }
+  return MusicTally(
+    performances: performances,
+    days: days.length,
+    members: [for (final entry in counts.entries) (entry.key, entry.value)]
+      ..sort((a, b) => b.$2.compareTo(a.$2)),
+  );
+}
+
 /// Two 歌回 are the same song when their titles match, ignoring case and
 /// spaces.
 String musicTitleKey(String title) =>

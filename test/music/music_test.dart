@@ -414,6 +414,27 @@ void main() {
     expect(years(8), [2024]);
   });
 
+  test('a tally counts performances, days and each singer', () {
+    MusicTrack sung(String id, int day, List<String> members) => MusicTrack(
+      id: id,
+      date: DateTime(2026, 9, day),
+      title: '歌$id',
+      members: members,
+      duration: const Duration(minutes: 3),
+      status: '完整',
+    );
+    final tally = musicTally([
+      sung('1', 1, ['嘉然']),
+      sung('2', 1, ['嘉然', '乃琳']),
+      sung('3', 2, ['乃琳']),
+      sung('4', 3, ['乃琳']),
+    ]);
+    expect(tally.performances, 4);
+    expect(tally.days, 3);
+    expect(tally.members, [('乃琳', 3), ('嘉然', 2)]);
+    expect(musicTally(const []).members, isEmpty);
+  });
+
   test('songs merge by title, the most often sung first', () {
     MusicTrack song(String id, DateTime date, String title) => MusicTrack(
       id: id,

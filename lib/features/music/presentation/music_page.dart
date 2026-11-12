@@ -430,6 +430,16 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                       child: Text(warning, style: theme.textTheme.bodySmall),
                     ),
                   ),
+                if (placeholder == null && _query.ranked)
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
+                    sliver: SliverToBoxAdapter(
+                      child: _TallyCard(
+                        tally: musicTally(_shown),
+                        songs: _titles.length,
+                      ),
+                    ),
+                  ),
                 if (placeholder != null)
                   SliverFillRemaining(hasScrollBody: false, child: placeholder)
                 else
@@ -484,6 +494,103 @@ class _MusicPageState extends ConsumerState<MusicPage> {
         if (_moreOpen || !track.hasMoreMembers) track.date.year,
     },
   ]..sort((a, b) => b.compareTo(a));
+}
+
+/// What the songs under the current filters add up to, over the ranking:
+/// how often they were sung, how many songs and days, and each singer's
+/// share of them.
+class _TallyCard extends StatelessWidget {
+  const _TallyCard({required this.tally, required this.songs});
+  final MusicTally tally;
+  final int songs;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+    Widget figure(int value, String unit) => Text.rich(
+      TextSpan(
+        text: '$value',
+        style: theme.textTheme.titleLarge?.copyWith(
+          fontWeight: FontWeight.w800,
+          fontFeatures: AppTheme.tabular,
+        ),
+        children: [TextSpan(text: ' $unit', style: muted)],
+      ),
+    );
+    final members = tally.members;
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 24,
+            runSpacing: 4,
+            children: [
+              figure(tally.performances, '次演唱'),
+              figure(songs, '首歌'),
+              figure(tally.days, '天'),
+            ],
+          ),
+          if (members.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            // Each singer's part of every performance; a duet counts for
+            // both, so the parts add up to more than the whole.
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: SizedBox(
+                height: 8,
+                child: Row(
+                  spacing: 2,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (name, count) in members)
+                      Expanded(
+                        flex: count,
+                        child: ColoredBox(
+                          color: MemberTone.of(name, theme.brightness).color,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 14,
+              runSpacing: 6,
+              children: [
+                for (final (name, count) in members)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: MemberTone.of(name, theme.brightness).color,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const SizedBox.square(dimension: 8),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '$name $count',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontFeatures: AppTheme.tabular,
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// A song merged across the days it was sung: its place, how often and
