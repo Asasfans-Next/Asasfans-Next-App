@@ -206,4 +206,27 @@ void main() {
     expect(handler.tracks.map((t) => t.id), ['2', '3', '1']);
     expect(handler.current?.id, '1');
   });
+
+  testWidgets('a long queue opens on the song playing', (tester) async {
+    final handler = MusicAudioHandler(MusicStreamRepository(Dio()));
+    addTearDown(handler.dispose);
+    handler.restore([for (var i = 0; i < 120; i++) _song('$i')], index: 90);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: handler,
+            builder: (context, _) => MusicQueue(handler: handler),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final view = tester.getRect(find.byType(MusicQueue));
+    final playing = tester.getRect(find.text('歌90'));
+    final before = tester.getRect(find.text('歌89'));
+    expect(view.contains(playing.center), isTrue);
+    expect(view.contains(before.center), isTrue);
+    expect(before.top, lessThan(view.top + playing.height * 2));
+  });
 }
