@@ -79,6 +79,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
   MusicQuery? _shownQuery;
   List<MusicTrack> _shown = const [];
   List<MusicTitle> _titles = const [];
+  MusicTally? _tally;
 
   void _apply(MusicQuery query) => setState(() => _query = query);
 
@@ -118,6 +119,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
         ...session.tracks,
     ];
     _titles = _query.ranked ? musicTitles(_shown) : const [];
+    _tally = _query.ranked ? musicTally(_shown) : null;
   }
 
   Future<void> _toggleMore() async {
@@ -431,14 +433,11 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                       child: Text(warning, style: theme.textTheme.bodySmall),
                     ),
                   ),
-                if (placeholder == null && _query.ranked)
+                if (placeholder == null && _tally != null)
                   SliverPadding(
                     padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
                     sliver: SliverToBoxAdapter(
-                      child: _TallyCard(
-                        tally: musicTally(_shown),
-                        songs: _titles.length,
-                      ),
+                      child: _TallyCard(tally: _tally!, songs: _titles.length),
                     ),
                   ),
                 if (placeholder != null)
