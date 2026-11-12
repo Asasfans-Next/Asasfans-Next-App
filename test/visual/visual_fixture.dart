@@ -465,15 +465,19 @@ final fixtureEvents = <CalendarEvent>[
   ),
 ];
 
-MusicTrack _song(String id, DateTime date, String title, List<String> members) =>
-    MusicTrack(
-      id: id,
-      date: date,
-      title: title,
-      members: members,
-      duration: const Duration(minutes: 4, seconds: 12),
-      status: '完整',
-    );
+MusicTrack _song(
+  String id,
+  DateTime date,
+  String title,
+  List<String> members,
+) => MusicTrack(
+  id: id,
+  date: date,
+  title: title,
+  members: members,
+  duration: const Duration(minutes: 4, seconds: 12),
+  status: '完整',
+);
 
 /// Songs dated by Beijing day: the 22nd matches e7, the newest stream.
 final fixtureSongs = <MusicTrack>[

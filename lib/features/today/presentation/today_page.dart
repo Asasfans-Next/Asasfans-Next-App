@@ -750,9 +750,7 @@ class _MusicDay extends ConsumerWidget {
                   child: Align(alignment: Alignment.centerLeft, child: button),
                 ),
               Padding(
-                padding: EdgeInsets.only(
-                  bottom: anniversaries.isEmpty ? 6 : 0,
-                ),
+                padding: EdgeInsets.only(bottom: anniversaries.isEmpty ? 6 : 0),
                 child: Wrap(
                   children: [
                     for (final (index, track) in shown.indexed)

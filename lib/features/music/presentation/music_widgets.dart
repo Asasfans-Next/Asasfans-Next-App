@@ -280,8 +280,7 @@ class MusicSleepButton extends StatelessWidget {
       menuChildren: [
         for (final minutes in const [15, 30, 60, 90])
           MenuItemButton(
-            onPressed: () =>
-                handler.setSleepTimer(Duration(minutes: minutes)),
+            onPressed: () => handler.setSleepTimer(Duration(minutes: minutes)),
             child: Text('$minutes 分钟后停止'),
           ),
         MenuItemButton(

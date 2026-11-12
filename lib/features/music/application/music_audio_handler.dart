@@ -80,6 +80,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     }
     notifyListeners();
   }
+
   Duration get duration =>
       _engine?.duration ?? current?.duration ?? Duration.zero;
   bool get loading => _loading;
@@ -208,7 +209,11 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   /// Puts back a queue from the last run, paused at [at]: no player, no
   /// stream and no media session until the user presses play. Does nothing
   /// once something has been queued in this run.
-  void restore(List<MusicTrack> values, {required int index, Duration at = Duration.zero}) {
+  void restore(
+    List<MusicTrack> values, {
+    required int index,
+    Duration at = Duration.zero,
+  }) {
     // Any queue of this run, even one cleared since, wins over the file.
     if (queueRevision != 0 || values.isEmpty) return;
     _tracks = values.take(maxQueue).toList();

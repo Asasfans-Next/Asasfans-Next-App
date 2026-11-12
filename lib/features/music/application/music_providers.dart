@@ -132,11 +132,11 @@ void _keepQueue(Ref ref, MusicAudioHandler handler, MusicQueueStore store) {
     final tracks = handler.tracks.toList();
     final at = handler.index;
     final position = handler.position;
-    writing = writing
-        .then((_) => store.write(tracks, at, position))
-        .catchError((Object _) {
-          // The next change tries again; playback does not depend on it.
-        });
+    writing = writing.then((_) => store.write(tracks, at, position)).catchError(
+      (Object _) {
+        // The next change tries again; playback does not depend on it.
+      },
+    );
   }
 
   void changed() {

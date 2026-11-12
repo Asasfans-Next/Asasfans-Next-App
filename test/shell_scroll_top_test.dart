@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'visual/visual_harness.dart';
@@ -10,9 +12,8 @@ void main() {
     tester,
   ) async {
     await pumpVisualApp(tester, view: VisualView.phone, location: '/today');
-    ScrollPosition today() => tester
-        .state<ScrollableState>(find.byType(Scrollable).first)
-        .position;
+    ScrollPosition today() =>
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position;
 
     // Another section scrolled, then left: its place is its own.
     await tester.tap(find.text('音乐').last);
@@ -43,5 +44,23 @@ void main() {
           .pixels,
       music,
     );
+  });
+
+  testVisual('a keyboard picks sections and opens search', (tester) async {
+    // Reset in the body: the binding checks it before tear-downs run.
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    await pumpVisualApp(tester, view: VisualView.wide, location: '/today');
+    Future<void> chord(LogicalKeyboardKey key) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await settleVisual(tester);
+    }
+
+    await chord(LogicalKeyboardKey.digit3);
+    expect(find.text('搜索歌名'), findsOneWidget);
+    await chord(LogicalKeyboardKey.keyF);
+    expect(find.text('搜索二创、动态、小说和歌回'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
   });
 }

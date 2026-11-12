@@ -352,10 +352,7 @@ void main() {
     final evening = DateTime.utc(2026, 9, 5, 12);
     final pastMidnight = DateTime.utc(2026, 9, 4, 16, 30);
     String ids(List<MusicTrack> songs) => songs.map((s) => s.id).join();
-    expect(
-      ids(musicOfStream(tracks, start: evening, members: ['嘉然'])),
-      'ab',
-    );
+    expect(ids(musicOfStream(tracks, start: evening, members: ['嘉然'])), 'ab');
     expect(
       ids(musicOfStream(tracks, start: pastMidnight, members: ['嘉然'])),
       'ab',

@@ -182,9 +182,7 @@ class _ReadingSettings extends ConsumerWidget {
                   _ => '宽松',
                 },
                 selected: state.values.novelLineHeight,
-                onChanged: state.canEdit
-                    ? controller.setNovelLineHeight
-                    : null,
+                onChanged: state.canEdit ? controller.setNovelLineHeight : null,
               ),
               label('背景'),
               AppSegments<bool>(
