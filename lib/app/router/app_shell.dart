@@ -265,7 +265,9 @@ class _AppShellState extends ConsumerState<AppShell>
         _hasMusic = hasMusic;
         final flying = _from != null;
         // On a keyboard: ⌘F / Ctrl+F searches, ⌘1–5 / Ctrl+1–5 picks a
-        // section, as the dock or the rail would.
+        // section, as the dock or the rail would, and ⌘→ / ⌘← (Ctrl on
+        // other systems) change song, as desktop players do. A text field
+        // keeps those arrows for moving by word.
         final apple =
             defaultTargetPlatform == TargetPlatform.macOS ||
             defaultTargetPlatform == TargetPlatform.iOS;
@@ -285,6 +287,13 @@ class _AppShellState extends ConsumerState<AppShell>
               LogicalKeyboardKey.digit5,
             ].indexed)
               chord(key): () => _select(index),
+            if (hasMusic) ...{
+              chord(LogicalKeyboardKey.arrowRight): () =>
+                  unawaited(ref.read(musicAudioHandlerProvider).skipToNext()),
+              chord(LogicalKeyboardKey.arrowLeft): () => unawaited(
+                ref.read(musicAudioHandlerProvider).skipToPrevious(),
+              ),
+            },
           },
           child: Focus(
             autofocus: true,

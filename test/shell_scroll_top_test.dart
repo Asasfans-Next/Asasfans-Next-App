@@ -1,9 +1,26 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:asasfans_next/features/music/application/music_audio_handler.dart';
+import 'package:asasfans_next/features/music/application/music_providers.dart';
+import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'visual/visual_fixture.dart';
 import 'visual/visual_harness.dart';
+
+/// A queue that only notes which way it was skipped.
+class _Skips extends MusicAudioHandler {
+  _Skips() : super(MusicStreamRepository(Dio())) {
+    restore(fixtureSongs, index: 1);
+  }
+  final skips = <String>[];
+  @override
+  Future<void> skipToNext() async => skips.add('next');
+  @override
+  Future<void> skipToPrevious() async => skips.add('previous');
+}
 
 void main() {
   setUpAll(Visual.setUp);
@@ -85,6 +102,31 @@ void main() {
     await settleVisual(tester);
     expect(find.text('搜索二创、动态、小说、歌回和日程'), findsNothing);
     expect(find.text('搜索歌名'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testVisual('a keyboard changes song, as desktop players do', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final skips = _Skips();
+    await pumpVisualApp(
+      tester,
+      view: VisualView.wide,
+      location: '/today',
+      overrides: [
+        ...visualOverrides(),
+        musicAudioHandlerProvider.overrideWith((ref) => skips),
+      ],
+    );
+    Future<void> chord(LogicalKeyboardKey key) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await settleVisual(tester);
+    }
+
+    await chord(LogicalKeyboardKey.arrowRight);
+    await chord(LogicalKeyboardKey.arrowLeft);
+    expect(skips.skips, ['next', 'previous']);
     debugDefaultTargetPlatformOverride = null;
   });
 }

@@ -197,7 +197,8 @@ void main() {
     expect(handler.played.map((track) => track.id), ['123', '124']);
   });
 
-  testWidgets('Space plays and Esc puts the player away', (tester) async {
+  testWidgets('Space plays, Ctrl and the arrows change song and Esc puts '
+      'the player away', (tester) async {
     await tester.pumpWidget(
       _app(const Scaffold(body: Text('外面')), textScale: 1),
     );
@@ -223,6 +224,17 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
     await tester.pump();
     expect(handler.plays, 2);
+    // Ctrl and the arrows change song, here as over the sections.
+    for (final key in [
+      LogicalKeyboardKey.arrowRight,
+      LogicalKeyboardKey.arrowLeft,
+    ]) {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    }
+    await tester.pump();
+    expect(handler.skips, ['next', 'previous']);
     // A focused control keeps Space for itself.
     Focus.of(
       tester.element(find.byIcon(Icons.keyboard_arrow_down_rounded)),
