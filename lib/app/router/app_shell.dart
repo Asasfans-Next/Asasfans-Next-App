@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../../features/calendar/application/calendar_follow_selection.dart';
 import 'dart:math' as math;
 
@@ -178,6 +179,44 @@ class _AppShellState extends ConsumerState<AppShell>
     // A navigation tap never resets the branch's saved query/scroll/route.
     if (branch != widget.navigationShell.currentIndex) {
       widget.navigationShell.goBranch(branch);
+    } else if (widget.isTabRoot) {
+      _scrollToTop();
+    }
+  }
+
+  /// The section's own tab again, on its main page: every list on screen
+  /// that has been scrolled goes back to its top. Hidden sections and
+  /// channels keep their tickers off, which is how they are told apart.
+  void _scrollToTop() {
+    final lists = <ScrollPosition>[];
+    void visit(Element element) {
+      if (element is StatefulElement &&
+          element.state is ScrollableState &&
+          TickerMode.getValuesNotifier(element).value.enabled) {
+        final position = (element.state as ScrollableState).position;
+        if (position.axis == Axis.vertical &&
+            position.hasPixels &&
+            position.pixels > position.minScrollExtent) {
+          lists.add(position);
+        }
+      }
+      element.visitChildren(visit);
+    }
+
+    context.visitChildElements(visit);
+    final duration = appMotion(context, AppTokens.emphasisMotion);
+    for (final position in lists) {
+      if (duration == Duration.zero) {
+        position.jumpTo(position.minScrollExtent);
+      } else {
+        unawaited(
+          position.animateTo(
+            position.minScrollExtent,
+            duration: duration,
+            curve: AppCurves.standard,
+          ),
+        );
+      }
     }
   }
 
