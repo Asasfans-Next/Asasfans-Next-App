@@ -275,10 +275,17 @@ class _MusicPageState extends ConsumerState<MusicPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text.rich(
+                // The year and order stay beside the title while they fit;
+                // large text moves them under it rather than hiding it.
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Text.rich(
                         TextSpan(
                           text: _query.keyword.isEmpty ? '歌曲' : '搜索结果',
                           style: theme.textTheme.titleLarge?.copyWith(
@@ -301,47 +308,58 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                    MenuAnchor(
-                      menuChildren: [
-                        for (final year in [null, ...years])
-                          MenuItemButton(
-                            trailingIcon: year == _query.year
-                                ? const Icon(Icons.check, size: 18)
-                                : null,
-                            onPressed: () => _apply(
-                              year == null
-                                  ? _query.copyWith(clearYear: true)
-                                  : _query.copyWith(year: year),
+                      Wrap(
+                        children: [
+                          MenuAnchor(
+                            menuChildren: [
+                              for (final year in [null, ...years])
+                                MenuItemButton(
+                                  trailingIcon: year == _query.year
+                                      ? const Icon(Icons.check, size: 18)
+                                      : null,
+                                  onPressed: () => _apply(
+                                    year == null
+                                        ? _query.copyWith(clearYear: true)
+                                        : _query.copyWith(year: year),
+                                  ),
+                                  child: Text(
+                                    year == null ? '全部年份' : '$year 年',
+                                  ),
+                                ),
+                            ],
+                            builder: (context, menu, _) => AppButton(
+                              selected: _query.year != null,
+                              onPressed: years.isEmpty
+                                  ? null
+                                  : () => menu.isOpen
+                                        ? menu.close()
+                                        : menu.open(),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _query.year == null
+                                        ? '全部年份'
+                                        : '${_query.year} 年',
+                                  ),
+                                  const SizedBox(width: 2),
+                                  const Icon(Icons.expand_more, size: 18),
+                                ],
+                              ),
                             ),
-                            child: Text(year == null ? '全部年份' : '$year 年'),
                           ),
-                      ],
-                      builder: (context, menu, _) => AppButton(
-                        selected: _query.year != null,
-                        onPressed: years.isEmpty
-                            ? null
-                            : () => menu.isOpen ? menu.close() : menu.open(),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _query.year == null ? '全部年份' : '${_query.year} 年',
+                          if (!_query.ranked)
+                            AppButton.withIcon(
+                              onPressed: () => _apply(
+                                _query.copyWith(oldest: !_query.oldest),
+                              ),
+                              icon: const Icon(Icons.swap_vert_rounded),
+                              label: Text(_query.oldest ? '最早在前' : '最新在前'),
                             ),
-                            const SizedBox(width: 2),
-                            const Icon(Icons.expand_more, size: 18),
-                          ],
-                        ),
+                        ],
                       ),
-                    ),
-                    if (!_query.ranked)
-                      AppButton.withIcon(
-                        onPressed: () =>
-                            _apply(_query.copyWith(oldest: !_query.oldest)),
-                        icon: const Icon(Icons.swap_vert_rounded),
-                        label: Text(_query.oldest ? '最早在前' : '最新在前'),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Wrap(

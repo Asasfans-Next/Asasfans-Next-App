@@ -25,56 +25,72 @@ class RootHeading extends StatelessWidget {
     final subtitleStyle = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    return Row(
+    final heading = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Space-separated parts ("9月26日 星期六") wrap between each
-              // other at large sizes, never inside one. The title is already
-              // display size, so it grows less than body text does (as large
-              // titles do on the platforms); everything else scales fully.
-              MediaQuery.withClampedTextScaling(
-                maxScaleFactor: 1.4,
-                child: Semantics(
-                  header: true,
-                  label: title,
-                  excludeSemantics: true,
-                  child: Wrap(
-                    spacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.end,
-                    children: [
-                      for (final (index, part) in title.split(' ').indexed)
-                        Text(
-                          part,
-                          // The first part is the title; the rest qualify it.
-                          style: index == 0
-                              ? theme.textTheme.headlineSmall
-                              : theme.textTheme.headlineSmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                        ),
-                    ],
+        // Space-separated parts ("9月26日 星期六") wrap between each
+        // other at large sizes, never inside one. The title is already
+        // display size, so it grows less than body text does (as large
+        // titles do on the platforms); everything else scales fully.
+        MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.4,
+          child: Semantics(
+            header: true,
+            label: title,
+            excludeSemantics: true,
+            child: Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              children: [
+                for (final (index, part) in title.split(' ').indexed)
+                  Text(
+                    part,
+                    // The first part is the title; the rest qualify it.
+                    style: index == 0
+                        ? theme.textTheme.headlineSmall
+                        : theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                   ),
-                ),
-              ),
-              if (subtitle != null) ...[
-                const SizedBox(height: 4),
-                DefaultTextStyle.merge(
-                  style: subtitleStyle,
-                  child: subtitle is Widget
-                      ? subtitle
-                      : Text('$subtitle', style: subtitleStyle),
-                ),
               ],
-            ],
+            ),
           ),
         ),
-        ...actions,
+        if (subtitle != null) ...[
+          const SizedBox(height: 4),
+          DefaultTextStyle.merge(
+            style: subtitleStyle,
+            child: subtitle is Widget
+                ? subtitle
+                : Text('$subtitle', style: subtitleStyle),
+          ),
+        ],
       ],
+    );
+    if (subtitle != null) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: heading),
+          ...actions,
+        ],
+      );
+    }
+    // The buttons sit beside the title while both fit on one line; with
+    // large text they take a row of their own instead of squeezing it.
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          heading,
+          Wrap(children: actions),
+        ],
+      ),
     );
   }
 }
