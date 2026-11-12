@@ -44,6 +44,8 @@ class _FanartCollectionPageState extends ConsumerState<FanartCollectionPage> {
     body: ref
         .watch(collectionProvider(widget.collectionId))
         .when(
+          // A failed refresh keeps what was loaded, as the feeds do.
+          skipError: true,
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) => Center(
             child: Padding(
@@ -76,8 +78,18 @@ class _FanartCollectionPageState extends ConsumerState<FanartCollectionPage> {
                 query: _query,
               );
               return RefreshIndicator(
-                onRefresh: () =>
-                    ref.refresh(collectionProvider(widget.collectionId).future),
+                onRefresh: () async {
+                  final provider = collectionProvider(widget.collectionId);
+                  ref.invalidate(provider);
+                  try {
+                    await ref.read(provider.future);
+                  } on Object {
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.maybeOf(
+                      context,
+                    )?.showSnackBar(const SnackBar(content: Text('专题刷新失败')));
+                  }
+                },
                 child: CustomScrollView(
                   key: PageStorageKey('collection-${collection.id}'),
                   physics: const AlwaysScrollableScrollPhysics(),

@@ -123,7 +123,7 @@ void main() {
     }
   });
 
-  testWidgets('the search words come back with the list after a retry', (
+  testWidgets('a failed refresh keeps the list and its search words', (
     tester,
   ) async {
     final json = _collection();
@@ -150,20 +150,21 @@ void main() {
     await tester.enterText(find.byType(TextField), '没有这个词');
     await tester.pumpAndSettle();
     expect(find.text('物料 0'), findsOneWidget);
+    // A failed pull to refresh says so and keeps the list and its words.
     fail = true;
-    ProviderScope.containerOf(
-      tester.element(find.byType(FanartCollectionPage)),
-    ).invalidate(collectionProvider('test'));
+    await tester.fling(
+      find.byType(CustomScrollView),
+      const Offset(0, 400),
+      1000,
+    );
     await tester.pumpAndSettle();
-    expect(find.text('重试'), findsOneWidget);
-    fail = false;
-    await tester.tap(find.text('重试'));
-    await tester.pumpAndSettle();
+    expect(find.text('专题刷新失败'), findsOneWidget);
     expect(find.text('物料 0'), findsOneWidget);
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller?.text,
       '没有这个词',
     );
+    expect(tester.takeException(), isNull);
   });
 
   for (final width in [360.0, 1100.0]) {
