@@ -290,6 +290,33 @@ void main() {
     expect(await repository.collection('default'), hasLength(1));
   });
 
+  testWidgets('the clear button shows while done items are past the first '
+      'page', (tester) async {
+    await repository.setLater(_item, true);
+    await repository.setLaterDone(_item.identity, true);
+    for (var i = 0; i < 41; i++) {
+      await repository.setLater(
+        ContentSnapshot(
+          identity: ContentIdentity(
+            source: ContentSource.bilibiliDynamic,
+            value: '${70000 + i}',
+          ),
+          title: '待看 $i',
+          body: '',
+          authorName: '作者',
+          authorId: '123',
+        ),
+        true,
+      );
+    }
+    await tester.pumpWidget(_host(repository, const WatchLaterPage()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(AppChoice, '全部'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存的作品'), findsNothing);
+    expect(find.byTooltip('清除已处理'), findsOneWidget);
+  });
+
   testWidgets('history is headed by day, each row with its time', (
     tester,
   ) async {

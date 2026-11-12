@@ -34,7 +34,7 @@ final collectionFolderProvider = FutureProvider.autoDispose
       return ref.watch(libraryRepositoryProvider).folder(id);
     });
 final libraryCountsProvider =
-    FutureProvider.autoDispose<({int kept, int later})>((ref) {
+    FutureProvider.autoDispose<({int kept, int later, int laterDone})>((ref) {
       _watchChanges(ref);
       return ref.watch(libraryRepositoryProvider).counts();
     });

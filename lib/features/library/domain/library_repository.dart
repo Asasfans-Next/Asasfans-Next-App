@@ -42,7 +42,7 @@ abstract interface class LibraryRepository {
 
   /// How many works are kept, each once whatever its folders, and how many
   /// wait in 稍后看 not yet done.
-  Future<({int kept, int later})> counts();
+  Future<({int kept, int later, int laterDone})> counts();
   Future<void> setCollected(
     ContentSnapshot item,
     String folderId,

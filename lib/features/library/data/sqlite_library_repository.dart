@@ -387,7 +387,7 @@ class SqliteLibraryRepository implements LibraryRepository {
   }
 
   @override
-  Future<({int kept, int later})> counts() async {
+  Future<({int kept, int later, int laterDone})> counts() async {
     final result = await _batch([
       SqlStatement(
         'SELECT COUNT(*) AS n FROM (SELECT DISTINCT source,content_id FROM collection_items WHERE owner=?)',
@@ -399,10 +399,16 @@ class SqliteLibraryRepository implements LibraryRepository {
         [],
         true,
       ),
+      const SqlStatement(
+        'SELECT COUNT(*) AS n FROM watch_later WHERE done=1',
+        [],
+        true,
+      ),
     ]);
     return (
       kept: result[0].single['n'] as int,
       later: result[1].single['n'] as int,
+      laterDone: result[2].single['n'] as int,
     );
   }
 

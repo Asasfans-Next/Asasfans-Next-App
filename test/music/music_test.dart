@@ -151,8 +151,12 @@ void main() {
     await handler.enqueue(songs.first, next: true);
     await handler.skipToNext();
     expect(handler.current, songs.first);
+    expect(handler.playing, isTrue);
+    // Removing the paused song opens the next one, still paused.
+    await handler.pause();
     await handler.removeTrack(handler.index);
     expect(handler.current, songs[order[1]]);
+    expect(handler.playing, isFalse);
     await handler.removeTrack(0);
     expect(handler.playOrder.toSet(), List.generate(7, (i) => i).toSet());
     final current = handler.current;
@@ -178,7 +182,9 @@ void main() {
     expect(visited, List.generate(8, (i) => i).toSet());
     await handler.skipToNext();
     expect(handler.index, shuffled.last);
+    expect(handler.hasNext, isFalse);
     await handler.setRepeatMode(AudioServiceRepeatMode.all);
+    expect(handler.hasNext, isTrue);
     await handler.skipToNext();
     expect(handler.index, shuffled.first);
     final large = List.generate(250, (i) => songs[i % songs.length]);

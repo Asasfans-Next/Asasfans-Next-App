@@ -150,12 +150,16 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
     );
     final records = ref.watch(provider);
     final repository = ref.read(libraryRepositoryProvider);
+    // Done items sort last, so the loaded page may not show any yet.
+    final done = ref.watch(
+      libraryCountsProvider.select((counts) => counts.valueOrNull?.laterDone),
+    );
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppPageBar(
         title: const Text('稍后看'),
         actions: [
-          if (!_pendingOnly && records.items.any((entry) => entry.done))
+          if (!_pendingOnly && (done ?? 0) > 0)
             AppButton.icon(
               tooltip: '清除已处理',
               icon: const Icon(Icons.playlist_remove_rounded),

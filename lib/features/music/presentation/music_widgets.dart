@@ -439,7 +439,7 @@ class MusicMiniPlayer extends ConsumerWidget {
                       MusicPlayButton(handler: handler),
                       AppButton.icon(
                         tooltip: '下一首',
-                        onPressed: handler.skipToNext,
+                        onPressed: handler.hasNext ? handler.skipToNext : null,
                         icon: const Icon(Icons.skip_next_rounded, size: 26),
                       ),
                     ],
@@ -522,7 +522,7 @@ class MusicPlayerBar extends ConsumerWidget {
                       MusicPlayButton(handler: handler),
                       AppButton.icon(
                         tooltip: '下一首',
-                        onPressed: handler.skipToNext,
+                        onPressed: handler.hasNext ? handler.skipToNext : null,
                         icon: const Icon(Icons.skip_next_rounded),
                       ),
                     ],

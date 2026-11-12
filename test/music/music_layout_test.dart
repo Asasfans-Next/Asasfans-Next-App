@@ -115,6 +115,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(tester.getCenter(find.byType(MusicPlayButton)).dx, closeTo(160, .5));
+    // The only song, with no repeat: nothing comes next.
+    AppButton next() => tester.widget<AppButton>(
+      find.ancestor(
+        of: find.byIcon(Icons.skip_next_rounded),
+        matching: find.byType(AppButton),
+      ),
+    );
+    expect(next().onPressed, isNull);
+    await ProviderScope.containerOf(
+      tester.element(find.byType(MusicPlayerPage)),
+    ).read(musicAudioHandlerProvider).setRepeatMode(AudioServiceRepeatMode.all);
+    await tester.pump();
+    expect(next().onPressed, isNotNull);
   });
 
   testWidgets('music page, favorites and player fit 360 wide at 2x text', (
@@ -166,6 +179,41 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('shuffling the kept songs draws from all of them', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(const MusicFavoritesPage(), textScale: 1));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MusicFavoritesPage)),
+    );
+    await tester.runAsync(() async {
+      final library = container.read(libraryRepositoryProvider);
+      for (var i = 0; i < MusicAudioHandler.maxQueue + 1; i++) {
+        await library.setMusicFavorite(
+          MusicTrack(
+            id: '${9000 + i}',
+            date: DateTime(2026, 10, 15),
+            title: '歌$i',
+            members: const ['嘉然'],
+            duration: const Duration(minutes: 3),
+            status: 'Live',
+          ),
+          true,
+        );
+      }
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(AppButton, '随机播放'));
+    await tester.pumpAndSettle();
+    final handler = container.read(musicAudioHandlerProvider) as _QueueFixture;
+    expect(handler.played, hasLength(MusicAudioHandler.maxQueue + 1));
+    expect(handler.shuffled, isTrue);
+    await tester.tap(find.widgetWithText(AppButton, '播放全部'));
+    await tester.pumpAndSettle();
+    expect(handler.played, hasLength(MusicAudioHandler.maxQueue));
   });
 
   testWidgets('the player lists every day the song was sung', (tester) async {

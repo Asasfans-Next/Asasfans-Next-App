@@ -315,7 +315,7 @@ class _PlayerContent extends ConsumerWidget {
             MusicPlayButton(handler: handler, size: 48),
             AppButton.icon(
               tooltip: '下一首',
-              onPressed: handler.skipToNext,
+              onPressed: handler.hasNext ? handler.skipToNext : null,
               icon: const Icon(Icons.skip_next_rounded, size: 36),
             ),
             MusicRepeatButton(handler: handler),

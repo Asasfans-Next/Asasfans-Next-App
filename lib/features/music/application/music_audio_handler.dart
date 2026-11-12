@@ -132,6 +132,14 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     if (_index >= 0) _order.insert(0, _index);
   }
 
+  /// Whether [skipToNext] has a song to go to.
+  bool get hasNext {
+    final order = playOrder;
+    final at = order.indexOf(index);
+    return (at >= 0 && at + 1 < order.length) ||
+        (repeat == AudioServiceRepeatMode.all && tracks.isNotEmpty);
+  }
+
   int? get _nextIndex {
     final order = playOrder;
     final at = order.indexOf(_index) + 1;
@@ -294,6 +302,8 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   Future<void> removeTrack(int at) async {
     if (at < 0 || at >= _tracks.length) return;
     final wasCurrent = at == _index;
+    // The song that takes over plays only if this one was playing.
+    final resume = playing;
     final order = playOrder;
     final position = order.indexOf(at);
     final successor = wasCurrent && order.length > 1
@@ -314,7 +324,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       _index--;
     } else if (wasCurrent) {
       _index = successor > at ? successor - 1 : successor;
-      await _load();
+      await _load(resume: resume);
     }
     _publishQueue();
   }

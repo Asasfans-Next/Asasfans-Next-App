@@ -10,6 +10,7 @@ import '../../library/application/library_providers.dart';
 import '../../library/domain/library_models.dart';
 import '../../library/presentation/library_common.dart';
 import '../../library/presentation/library_paged_list.dart';
+import '../application/music_audio_handler.dart';
 import '../application/music_providers.dart';
 import 'music_widgets.dart';
 
@@ -28,9 +29,12 @@ class MusicFavoritesPage extends ConsumerWidget {
     final theme = Theme.of(context);
     Future<void> playAll({required bool shuffle}) =>
         libraryAction(context, () async {
+          // Shuffle draws from every kept song, as the song list does.
           final tracks = await ref
               .read(libraryRepositoryProvider)
-              .musicFavorites();
+              .musicFavorites(
+                limit: shuffle ? count ?? 0 : MusicAudioHandler.maxQueue,
+              );
           await ref
               .read(musicAudioHandlerProvider)
               .playTracks(tracks, shuffle: shuffle);
