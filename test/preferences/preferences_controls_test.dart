@@ -164,4 +164,38 @@ void main() {
       expect(sourceLoads, 0);
     },
   );
+
+  testWidgets('a moved home order goes back to the default in one tap', (
+    tester,
+  ) async {
+    final repository = MemoryPreferencesRepository(
+      const AppPreferences(
+        disclaimerAccepted: true,
+        homeOrder: [
+          HomeSection.fanart,
+          HomeSection.history,
+          HomeSection.music,
+          HomeSection.clips,
+        ],
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          preferencesRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(child: PreferencesControls()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('恢复默认顺序'));
+    await tester.tap(find.text('恢复默认顺序'));
+    await tester.pumpAndSettle();
+    expect(repository.values.homeOrder, AppPreferences.defaultHomeOrder);
+    expect(find.text('恢复默认顺序'), findsNothing);
+  });
 }

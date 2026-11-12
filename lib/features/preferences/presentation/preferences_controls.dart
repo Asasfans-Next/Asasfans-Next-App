@@ -1,5 +1,6 @@
 import '../../../shared/widgets/glass/app_glass_scope.dart';
 import '../../../shared/widgets/glass/glass_policy.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -136,6 +137,24 @@ class PreferencesControls extends ConsumerWidget {
                 ),
             ],
           ),
+          if (!listEquals(
+            state.values.homeOrder,
+            AppPreferences.defaultHomeOrder,
+          ))
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+                child: AppButton(
+                  onPressed: state.canEdit
+                      ? () => controller.setHomeOrder(
+                          AppPreferences.defaultHomeOrder,
+                        )
+                      : null,
+                  child: const Text('恢复默认顺序'),
+                ),
+              ),
+            ),
         ],
       ],
     );
