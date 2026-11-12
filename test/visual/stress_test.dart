@@ -153,6 +153,10 @@ void main() {
           );
           await settleVisual(tester);
         }
+        if (page.key == 'favorites-filled') {
+          // Every kept song is saved already.
+          expect(find.text('已全部下载'), findsOneWidget);
+        }
         expect(tester.takeException(), isNull);
         if (scale == 2.0) await shoot(tester, page.key, view);
       });

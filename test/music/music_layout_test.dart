@@ -152,6 +152,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('播放全部'), findsOneWidget);
+    expect(find.text('下载全部'), findsOneWidget);
     expect(find.text(_track.title), findsOneWidget);
     expect(tester.takeException(), isNull);
     expect(await container.read(musicFavoriteIdsProvider.future), {_track.id});

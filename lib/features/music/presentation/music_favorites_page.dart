@@ -36,6 +36,17 @@ class MusicFavoritesPage extends ConsumerWidget {
               .playTracks(tracks, shuffle: shuffle);
         });
     final batch = ref.watch(musicDownloadsProvider.select((d) => d.batch));
+    // Nothing kept is left to save: the button says so instead.
+    final keptIds = ref.watch(musicFavoriteIdsProvider).valueOrNull;
+    final allSaved = ref.watch(
+      musicDownloadsProvider.select(
+        (d) =>
+            d.loaded &&
+            keptIds != null &&
+            keptIds.isNotEmpty &&
+            keptIds.every((id) => d.of(id) != null),
+      ),
+    );
     // Every kept song not saved yet, one at a time; the run belongs to the
     // downloads, so leaving the page does not stop it.
     Future<void> downloadAll() {
@@ -122,6 +133,13 @@ class MusicFavoritesPage extends ConsumerWidget {
                                         .cancelAll,
                                     icon: const Icon(Icons.close_rounded),
                                     label: Text('取消下载 $done/$total'),
+                                  )
+                                else if (allSaved)
+                                  const AppButton.withIcon(
+                                    tonal: true,
+                                    onPressed: null,
+                                    icon: Icon(Icons.download_done_rounded),
+                                    label: Text('已全部下载'),
                                   )
                                 else
                                   AppButton.withIcon(
