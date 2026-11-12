@@ -446,7 +446,8 @@ class _DynamicFilterBarState extends ConsumerState<_DynamicFilterBar> {
 /// `to` is exclusive, so the last day shown is the one before it.
 String _rangeLabel(DateTime? from, DateTime? to) {
   String day(DateTime value) => '${value.year}年${value.month}月${value.day}日';
-  final last = to?.subtract(const Duration(days: 1));
+  // By calendar date: a day that starts daylight saving is 23 hours long.
+  final last = to == null ? null : DateTime(to.year, to.month, to.day - 1);
   return switch ((from, last)) {
     (final from?, final last?) when DateUtils.isSameDay(from, last) => day(
       from,

@@ -268,9 +268,15 @@ class _WideDetail extends StatefulWidget {
 class _WideDetailState extends State<_WideDetail> {
   late final _keys = [for (final _ in widget.item.images) GlobalKey()];
 
+  /// Scrolls the gallery to picture [index]. Pictures are built only near
+  /// the screen, and one just built has no height until it loads, so one
+  /// not built yet opens in the viewer instead.
   void _reveal(int index) {
     final target = _keys[index].currentContext;
-    if (target == null) return;
+    if (target == null) {
+      widget.onOpen(index);
+      return;
+    }
     Scrollable.ensureVisible(
       target,
       duration: appMotion(context, AppTokens.emphasisMotion),

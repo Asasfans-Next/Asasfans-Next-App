@@ -54,6 +54,46 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a thumbnail far down the set opens that picture', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1200, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final item = FanartItem(
+      identity: const ContentIdentity(
+        source: ContentSource.bilibiliDynamic,
+        value: '1',
+      ),
+      text: '全文内容',
+      authorName: '作者',
+      authorUid: '1',
+      images: [
+        for (var i = 0; i < 30; i++) Uri.parse('https://fixture.test/set$i'),
+      ],
+      kind: FanartKind.fanart,
+      contentType: FanartContentType.image,
+      category: FanartCategory.normal,
+      characterTags: const [],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [...offlineLibrary()],
+        child: MaterialApp(home: FanartDetailPage(item: item)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final last = find.bySemanticsLabel('第 30 张图片');
+    await tester.ensureVisible(last);
+    await tester.pumpAndSettle();
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(find.byType(FanartImageViewer), findsOneWidget);
+    expect(find.text('30 / 30'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'keyboard paging, zoom, long-image reading and Escape work on the root route',
     (tester) async {

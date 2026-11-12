@@ -372,6 +372,11 @@ void main() {
       ),
       (DynamicQuery(from: DateTime.utc(2025, 1, 1)), '2025年1月1日 起'),
       (DynamicQuery(to: DateTime.utc(2026, 1, 2)), '至 2026年1月1日'),
+      // The picker's local dates: 3月8日 is 23 hours long in Los Angeles.
+      (
+        DynamicQuery(from: DateTime(2026, 3, 8), to: DateTime(2026, 3, 9)),
+        '2026年3月8日',
+      ),
     ];
     for (final (query, label) in examples) {
       await controller.applyQuery(query);
