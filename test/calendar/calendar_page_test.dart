@@ -6,6 +6,7 @@ import 'package:asasfans_next/features/calendar/domain/calendar_event.dart';
 import 'package:asasfans_next/features/calendar/presentation/calendar_page.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -113,6 +114,55 @@ void main() {
     expect(find.text('20:00'), findsOneWidget);
   });
 
+  testWidgets('an event detail copies its title, time and page', (
+    tester,
+  ) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final start = DateTime(2026, 9, 21, 20).toUtc();
+    final repository = _StubRepository(
+      events_: [
+        CalendarEvent(
+          uid: '1',
+          title: '嘉然杂谈',
+          start: start,
+          end: start.add(const Duration(hours: 2)),
+          allDay: false,
+          sourceUrl: Uri.parse('https://live.bilibili.com/22637261'),
+        ),
+      ],
+    );
+    await tester.pumpWidget(_app(repository, month: september));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('21'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('嘉然杂谈'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('复制日程'));
+    await tester.pump();
+    expect(
+      copied,
+      '嘉然杂谈\n2026 年 9 月 21 日 20:00 — 22:00\nhttps://live.bilibili.com/22637261',
+    );
+    expect(find.byTooltip('已复制'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.byTooltip('复制日程'), findsOneWidget);
+  });
+
   testWidgets('an all-day event is kept and labelled, not filtered away', (
     tester,
   ) async {
@@ -169,7 +219,11 @@ void main() {
           start: DateTime(2026, 9, 21, 20).toUtc(),
           title: '嘉然杂谈',
         ),
-        _event(uid: '2', start: DateTime(2026, 9, 21, 21).toUtc(), title: '周边首发'),
+        _event(
+          uid: '2',
+          start: DateTime(2026, 9, 21, 21).toUtc(),
+          title: '周边首发',
+        ),
       ],
     );
     await tester.pumpWidget(_app(repository, month: september));

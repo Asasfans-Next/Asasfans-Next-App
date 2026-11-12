@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import '../../../shared/widgets/app_panel.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../shared/widgets/app_controls.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -555,6 +556,34 @@ class CalendarEventDetail extends ConsumerStatefulWidget {
 class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
   bool _opening = false;
   bool _openFailed = false;
+  bool _copied = false;
+  Timer? _copiedReset;
+
+  @override
+  void dispose() {
+    _copiedReset?.cancel();
+    super.dispose();
+  }
+
+  /// The title, when and the original page, as text to pass on.
+  Future<void> _copy() async {
+    final event = widget.event;
+    await Clipboard.setData(
+      ClipboardData(
+        text: [
+          event.title.isEmpty ? '未命名安排' : event.title,
+          CalendarAgenda.range(event),
+          if (event.sourceUrl case final url?) '$url',
+        ].join('\n'),
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _copiedReset?.cancel();
+    _copiedReset = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
 
   Future<void> _openSource() async {
     final url = widget.event.sourceUrl;
@@ -586,6 +615,14 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
             title: '日程详情',
             closeLabel: '关闭日程',
             actions: [
+              AppButton.icon(
+                tooltip: _copied ? '已复制' : '复制日程',
+                onPressed: _copy,
+                icon: Icon(
+                  _copied ? Icons.check_rounded : Icons.copy_rounded,
+                  size: 20,
+                ),
+              ),
               CalendarFollowButton(
                 event: event,
                 source: widget.source,
