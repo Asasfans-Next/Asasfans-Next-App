@@ -31,6 +31,34 @@ class MusicDownloadsPage extends ConsumerWidget {
           .read(musicAudioHandlerProvider)
           .playTracks(tracks, start: start, shuffle: shuffle),
     );
+    Future<void> deleteAll() async {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('删除全部 ${items.length} 首下载？'),
+          content: Text('释放 ${_size(downloads.bytes)}，之后播放这些歌需要联网。'),
+          actions: [
+            AppButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('取消'),
+            ),
+            AppButton(
+              selected: true,
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('删除'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+      final failure = await downloads.deleteAll();
+      if (failure != null && context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(failure)));
+      }
+    }
+
     // Built under the Scaffold, so the insets include the page bar.
     Widget content(BuildContext context) {
       final Widget body;
@@ -98,6 +126,12 @@ class MusicDownloadsPage extends ConsumerWidget {
                                 onPressed: () => play(shuffle: true),
                                 icon: const Icon(Icons.shuffle_rounded),
                                 label: const Text('随机播放'),
+                              ),
+                              AppButton.withIcon(
+                                tonal: true,
+                                onPressed: () => unawaited(deleteAll()),
+                                icon: const Icon(Icons.delete_sweep_outlined),
+                                label: const Text('全部删除'),
                               ),
                             ],
                           ),

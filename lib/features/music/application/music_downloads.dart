@@ -175,6 +175,22 @@ class MusicDownloads extends ChangeNotifier {
     return null;
   }
 
+  /// Removes every saved song. Returns how many could not be removed, or
+  /// null once all are gone.
+  Future<String?> deleteAll() async {
+    var failed = 0;
+    for (final item in List.of(_done.values)) {
+      try {
+        await _store.delete(item);
+        _done.remove(item.track.id);
+      } on Object {
+        failed++;
+      }
+    }
+    _notify();
+    return failed == 0 ? null : '$failed 首删除失败';
+  }
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }

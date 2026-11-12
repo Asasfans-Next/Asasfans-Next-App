@@ -16,16 +16,22 @@ MusicTrack _song(String id) => MusicTrack(
   status: '完整',
 );
 
-/// Saves in memory; a song in [failing] fails as a dropped connection does,
-/// and [gate] holds each save until it completes.
+/// Saves in memory; a song in [failing] fails as a dropped connection does
+/// and will not be deleted, and [gate] holds each save until it completes.
 class _Store extends MusicDownloadStore {
   _Store({this.failing = const {}}) : super(Dio(), () => throw StateError(''));
-  final Set<String> failing;
+  Set<String> failing;
   final saved = <String>[];
   Completer<void>? gate;
 
   @override
   Future<List<MusicDownload>> list() async => const [];
+
+  @override
+  Future<void> delete(MusicDownload download) async {
+    if (failing.contains(download.track.id)) throw StateError('in use');
+    saved.remove(download.track.id);
+  }
 
   @override
   Future<MusicDownload> save(
@@ -158,5 +164,17 @@ void main() {
     expect(await run, isNull);
     expect(await next, '「歌3」下载失败，请检查网络');
     expect(downloads.batch, isNull);
+  });
+
+  test('delete all removes every saved song it can', () async {
+    final store = _Store();
+    final downloads = MusicDownloads(store, _Streams());
+    addTearDown(downloads.dispose);
+    await downloads.downloadAll([_song('1'), _song('2'), _song('3')]);
+    expect(downloads.items, hasLength(3));
+    store.failing = {'2'};
+    expect(await downloads.deleteAll(), '1 首删除失败');
+    expect(downloads.items.map((item) => item.track.id), ['2']);
+    expect(store.saved, ['2']);
   });
 }
