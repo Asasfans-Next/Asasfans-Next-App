@@ -75,6 +75,15 @@ class SqlitePreferencesRepository implements PreferencesRepository {
       _set('novel.paper', '$paper');
 
   @override
+  Future<AppPreferences> setHomeOrder(List<HomeSection> order) {
+    final movable = AppPreferences.defaultHomeOrder;
+    if (order.length != movable.length || !order.toSet().containsAll(movable)) {
+      throw const StorageFailure(StorageFailureKind.invalidData);
+    }
+    return _set('home.order', order.map((section) => section.name).join(','));
+  }
+
+  @override
   Future<AppPreferences> acceptDisclaimer() =>
       _set('app.disclaimer.accepted', 'true');
 
@@ -140,7 +149,27 @@ class SqlitePreferencesRepository implements PreferencesRepository {
       throw const StorageFailure(StorageFailureKind.invalidData);
     }
 
+    // Names a newer build adds are passed over; one named twice is damage.
+    // Sections it leaves out keep their default place after the rest.
+    final order = <HomeSection>[];
+    for (final name in (values['home.order'] ?? '').split(',')) {
+      final section = AppPreferences.defaultHomeOrder
+          .where((section) => section.name == name)
+          .firstOrNull;
+      if (section == null) continue;
+      if (order.contains(section)) {
+        throw const StorageFailure(StorageFailureKind.invalidData);
+      }
+      order.add(section);
+    }
+    order.addAll(
+      AppPreferences.defaultHomeOrder.where(
+        (section) => !order.contains(section),
+      ),
+    );
+
     return AppPreferences(
+      homeOrder: List.unmodifiable(order),
       novelPaper: paper == 'true',
       novelTextSize: ranged('novel.textSize', 12, 28, 17),
       novelLineHeight: ranged('novel.lineHeight', 1.2, 2.6, 1.85),

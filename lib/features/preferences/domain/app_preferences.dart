@@ -25,6 +25,7 @@ class AppPreferences {
     this.novelTextSize = 17,
     this.novelLineHeight = 1.85,
     this.novelPaper = false,
+    this.homeOrder = defaultHomeOrder,
   });
   final AppAppearance appearance;
   final AppMaterial material;
@@ -44,6 +45,16 @@ class AppPreferences {
 
   /// The reader on a warm paper tone instead of the app's own background.
   final bool novelPaper;
+
+  /// The order of Today's sections under its schedule, which stays on top.
+  final List<HomeSection> homeOrder;
+  static const defaultHomeOrder = [
+    HomeSection.history,
+    HomeSection.music,
+    HomeSection.clips,
+    HomeSection.fanart,
+  ];
+
   static const novelTextSizes = [15.0, 17.0, 19.0, 21.0];
   static const novelLineHeights = [1.6, 1.85, 2.1];
 
@@ -64,6 +75,7 @@ class AppPreferences {
     double? novelTextSize,
     double? novelLineHeight,
     bool? novelPaper,
+    List<HomeSection>? homeOrder,
   }) => AppPreferences(
     appearance: appearance ?? this.appearance,
     material: material ?? this.material,
@@ -75,6 +87,7 @@ class AppPreferences {
     novelTextSize: novelTextSize ?? this.novelTextSize,
     novelLineHeight: novelLineHeight ?? this.novelLineHeight,
     novelPaper: novelPaper ?? this.novelPaper,
+    homeOrder: homeOrder ?? this.homeOrder,
   );
 
   AppPreferences withGlass(GlassChoice value) => _copy(
@@ -102,6 +115,8 @@ class AppPreferences {
   AppPreferences withNovelLineHeight(double value) =>
       _copy(novelLineHeight: value);
   AppPreferences withNovelPaper(bool value) => _copy(novelPaper: value);
+  AppPreferences withHomeOrder(List<HomeSection> value) =>
+      _copy(homeOrder: List.unmodifiable(value));
   AppPreferences withDisclaimerAccepted() => _copy(disclaimerAccepted: true);
 }
 
@@ -121,4 +136,7 @@ abstract interface class PreferencesRepository {
   Future<AppPreferences> setNovelTextSize(double size);
   Future<AppPreferences> setNovelLineHeight(double height);
   Future<AppPreferences> setNovelPaper(bool paper);
+
+  /// [order] holds each of [AppPreferences.defaultHomeOrder] once.
+  Future<AppPreferences> setHomeOrder(List<HomeSection> order);
 }

@@ -44,6 +44,46 @@ void main() {
   );
 
   test(
+    'Today\'s order saves, passes over newer names and fills gaps',
+    () async {
+      final db = MemoryLocalDatabase();
+      addTearDown(db.close);
+      final repository = SqlitePreferencesRepository(db);
+      expect(
+        (await repository.load()).homeOrder,
+        AppPreferences.defaultHomeOrder,
+      );
+      const order = [
+        HomeSection.fanart,
+        HomeSection.music,
+        HomeSection.history,
+        HomeSection.clips,
+      ];
+      expect((await repository.setHomeOrder(order)).homeOrder, order);
+      expect((await repository.load()).homeOrder, order);
+      expect(
+        () => repository.setHomeOrder(const [HomeSection.music]),
+        throwsA(isA<StorageFailure>()),
+      );
+      Future<void> store(String value) => db.batch([
+        SqlStatement('UPDATE preferences SET value = ? WHERE key = ?', [
+          value,
+          'home.order',
+        ]),
+      ], write: true);
+      await store('clips,later,music');
+      expect((await repository.load()).homeOrder, [
+        HomeSection.clips,
+        HomeSection.music,
+        HomeSection.history,
+        HomeSection.fanart,
+      ]);
+      await store('music,music');
+      await expectLater(repository.load(), throwsA(isA<StorageFailure>()));
+    },
+  );
+
+  test(
     'reading size and spacing save as steps and read back in range',
     () async {
       final db = MemoryLocalDatabase();

@@ -97,6 +97,9 @@ class PreferencesController extends StateNotifier<PreferencesState> {
   Future<bool> setNovelPaper(bool value) =>
       _write(() => _repository.setNovelPaper(value));
 
+  Future<bool> setHomeOrder(List<HomeSection> order) =>
+      _write(() => _repository.setHomeOrder(order));
+
   Future<bool> acceptDisclaimer() => _write(_repository.acceptDisclaimer);
 
   Future<bool> _write(Future<AppPreferences> Function() action) {

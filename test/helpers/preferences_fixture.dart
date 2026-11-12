@@ -52,6 +52,13 @@ class MemoryPreferencesRepository implements PreferencesRepository {
   }
 
   @override
+  Future<AppPreferences> setHomeOrder(List<HomeSection> order) async {
+    if (failure != null) throw failure!;
+    writes++;
+    return values = values.withHomeOrder(order);
+  }
+
+  @override
   Future<AppPreferences> load() async {
     if (failure != null) throw failure!;
     return values;

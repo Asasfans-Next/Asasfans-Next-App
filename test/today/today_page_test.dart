@@ -20,6 +20,7 @@ import 'package:asasfans_next/features/today/presentation/today_page.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:asasfans_next/features/preferences/domain/app_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import '../helpers/preferences_fixture.dart';
@@ -93,6 +94,7 @@ Widget _host(
   DateTime Function()? clock,
   Future<List<FanartItem>> Function()? fanartLoader,
   double scale = 1,
+  AppPreferences preferences = const AppPreferences(),
 }) {
   final router = GoRouter(
     routes: [
@@ -104,7 +106,7 @@ Widget _host(
   return ProviderScope(
     overrides: [
       ...offlineLibrary(),
-      offlinePreferences(),
+      offlinePreferences(preferences),
       currentTimeProvider.overrideWithValue(
         clock ?? () => DateTime(2026, 9, 21, 12).toUtc(),
       ),
@@ -221,6 +223,32 @@ void main() {
     expect(schedule, lessThan(history));
     expect(history, lessThan(clips));
     expect(clips, lessThan(fanart));
+  });
+
+  testWidgets('the sections follow the order chosen in settings', (
+    tester,
+  ) async {
+    _size(tester, const Size(390, 2400));
+    final calendar = _Calendar()..items = [_event('今日歌会', 21)];
+    await tester.pumpWidget(
+      _host(
+        calendar,
+        preferences: const AppPreferences().withHomeOrder(const [
+          HomeSection.fanart,
+          HomeSection.clips,
+          HomeSection.history,
+          HomeSection.music,
+        ]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final schedule = tester.getTopLeft(find.text('今日安排')).dy;
+    final fanart = tester.getTopLeft(find.text('随机二创')).dy;
+    final clips = tester.getTopLeft(find.text('最新切片')).dy;
+    final history = tester.getTopLeft(find.text('历史上的今天')).dy;
+    expect(schedule, lessThan(fanart));
+    expect(fanart, lessThan(clips));
+    expect(clips, lessThan(history));
   });
 
   testWidgets(

@@ -184,16 +184,21 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
                   ),
                   spaced: calendar,
                 ),
-                if (history)
-                  SliverPadding(
-                    padding: gap,
-                    sliver: SliverToBoxAdapter(
-                      child: OnThisDaySection(inset: edge),
-                    ),
-                  ),
-                if (music) box(const _MusicSection()),
-                if (showClips) box(const _ClipsSection()),
-                if (showFanart) box(const _WorksSection()),
+                // The rest in the order chosen in settings.
+                for (final section in settings.homeOrder)
+                  if (settings.shows(section))
+                    switch (section) {
+                      HomeSection.history => SliverPadding(
+                        padding: gap,
+                        sliver: SliverToBoxAdapter(
+                          child: OnThisDaySection(inset: edge),
+                        ),
+                      ),
+                      HomeSection.music => box(const _MusicSection()),
+                      HomeSection.clips => box(const _ClipsSection()),
+                      HomeSection.fanart => box(const _WorksSection()),
+                      HomeSection.calendar => const SliverToBoxAdapter(),
+                    },
                 // Every module hidden is a choice, not a failure: say so
                 // and point at the setting that undoes it.
                 if (!calendar &&

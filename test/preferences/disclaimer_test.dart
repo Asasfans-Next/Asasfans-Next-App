@@ -10,6 +10,7 @@ import 'package:asasfans_next/features/preferences/presentation/disclaimer_page.
 import 'package:asasfans_next/features/today/presentation/today_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:asasfans_next/features/preferences/presentation/preferences_controls.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/preferences_fixture.dart';
@@ -54,7 +55,13 @@ void main() {
       await tester.scrollUntilVisible(
         find.text('免责声明'),
         200,
-        scrollable: find.byType(Scrollable).last,
+        // The page's own list, not the short one of Today's sections.
+        scrollable: find
+            .ancestor(
+              of: find.byType(PreferencesControls),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
       await tester.tap(find.text('免责声明'));
       await tester.pumpAndSettle();

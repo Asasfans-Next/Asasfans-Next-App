@@ -16,6 +16,30 @@ class PreferencesControls extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(preferencesControllerProvider);
     final controller = ref.read(preferencesControllerProvider.notifier);
+    Widget sectionTile(HomeSection section, {Key? key, Widget? handle}) =>
+        ListTile(
+          key: key,
+          title: Text(_section(section)),
+          onTap: state.canEdit
+              ? () => controller.setHomeSection(
+                  section,
+                  !state.values.shows(section),
+                )
+              : null,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppSwitch(
+                label: _section(section),
+                value: state.values.shows(section),
+                onChanged: state.canEdit
+                    ? (visible) => controller.setHomeSection(section, visible)
+                    : null,
+              ),
+              ?handle,
+            ],
+          ),
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -75,29 +99,43 @@ class PreferencesControls extends ConsumerWidget {
             ),
           ),
           const Divider(height: 1, indent: 56),
-          for (final section in const [
-            HomeSection.calendar,
-            HomeSection.history,
-            HomeSection.music,
-            HomeSection.clips,
-            HomeSection.fanart,
-          ])
-            ListTile(
-              title: Text(_section(section)),
-              onTap: state.canEdit
-                  ? () => controller.setHomeSection(
-                      section,
-                      !state.values.shows(section),
-                    )
-                  : null,
-              trailing: AppSwitch(
-                label: _section(section),
-                value: state.values.shows(section),
-                onChanged: state.canEdit
-                    ? (visible) => controller.setHomeSection(section, visible)
-                    : null,
-              ),
-            ),
+          // Its switch lines up with the ones beside a handle.
+          sectionTile(HomeSection.calendar, handle: const SizedBox(width: 40)),
+          // The schedule stays on top; the rest move by their handles, in
+          // the order Today shows them.
+          ReorderableListView(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            buildDefaultDragHandles: false,
+            onReorderItem: (from, to) {
+              if (!state.canEdit) return;
+              final order = [...state.values.homeOrder];
+              order.insert(to, order.removeAt(from));
+              controller.setHomeOrder(order);
+            },
+            children: [
+              for (final (index, section) in state.values.homeOrder.indexed)
+                sectionTile(
+                  section,
+                  key: ValueKey(section),
+                  handle: ReorderableDragStartListener(
+                    index: index,
+                    enabled: state.canEdit,
+                    child: Tooltip(
+                      message: '拖动调整首页顺序',
+                      child: SizedBox.square(
+                        dimension: 40,
+                        child: Icon(
+                          Icons.drag_handle_rounded,
+                          size: 20,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
       ],
     );
