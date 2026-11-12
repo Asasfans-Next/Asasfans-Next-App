@@ -27,6 +27,10 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   final void Function(MusicTrack track)? onPlay;
   String? _playedId;
 
+  /// The song the engine has open, from a load's success until the next
+  /// load starts; [current] moves ahead of it while a new song opens.
+  MusicTrack? _opened;
+
   /// A saved copy of a song, played instead of its stream.
   final MusicDownload? Function(String id) _offline;
   static MusicDownload? _none(String _) => null;
@@ -293,6 +297,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     bool resume = true,
   }) async {
     final generation = ++_generation;
+    _opened = null;
     if (!retry) {
       _retried = false;
       _playedId = null;
@@ -315,6 +320,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       _loading = false;
       switch (outcome) {
         case _Open.playing:
+          _opened = song;
           _holdPlay = false;
           _publish();
           return;
@@ -578,7 +584,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
 
   void _publish() {
     if (_disposed) return;
-    final song = current;
+    final song = _opened;
     if (song != null &&
         !_loading &&
         playing &&

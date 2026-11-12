@@ -36,6 +36,8 @@ class MusicPlayerPage extends ConsumerWidget {
           icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 28),
         ),
         actions: [
+          // Off the player itself, whose height is spoken for.
+          if (track != null) _VersionsButton(track: track),
           if (track != null) MusicSleepButton(handler: handler),
           // A wide window shows the queue beside the player instead.
           if (track != null &&
@@ -232,23 +234,15 @@ class _PlayerContent extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 4),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              [
-                track.singers,
-                track.dateLabel,
-                if (track.isLive) 'Live',
-              ].join(' · '),
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            _VersionsButton(track: track),
-          ],
+        Text(
+          [
+            track.singers,
+            track.dateLabel,
+            if (track.isLive) 'Live',
+          ].join(' · '),
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 12),
         MusicProgress(handler: handler),
@@ -303,8 +297,8 @@ class _PlayerContent extends ConsumerWidget {
   }
 }
 
-/// 唱过 N 次 when the catalogue holds this song on more than one day: every
-/// version in a panel, to play one or all of them.
+/// 唱过 N 次 in the bar when the catalogue holds this song on more than one
+/// day: every version in a panel, to play one or all of them.
 class _VersionsButton extends ConsumerWidget {
   const _VersionsButton({required this.track});
   final MusicTrack track;
@@ -315,7 +309,6 @@ class _VersionsButton extends ConsumerWidget {
     );
     if (count < 2) return const SizedBox.shrink();
     return AppButton.withIcon(
-      tonal: true,
       onPressed: () => showAppPanel<void>(
         context: context,
         maxWidth: 560,
@@ -333,8 +326,10 @@ class _VersionsPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final versions = ref.watch(musicVersionsProvider(title));
-    final handler = ref.watch(musicAudioHandlerProvider);
-    final current = handler.current?.id;
+    final current = ref.watch(
+      musicAudioHandlerProvider.select((handler) => handler.current?.id),
+    );
+    final handler = ref.read(musicAudioHandlerProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

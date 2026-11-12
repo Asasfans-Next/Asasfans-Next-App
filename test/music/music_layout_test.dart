@@ -188,9 +188,23 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       var lastCoverSize = 0.0;
+      // Sung on two days, so the 唱过 2 次 row is there too.
+      final versions = [
+        _track,
+        MusicTrack(
+          id: '124',
+          date: DateTime(2025, 10, 15),
+          title: _track.title,
+          members: const ['嘉然'],
+          duration: const Duration(minutes: 4),
+          status: 'Live',
+        ),
+      ];
       for (final height in [560.0, 680.0, 820.0]) {
         tester.view.physicalSize = Size(1100, height);
-        await tester.pumpWidget(_app(const MusicPlayerPage(), textScale: 1));
+        await tester.pumpWidget(
+          _app(const MusicPlayerPage(), tracks: versions, textScale: 1),
+        );
         await tester.pumpAndSettle();
         final cover = find.byType(MusicCover).first;
         final size = tester.getSize(cover).width;

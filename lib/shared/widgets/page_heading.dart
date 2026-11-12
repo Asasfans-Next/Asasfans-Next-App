@@ -84,7 +84,6 @@ class RootHeading extends StatelessWidget {
       width: double.infinity,
       child: Wrap(
         alignment: WrapAlignment.spaceBetween,
-        spacing: 8,
         runSpacing: 8,
         children: [
           heading,

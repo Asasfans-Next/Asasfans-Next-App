@@ -79,7 +79,7 @@ void main() {
     await chord(LogicalKeyboardKey.digit3);
     expect(find.text('搜索歌名'), findsOneWidget);
     await chord(LogicalKeyboardKey.keyF);
-    expect(find.text('搜索二创、动态、小说和歌回'), findsOneWidget);
+    expect(find.text('搜索二创、动态、小说、歌回和日程'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 }
