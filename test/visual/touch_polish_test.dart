@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'visual_fixture.dart';
 import 'visual_harness.dart';
 
 class _Links implements ExternalLinkService {
@@ -124,7 +125,9 @@ void main() {
     expectCreatorBand(tester, find.byType(VideoCard).first);
     // A short date; the full one is what is read out.
     expect(find.textContaining('2026-'), findsNothing);
-    expect(find.bySemanticsLabel(RegExp('发布于 2026年9月26日')), findsWidgets);
+    // The day in this device's zone, wherever the tests run.
+    final day = VideoCard.fullDate(fixtureVideos.first.publishedAt!);
+    expect(find.bySemanticsLabel(RegExp('发布于 $day')), findsWidgets);
   });
 
   testVisual('Today video lines keep room for the title', (tester) async {
@@ -287,15 +290,22 @@ void main() {
   });
 
   test('compact dates stay short and exact', () {
-    final now = DateTime.utc(2026, 9, 26, 4);
-    expect(VideoCard.compactDate(DateTime.utc(2026, 9, 26, 1), now), '今天');
-    // 23:30 in Shanghai on the 25th.
-    expect(VideoCard.compactDate(DateTime.utc(2026, 9, 25, 15, 30), now), '昨天');
-    expect(VideoCard.compactDate(DateTime.utc(2026, 9, 2, 4), now), '9-2');
+    // Device-local times, so the days hold in any zone the tests run in.
+    final now = DateTime(2026, 9, 26, 12);
+    expect(VideoCard.compactDate(DateTime(2026, 9, 26, 9), now), '今天');
+    expect(VideoCard.compactDate(DateTime(2026, 9, 25, 23, 30), now), '昨天');
+    expect(VideoCard.compactDate(DateTime(2026, 9, 2, 12), now), '9-2');
     expect(
-      VideoCard.compactDate(DateTime.utc(2025, 12, 31, 4), now),
+      VideoCard.compactDate(DateTime(2025, 12, 31, 12), now),
       '2025-12-31',
     );
-    expect(VideoCard.fullDate(DateTime.utc(2025, 12, 31, 20)), '2026年1月1日');
+    expect(VideoCard.fullDate(DateTime(2026, 1, 1, 4)), '2026年1月1日');
+    // A UTC instant is told by the local day it falls on.
+    final instant = DateTime.utc(2025, 12, 31, 20);
+    final local = instant.toLocal();
+    expect(
+      VideoCard.fullDate(instant),
+      '${local.year}年${local.month}月${local.day}日',
+    );
   });
 }

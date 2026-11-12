@@ -25,56 +25,72 @@ class MainAccountCard extends ConsumerWidget {
         : sync?.busy == true
         ? '正在同步收藏…'
         : sync?.error ?? user.email;
+    final login = user == null && !account.loading;
+    final button = AppButton(
+      selected: true,
+      onPressed: open,
+      child: const Text('登录 / 注册'),
+    );
     return AppCard(
       padding: EdgeInsets.zero,
       child: InkWell(
         onTap: open,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-          child: Row(
-            children: [
-              AccountAvatar(name: user?.username, size: 48),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      account.loading ? '' : user?.username ?? '未登录',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (detail != null)
-                      Text(
-                        detail,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: unbound || sync?.error != null
-                              ? colors.primary
-                              : colors.onSurfaceVariant,
-                          fontWeight: unbound ? FontWeight.w600 : null,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // The button keeps to the name's line while both fit; large
+              // text on a narrow card puts it underneath, so 未登录 is never
+              // squeezed out.
+              final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+              final stacked = login && constraints.maxWidth < 94 + 146 * scale;
+              final row = Row(
+                children: [
+                  AccountAvatar(name: user?.username, size: 48),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          account.loading ? '' : user?.username ?? '未登录',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-              ),
-              if (user == null && !account.loading)
-                AppButton(
-                  selected: true,
-                  onPressed: open,
-                  child: const Text('登录 / 注册'),
-                )
-              else
-                Icon(
-                  Icons.chevron_right,
-                  size: 20,
-                  color: colors.onSurfaceVariant,
-                ),
-            ],
+                        if (detail != null)
+                          Text(
+                            detail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: unbound || sync?.error != null
+                                  ? colors.primary
+                                  : colors.onSurfaceVariant,
+                              fontWeight: unbound ? FontWeight.w600 : null,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (login && !stacked)
+                    button
+                  else if (!login)
+                    Icon(
+                      Icons.chevron_right,
+                      size: 20,
+                      color: colors.onSurfaceVariant,
+                    ),
+                ],
+              );
+              if (!stacked) return row;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [row, const SizedBox(height: 12), button],
+              );
+            },
           ),
         ),
       ),
