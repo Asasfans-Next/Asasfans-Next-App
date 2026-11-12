@@ -41,17 +41,28 @@ class MusicRecent extends ChangeNotifier {
     _save();
   }
 
-  /// Empties the list once the file is gone; a failed removal throws and
-  /// leaves the list as it was, so it does not come back on the next run.
-  Future<void> clear() {
-    final run = _writing
-        .then((_) => load())
-        .then((_) => _store.write(const []));
+  /// Empties the list and the file. A song that starts meanwhile stays;
+  /// should the file not change, what was cleared comes back and this
+  /// throws, so the list never claims what the next run will not show.
+  Future<void> clear() async {
+    // Read already, the list empties at once; a song from now on stays.
+    if (!_loaded) await load();
+    final before = _plays;
+    _plays = const [];
+    _notify();
+    final run = _writing.then((_) => _store.write(_plays));
     _writing = run.catchError((Object _) {});
-    return run.then((_) {
-      _plays = const [];
+    try {
+      await run;
+    } on Object {
+      final seen = {for (final play in _plays) play.track.id};
+      _plays = [
+        ..._plays,
+        ...before.where((play) => !seen.contains(play.track.id)),
+      ].take(limit).toList();
       _notify();
-    });
+      rethrow;
+    }
   }
 
   /// Writes the list as it is by then, after the first read, so an early

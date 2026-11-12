@@ -138,6 +138,31 @@ void main() {
     expect(recent.plays, isEmpty);
   });
 
+  test(
+    'a song that starts while the list is cleared is all that stays',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('asasfans-recent-');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/music_recent.json');
+      final store = MusicRecentStore(() async => file);
+      await store.write([
+        (track: _song('9'), playedAt: DateTime.utc(2026, 9, 1)),
+      ]);
+      final recent = MusicRecent(store);
+      addTearDown(recent.dispose);
+      await recent.load();
+      final clearing = recent.clear();
+      recent.add(_song('2'));
+      await clearing;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(recent.plays.map((p) => p.track.id), ['2']);
+      final reread = MusicRecent(store);
+      addTearDown(reread.dispose);
+      await reread.load();
+      expect(reread.plays.map((p) => p.track.id), ['2']);
+    },
+  );
+
   test('a list that cannot be removed stays as it was', () async {
     final recent = MusicRecent(_FailingRecentStore());
     addTearDown(recent.dispose);
