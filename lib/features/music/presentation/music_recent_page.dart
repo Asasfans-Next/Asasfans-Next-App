@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../core/time/calendar_time.dart';
+import '../../../core/time/local_date_provider.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../application/music_providers.dart';
@@ -60,11 +62,44 @@ class MusicRecentPage extends ConsumerWidget {
           ),
         );
       }
+      // The day each run of plays was on, over it.
+      final today = ref.watch(localDateProvider);
+      String dayOf(DateTime at) {
+        final day = CalendarTime.dayOf(at);
+        return switch (today.difference(day).inDays) {
+          0 => '今天',
+          1 => '昨天',
+          _ when day.year == today.year => '${day.month}月${day.day}日',
+          _ => '${day.year}年${day.month}月${day.day}日',
+        };
+      }
+
+      final rows = <Object>[];
+      for (final (index, play) in recent.plays.indexed) {
+        final day = dayOf(play.playedAt);
+        if (index == 0 || dayOf(recent.plays[index - 1].playedAt) != day) {
+          rows.add(day);
+        }
+        rows.add(index);
+      }
       return ListView.separated(
         padding: pageInsets(context, top: 8),
-        itemCount: tracks.length + 1,
+        itemCount: rows.length + 1,
         separatorBuilder: (_, index) => SizedBox(height: index == 0 ? 12 : 8),
         itemBuilder: (context, index) {
+          if (index > 0 && rows[index - 1] is String) {
+            final day = rows[index - 1] as String;
+            return Padding(
+              padding: EdgeInsets.only(top: index == 1 ? 0 : 8),
+              child: Text(
+                day,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontFeatures: AppTheme.tabular,
+                ),
+              ),
+            );
+          }
           if (index == 0) {
             return AppCard(
               child: Row(
@@ -121,11 +156,12 @@ class MusicRecentPage extends ConsumerWidget {
               ),
             );
           }
-          final track = tracks[index - 1];
+          final at = rows[index - 1] as int;
+          final track = tracks[at];
           return MusicSongTile(
             track: track,
             selected: track.id == currentId,
-            onPlay: () => play(start: index - 1),
+            onPlay: () => play(start: at),
           );
         },
       );

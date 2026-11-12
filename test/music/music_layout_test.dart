@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:asasfans_next/features/content/application/content_providers.dart';
@@ -11,6 +12,9 @@ import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/features/music/presentation/music_favorites_page.dart';
 import 'package:asasfans_next/features/music/presentation/music_page.dart';
 import 'package:asasfans_next/features/music/presentation/music_player_page.dart';
+import 'package:asasfans_next/features/music/presentation/music_recent_page.dart';
+import 'package:asasfans_next/features/music/application/music_recent.dart';
+import 'package:asasfans_next/features/music/data/music_recent_store.dart';
 import 'package:asasfans_next/features/music/presentation/music_widgets.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -66,29 +70,34 @@ class _QueueFixture extends MusicAudioHandler {
   List<int> get playOrder => [0];
 }
 
-Widget _app(Widget home, {List<MusicTrack>? tracks, double textScale = 2}) =>
-    ProviderScope(
-      // A fresh scope and navigator for each pumped app.
-      key: UniqueKey(),
-      overrides: [
-        ...offlineLibrary(),
-        offlinePreferences(),
-        musicCatalogProvider.overrideWith(
-          (ref) async => MusicCatalog(tracks ?? [_track]),
-        ),
-        musicAudioHandlerProvider.overrideWith((ref) => _QueueFixture()),
-        memberAvatarsProvider.overrideWithValue(const {}),
-      ],
-      child: MaterialApp(
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
-        ),
-        home: home,
-      ),
-    );
+Widget _app(
+  Widget home, {
+  List<MusicTrack>? tracks,
+  double textScale = 2,
+  List<Override> overrides = const [],
+}) => ProviderScope(
+  // A fresh scope and navigator for each pumped app.
+  key: UniqueKey(),
+  overrides: [
+    ...offlineLibrary(),
+    offlinePreferences(),
+    musicCatalogProvider.overrideWith(
+      (ref) async => MusicCatalog(tracks ?? [_track]),
+    ),
+    musicAudioHandlerProvider.overrideWith((ref) => _QueueFixture()),
+    memberAvatarsProvider.overrideWithValue(const {}),
+    ...overrides,
+  ],
+  child: MaterialApp(
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(
+        context,
+      ).copyWith(textScaler: TextScaler.linear(textScale)),
+      child: child!,
+    ),
+    home: home,
+  ),
+);
 
 void main() {
   testWidgets('player controls fit a 320 wide phone', (tester) async {
@@ -204,6 +213,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MusicPlayerPage), findsNothing);
     expect(find.text('外面'), findsOneWidget);
+  });
+
+  testWidgets('recent plays are headed by the day they were played', (
+    tester,
+  ) async {
+    final dir = await tester.runAsync(
+      () => Directory.systemTemp.createTemp('asasfans-recent-page-'),
+    );
+    addTearDown(() => dir!.delete(recursive: true));
+    var at = DateTime.now().subtract(const Duration(days: 1));
+    final recent = MusicRecent(
+      MusicRecentStore(() async => File('${dir!.path}/music_recent.json')),
+      now: () => at,
+    );
+    MusicTrack song(String id) => MusicTrack(
+      id: id,
+      date: DateTime(2026, 10, 15),
+      title: '歌$id',
+      members: const ['嘉然'],
+      duration: const Duration(minutes: 3),
+      status: '完整',
+    );
+    recent.add(song('1'));
+    recent.add(song('2'));
+    at = DateTime.now();
+    recent.add(song('3'));
+    await tester.runAsync(recent.load);
+    await tester.pumpWidget(
+      _app(
+        const MusicRecentPage(),
+        textScale: 1,
+        overrides: [musicRecentProvider.overrideWith((ref) => recent)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final today = tester.getTopLeft(find.text('今天')).dy;
+    final yesterday = tester.getTopLeft(find.text('昨天')).dy;
+    expect(tester.getTopLeft(find.text('歌3')).dy, greaterThan(today));
+    expect(tester.getTopLeft(find.text('歌3')).dy, lessThan(yesterday));
+    expect(tester.getTopLeft(find.text('歌1')).dy, greaterThan(yesterday));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a song sung once has no versions button', (tester) async {
