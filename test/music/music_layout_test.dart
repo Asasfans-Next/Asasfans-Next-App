@@ -14,6 +14,7 @@ import 'package:asasfans_next/features/music/presentation/music_player_page.dart
 import 'package:asasfans_next/features/music/presentation/music_widgets.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -49,6 +50,10 @@ class _QueueFixture extends MusicAudioHandler {
       );
     }
   }
+
+  int plays = 0;
+  @override
+  Future<void> play() async => plays++;
 
   @override
   MusicTrack get current => _track;
@@ -174,6 +179,31 @@ void main() {
             ).read(musicAudioHandlerProvider)
             as _QueueFixture;
     expect(handler.played.map((track) => track.id), ['123', '124']);
+  });
+
+  testWidgets('Space plays and Esc puts the player away', (tester) async {
+    await tester.pumpWidget(
+      _app(const Scaffold(body: Text('外面')), textScale: 1),
+    );
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(builder: (_) => const MusicPlayerPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    final handler =
+        ProviderScope.containerOf(
+              tester.element(find.byType(MusicPlayerPage)),
+            ).read(musicAudioHandlerProvider)
+            as _QueueFixture;
+    expect(handler.plays, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicPlayerPage), findsNothing);
+    expect(find.text('外面'), findsOneWidget);
   });
 
   testWidgets('a song sung once has no versions button', (tester) async {

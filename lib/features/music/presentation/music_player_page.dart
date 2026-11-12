@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_theme.dart';
@@ -25,6 +26,31 @@ class MusicPlayerPage extends ConsumerWidget {
     final tone =
         AppTheme.memberColors[track?.members.firstOrNull] ??
         theme.colorScheme.primary;
+    // A keyboard does what a media player's does: Space plays or pauses,
+    // Esc puts the page away. Enter still presses a focused button.
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.space): () {
+          if (track == null || handler.loading) return;
+          unawaited(handler.playing ? handler.pause() : handler.play());
+        },
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            unawaited(Navigator.maybePop(context)),
+      },
+      child: Focus(
+        autofocus: true,
+        child: _scaffold(context, handler, track, tone),
+      ),
+    );
+  }
+
+  Widget _scaffold(
+    BuildContext context,
+    MusicAudioHandler handler,
+    MusicTrack? track,
+    Color tone,
+  ) {
+    final theme = Theme.of(context);
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
