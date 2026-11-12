@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_panel.dart';
 import '../application/music_audio_handler.dart';
 import '../application/music_providers.dart';
 import '../domain/music_track.dart';
@@ -231,15 +232,23 @@ class _PlayerContent extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 4),
-        Text(
-          [
-            track.singers,
-            track.dateLabel,
-            if (track.isLive) 'Live',
-          ].join(' · '),
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              [
+                track.singers,
+                track.dateLabel,
+                if (track.isLive) 'Live',
+              ].join(' · '),
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            _VersionsButton(track: track),
+          ],
         ),
         const SizedBox(height: 12),
         MusicProgress(handler: handler),
@@ -288,6 +297,88 @@ class _PlayerContent extends ConsumerWidget {
               ),
             ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+/// 唱过 N 次 when the catalogue holds this song on more than one day: every
+/// version in a panel, to play one or all of them.
+class _VersionsButton extends ConsumerWidget {
+  const _VersionsButton({required this.track});
+  final MusicTrack track;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(
+      musicVersionsProvider(track.title).select((versions) => versions.length),
+    );
+    if (count < 2) return const SizedBox.shrink();
+    return AppButton.withIcon(
+      tonal: true,
+      onPressed: () => showAppPanel<void>(
+        context: context,
+        maxWidth: 560,
+        builder: (_) => _VersionsPanel(title: track.title),
+      ),
+      icon: const Icon(Icons.history_rounded, size: 18),
+      label: Text('唱过 $count 次'),
+    );
+  }
+}
+
+class _VersionsPanel extends ConsumerWidget {
+  const _VersionsPanel({required this.title});
+  final String title;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final versions = ref.watch(musicVersionsProvider(title));
+    final handler = ref.watch(musicAudioHandlerProvider);
+    final current = handler.current?.id;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
+          child: Row(
+            spacing: 8,
+            children: [
+              Expanded(
+                child: Text(
+                  '$title · ${versions.length} 次',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              AppButton.withIcon(
+                tonal: true,
+                onPressed: versions.isEmpty
+                    ? null
+                    : () => unawaited(handler.playTracks(versions)),
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: const Text('播放全部'),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+            itemCount: versions.length,
+            itemBuilder: (context, index) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: MusicSongTile(
+                track: versions[index],
+                selected: versions[index].id == current,
+                onPlay: () =>
+                    unawaited(handler.playTracks(versions, start: index)),
+              ),
+            ),
+          ),
         ),
       ],
     );

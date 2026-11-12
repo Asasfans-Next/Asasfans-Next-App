@@ -975,17 +975,8 @@ class _SongMenu extends ConsumerWidget {
       // Every day this song was sung, newest first, from this one on.
       Consumer(
         builder: (context, ref, _) {
-          final key = musicTitleKey(track.title);
-          final more = ref.watch(musicMoreMembersProvider);
-          final versions = musicTitles([
-            for (final song
-                in ref.watch(musicCatalogProvider).valueOrNull?.tracks ??
-                    const <MusicTrack>[])
-              if (musicTitleKey(song.title) == key &&
-                  (more || !song.hasMoreMembers))
-                song,
-          ]).firstOrNull?.versions;
-          if (versions == null || versions.length < 2) {
+          final versions = ref.watch(musicVersionsProvider(track.title));
+          if (versions.length < 2) {
             return const SizedBox.shrink();
           }
           return MenuItemButton(

@@ -21,6 +21,7 @@ import '../helpers/library_fixture.dart';
 import '../helpers/preferences_fixture.dart';
 import 'package:asasfans_next/features/preferences/application/preferences_controller.dart';
 import 'package:asasfans_next/app/theme/app_theme.dart';
+import 'package:asasfans_next/shared/widgets/app_controls.dart';
 
 final _track = MusicTrack(
   id: '123',
@@ -92,10 +93,7 @@ void main() {
     await tester.pumpWidget(_app(const MusicPlayerPage()));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(
-      tester.getCenter(find.byType(MusicPlayButton)).dx,
-      closeTo(160, .5),
-    );
+    expect(tester.getCenter(find.byType(MusicPlayButton)).dx, closeTo(160, .5));
   });
 
   testWidgets('music page, favorites and player fit 360 wide at 2x text', (
@@ -146,6 +144,42 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the player lists every day the song was sung', (tester) async {
+    final earlier = MusicTrack(
+      id: '124',
+      date: DateTime(2025, 10, 15),
+      title: _track.title,
+      members: const ['嘉然'],
+      duration: const Duration(minutes: 4),
+      status: 'Live',
+    );
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(const MusicPlayerPage(), tracks: [earlier, _track], textScale: 1),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('唱过 2 次'));
+    await tester.pumpAndSettle();
+    expect(find.text('${_track.title} · 2 次'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.widgetWithText(AppButton, '播放全部'));
+    await tester.pumpAndSettle();
+    final handler =
+        ProviderScope.containerOf(
+              tester.element(find.byType(MusicPlayerPage)),
+            ).read(musicAudioHandlerProvider)
+            as _QueueFixture;
+    expect(handler.played.map((track) => track.id), ['123', '124']);
+  });
+
+  testWidgets('a song sung once has no versions button', (tester) async {
+    await tester.pumpWidget(_app(const MusicPlayerPage(), textScale: 1));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('唱过'), findsNothing);
   });
 
   testWidgets(

@@ -14,6 +14,7 @@ import '../data/music_download_store.dart';
 import '../data/music_queue_store.dart';
 import '../data/music_recent_store.dart';
 import '../data/music_stream_repository.dart';
+import '../domain/music_track.dart';
 import 'music_audio_handler.dart';
 import 'music_downloads.dart';
 import 'music_recent.dart';
@@ -54,6 +55,23 @@ final musicDownloadsProvider = ChangeNotifierProvider<MusicDownloads>((ref) {
   return downloads;
 });
 final musicMoreMembersProvider = StateProvider<bool>((ref) => false);
+
+/// Every day a song of this title was sung, newest first, from the catalogue
+/// on the device; members who have left only once 更多成员 is open.
+final musicVersionsProvider = Provider.autoDispose
+    .family<List<MusicTrack>, String>((ref, title) {
+      final key = musicTitleKey(title);
+      final more = ref.watch(musicMoreMembersProvider);
+      return musicTitles([
+            for (final song
+                in ref.watch(musicCatalogProvider).valueOrNull?.tracks ??
+                    const <MusicTrack>[])
+              if (musicTitleKey(song.title) == key &&
+                  (more || !song.hasMoreMembers))
+                song,
+          ]).firstOrNull?.versions ??
+          const [];
+    });
 
 /// A title for the music page to search for when it next builds, as a
 /// global search's 查看全部 leaves it.
