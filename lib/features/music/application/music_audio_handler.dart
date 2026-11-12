@@ -18,8 +18,12 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   MusicAudioHandler(
     this._streams, {
     MusicDownload? Function(String id)? offline,
+    this.onPlay,
   }) : _offline = offline ?? _none;
   final MusicStreamRepository _streams;
+
+  /// Told of each song as it begins to play, not of reloads after a fault.
+  final void Function(MusicTrack track)? onPlay;
 
   /// A saved copy of a song, played instead of its stream.
   final MusicDownload? Function(String id) _offline;
@@ -292,6 +296,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       _loading = false;
       switch (outcome) {
         case _Open.playing:
+          if (resume && !retry) onPlay?.call(song);
           _publish();
           return;
         case _Open.failed:

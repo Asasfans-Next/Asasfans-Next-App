@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:asasfans_next/features/music/application/music_audio_handler.dart';
+import 'package:asasfans_next/features/music/application/music_recent.dart';
+import 'package:asasfans_next/features/music/data/music_recent_store.dart';
 import 'package:asasfans_next/features/music/data/music_queue_store.dart';
 import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
@@ -71,6 +73,47 @@ void main() {
     expect(handler.sleepAfterSong, isFalse);
     handler.setSleepTimer(null);
     expect((handler.sleepAt, handler.sleepAfterSong), (null, false));
+  });
+
+  test('recent plays keep each song once, newest first, across runs', () async {
+    final dir = await Directory.systemTemp.createTemp('asasfans-recent-');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/music_recent.json');
+    final store = MusicRecentStore(() async => file);
+    await store.write([
+      (track: _song('9'), playedAt: DateTime.utc(2026, 9, 1)),
+      (track: _song('1'), playedAt: DateTime.utc(2026, 8, 1)),
+    ]);
+
+    var tick = 0;
+    final recent = MusicRecent(
+      store,
+      now: () => DateTime.utc(2026, 9, 2).add(Duration(minutes: tick++)),
+    );
+    addTearDown(recent.dispose);
+    // A play before the file is read still lands on top of it.
+    recent.add(_song('1'));
+    await recent.load();
+    recent.add(_song('2'));
+    expect(recent.plays.map((p) => p.track.id), ['2', '1', '9']);
+    for (var i = 0; i < MusicRecent.limit + 5; i++) {
+      recent.add(_song('${100 + i}'));
+    }
+    expect(recent.plays, hasLength(MusicRecent.limit));
+    expect(recent.plays.first.track.id, '${100 + MusicRecent.limit + 4}');
+
+    // What was written is what the next run reads.
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final reread = MusicRecent(store);
+    addTearDown(reread.dispose);
+    await reread.load();
+    expect(
+      reread.plays.map((p) => p.track.id),
+      recent.plays.map((p) => p.track.id),
+    );
+    recent.clear();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(file.existsSync(), isFalse);
   });
 
   test('a damaged saved queue is ignored', () async {

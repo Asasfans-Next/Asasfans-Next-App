@@ -1,3 +1,4 @@
+import '../../features/music/presentation/music_recent_page.dart';
 import '../../features/search/presentation/global_search_page.dart';
 import '../../features/account/presentation/main_account_page.dart';
 import '../../features/rules/presentation/rules_page.dart';
@@ -125,6 +126,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'downloads',
                     builder: (_, _) => const MusicDownloadsPage(),
+                  ),
+                  GoRoute(
+                    path: 'recent',
+                    builder: (_, _) => const MusicRecentPage(),
                   ),
                 ],
               ),

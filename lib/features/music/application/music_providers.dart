@@ -12,9 +12,11 @@ import '../../preferences/application/preferences_controller.dart';
 import '../data/music_catalog_repository.dart';
 import '../data/music_download_store.dart';
 import '../data/music_queue_store.dart';
+import '../data/music_recent_store.dart';
 import '../data/music_stream_repository.dart';
 import 'music_audio_handler.dart';
 import 'music_downloads.dart';
+import 'music_recent.dart';
 
 final musicDioProvider = Provider<Dio>((ref) {
   final dio = Dio(
@@ -57,6 +59,23 @@ final musicMoreMembersProvider = StateProvider<bool>((ref) => false);
 /// global search's 查看全部 leaves it.
 final musicKeywordRequestProvider = StateProvider<String?>((ref) => null);
 
+/// Songs that began to play, beside the personal database and outside
+/// backups.
+final musicRecentProvider = ChangeNotifierProvider<MusicRecent>((ref) {
+  final recent = MusicRecent(
+    MusicRecentStore(
+      () async => File(
+        path.join(
+          path.dirname(await resolvePersonalDatabasePath()),
+          'music_recent.json',
+        ),
+      ),
+    ),
+  );
+  unawaited(recent.load());
+  return recent;
+});
+
 /// The last run's queue, beside the personal database and outside backups.
 final musicQueueStoreProvider = Provider(
   (ref) => MusicQueueStore(
@@ -73,9 +92,11 @@ final musicAudioHandlerProvider = ChangeNotifierProvider<MusicAudioHandler>((
   ref,
 ) {
   final downloads = ref.read(musicDownloadsProvider);
+  final recent = ref.read(musicRecentProvider);
   final handler = MusicAudioHandler(
     ref.read(musicStreamRepositoryProvider),
     offline: downloads.of,
+    onPlay: recent.add,
   );
   ref.listen(
     preferencesControllerProvider.select((s) => s.values.musicLoudnessEnabled),

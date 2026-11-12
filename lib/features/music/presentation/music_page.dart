@@ -179,6 +179,18 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                     ),
                     if (narrow)
                       AppButton.icon(
+                        tooltip: '最近播放',
+                        onPressed: () => context.go('/music/recent'),
+                        icon: const Icon(Icons.history_rounded),
+                      )
+                    else
+                      AppButton.withIcon(
+                        onPressed: () => context.go('/music/recent'),
+                        icon: const Icon(Icons.history_rounded, size: 18),
+                        label: const Text('最近播放'),
+                      ),
+                    if (narrow)
+                      AppButton.icon(
                         tooltip: '已下载',
                         onPressed: () => context.go('/music/downloads'),
                         icon: const Icon(Icons.download_done_rounded),
