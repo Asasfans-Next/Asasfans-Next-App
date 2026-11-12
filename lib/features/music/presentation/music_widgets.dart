@@ -266,17 +266,24 @@ class MusicShuffleButton extends StatelessWidget {
 
 /// The sleep timer: a moon while it is off, the time left once it is on.
 class MusicSleepButton extends StatelessWidget {
-  const MusicSleepButton({super.key, required this.handler});
+  const MusicSleepButton({
+    super.key,
+    required this.handler,
+    this.compact = false,
+  });
   final MusicAudioHandler handler;
+
+  /// Shorter words, for a bar that large text has filled.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final left = handler.sleepAt?.difference(DateTime.now());
     final label = handler.sleepAfterSong
-        ? '播完这首'
+        ? (compact ? '播完' : '播完这首')
         : left == null
         ? null
-        : '${math.max(1, (left.inSeconds / 60).ceil())} 分钟';
+        : '${math.max(1, (left.inSeconds / 60).ceil())} ${compact ? '分' : '分钟'}';
     return MenuAnchor(
       menuChildren: [
         for (final minutes in const [15, 30, 60, 90])

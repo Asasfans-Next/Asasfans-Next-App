@@ -57,6 +57,11 @@ class MusicPlayerPage extends ConsumerWidget {
     Color tone,
   ) {
     final theme = Theme.of(context);
+    // The bar's words beside the back button and the queue, roughly: with
+    // large text on a narrow window they give way to shorter ones.
+    final compact =
+        MediaQuery.sizeOf(context).width <
+        200 + 116 * MediaQuery.textScalerOf(context).scale(1);
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
@@ -69,8 +74,9 @@ class MusicPlayerPage extends ConsumerWidget {
         ),
         actions: [
           // Off the player itself, whose height is spoken for.
-          if (track != null) _VersionsButton(track: track),
-          if (track != null) MusicSleepButton(handler: handler),
+          if (track != null) _VersionsButton(track: track, compact: compact),
+          if (track != null)
+            MusicSleepButton(handler: handler, compact: compact),
           // A wide window shows the queue beside the player instead.
           if (track != null &&
               MediaQuery.sizeOf(context).width -
@@ -332,22 +338,32 @@ class _PlayerContent extends ConsumerWidget {
 /// 唱过 N 次 in the bar when the catalogue holds this song on more than one
 /// day: every version in a panel, to play one or all of them.
 class _VersionsButton extends ConsumerWidget {
-  const _VersionsButton({required this.track});
+  const _VersionsButton({required this.track, this.compact = false});
   final MusicTrack track;
+
+  /// Only the icon, its words in the tooltip, when the bar is full.
+  final bool compact;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final count = ref.watch(
       musicVersionsProvider(track.title).select((versions) => versions.length),
     );
     if (count < 2) return const SizedBox.shrink();
-    return AppButton.withIcon(
-      onPressed: () => showMusicVersions(
-        context,
-        track.title,
-        ref.read(musicVersionsProvider(track.title)),
-      ),
-      icon: const Icon(Icons.history_rounded, size: 18),
-      label: Text('唱过 $count 次'),
+    void open() => showMusicVersions(
+      context,
+      track.title,
+      ref.read(musicVersionsProvider(track.title)),
     );
+    return compact
+        ? AppButton.icon(
+            tooltip: '唱过 $count 次',
+            onPressed: open,
+            icon: const Icon(Icons.history_rounded),
+          )
+        : AppButton.withIcon(
+            onPressed: open,
+            icon: const Icon(Icons.history_rounded, size: 18),
+            label: Text('唱过 $count 次'),
+          );
   }
 }
