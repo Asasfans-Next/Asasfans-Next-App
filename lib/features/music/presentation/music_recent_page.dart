@@ -47,7 +47,13 @@ class MusicRecentPage extends ConsumerWidget {
           ],
         ),
       );
-      if (confirmed == true) ref.read(musicRecentProvider).clear();
+      if (confirmed != true || !context.mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      try {
+        await ref.read(musicRecentProvider).clear();
+      } on Object {
+        messenger?.showSnackBar(const SnackBar(content: Text('最近播放清空失败')));
+      }
     }
 
     Widget content(BuildContext context) {

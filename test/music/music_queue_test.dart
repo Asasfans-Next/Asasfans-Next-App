@@ -21,6 +21,18 @@ MusicTrack _song(String id) => MusicTrack(
   status: '完整',
 );
 
+/// Reads nothing and cannot remove its file, as a folder without the right
+/// to delete would.
+class _FailingRecentStore extends MusicRecentStore {
+  _FailingRecentStore() : super(() async => File('/nonexistent/recent.json'));
+  @override
+  Future<List<MusicPlay>> read() async => const [];
+  @override
+  Future<void> write(List<MusicPlay> plays) async {
+    if (plays.isEmpty) throw const FileSystemException('cannot delete');
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -121,9 +133,18 @@ void main() {
       reread.plays.map((p) => p.track.id),
       recent.plays.map((p) => p.track.id),
     );
-    recent.clear();
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await recent.clear();
     expect(file.existsSync(), isFalse);
+    expect(recent.plays, isEmpty);
+  });
+
+  test('a list that cannot be removed stays as it was', () async {
+    final recent = MusicRecent(_FailingRecentStore());
+    addTearDown(recent.dispose);
+    await recent.load();
+    recent.add(_song('1'));
+    await expectLater(recent.clear(), throwsA(isA<FileSystemException>()));
+    expect(recent.plays.map((p) => p.track.id), ['1']);
   });
 
   test('a damaged saved queue is ignored', () async {

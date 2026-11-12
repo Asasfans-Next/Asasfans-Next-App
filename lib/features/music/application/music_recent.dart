@@ -41,10 +41,17 @@ class MusicRecent extends ChangeNotifier {
     _save();
   }
 
-  void clear() {
-    _plays = const [];
-    _notify();
-    _save();
+  /// Empties the list once the file is gone; a failed removal throws and
+  /// leaves the list as it was, so it does not come back on the next run.
+  Future<void> clear() {
+    final run = _writing
+        .then((_) => load())
+        .then((_) => _store.write(const []));
+    _writing = run.catchError((Object _) {});
+    return run.then((_) {
+      _plays = const [];
+      _notify();
+    });
   }
 
   /// Writes the list as it is by then, after the first read, so an early
