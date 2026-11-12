@@ -7,6 +7,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../application/music_providers.dart';
+import '../../../shared/widgets/member_tone.dart';
 import 'music_widgets.dart';
 
 /// Songs saved on this device, newest first, playable without a network.
@@ -44,7 +45,7 @@ class MusicDownloadsPage extends ConsumerWidget {
               child: const Text('取消'),
             ),
             AppButton(
-              selected: true,
+              primary: true,
               onPressed: () => Navigator.pop(context, true),
               child: const Text('删除'),
             ),
@@ -76,80 +77,88 @@ class MusicDownloadsPage extends ConsumerWidget {
           ),
         );
       } else {
-        body = ListView.separated(
-          padding: pageInsets(context, top: 8),
-          itemCount: items.length + 1,
-          separatorBuilder: (_, index) => SizedBox(height: index == 0 ? 12 : 8),
-          itemBuilder: (context, index) {
-            if (index == 0) {
-              return AppCard(
-                child: Row(
-                  children: [
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: AppTheme.dianaPink.withValues(alpha: .22),
-                        borderRadius: BorderRadius.circular(12),
+        final insets = pageInsets(context, top: 8);
+        body = CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: insets.copyWith(bottom: 12),
+              sliver: SliverToBoxAdapter(
+                child: AppCard(
+                  child: Row(
+                    children: [
+                      const ToneBadge(
+                        icon: Icons.download_done_rounded,
+                        member: '贝拉',
+                        size: 56,
                       ),
-                      child: const SizedBox.square(
-                        dimension: 64,
-                        child: Icon(
-                          Icons.download_done_rounded,
-                          size: 32,
-                          color: AppTheme.dianaPink,
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${items.length} 首 · ${_size(downloads.bytes)}',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: AppTheme.tabular,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                AppButton.withIcon(
+                                  primary: true,
+                                  onPressed: () => play(shuffle: false),
+                                  icon: const Icon(Icons.play_arrow_rounded),
+                                  label: const Text('播放全部'),
+                                ),
+                                AppButton.withIcon(
+                                  tonal: true,
+                                  onPressed: () => play(shuffle: true),
+                                  icon: const Icon(Icons.shuffle_rounded),
+                                  label: const Text('随机播放'),
+                                ),
+                                AppButton.withIcon(
+                                  tonal: true,
+                                  onPressed: () => unawaited(deleteAll()),
+                                  icon: const Icon(Icons.delete_sweep_rounded),
+                                  label: const Text('全部删除'),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${items.length} 首 · ${_size(downloads.bytes)}',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: AppTheme.tabular,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              AppButton.withIcon(
-                                selected: true,
-                                onPressed: () => play(shuffle: false),
-                                icon: const Icon(Icons.play_arrow_rounded),
-                                label: const Text('播放全部'),
-                              ),
-                              AppButton.withIcon(
-                                tonal: true,
-                                onPressed: () => play(shuffle: true),
-                                icon: const Icon(Icons.shuffle_rounded),
-                                label: const Text('随机播放'),
-                              ),
-                              AppButton.withIcon(
-                                tonal: true,
-                                onPressed: () => unawaited(deleteAll()),
-                                icon: const Icon(Icons.delete_sweep_rounded),
-                                label: const Text('全部删除'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              );
-            }
-            final track = items[index - 1].track;
-            return MusicSongTile(
-              track: track,
-              selected: track.id == currentId,
-              onPlay: () => play(start: index - 1),
-            );
-          },
+              ),
+            ),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                insets.left,
+                0,
+                insets.right,
+                insets.bottom,
+              ),
+              sliver: DecoratedSliver(
+                decoration: AppCard.decorationOf(context),
+                sliver: SliverList.builder(
+                  itemCount: items.length,
+                  itemBuilder: (context, index) => musicSongDivided(
+                    index,
+                    MusicSongTile(
+                      track: items[index].track,
+                      selected: items[index].track.id == currentId,
+                      onPlay: () => play(start: index),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         );
       }
       return body;

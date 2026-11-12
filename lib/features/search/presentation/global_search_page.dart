@@ -154,9 +154,18 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
                                 _keyword = '';
                               }),
                             ),
+                      // A pill, as every search field is.
                       border: const OutlineInputBorder(
-                        borderRadius: BorderRadius.all(Radius.circular(12)),
+                        borderRadius: BorderRadius.all(Radius.circular(999)),
                         borderSide: BorderSide.none,
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(999),
+                        ),
+                        borderSide: BorderSide(
+                          color: theme.colorScheme.primary,
+                        ),
                       ),
                     ),
                   ),
@@ -501,26 +510,20 @@ class _SongResults extends ConsumerWidget {
         final tracks = songs.requireValue;
         if (tracks.isEmpty) return const _Nothing();
         final shown = tracks.take(5).toList();
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (index, track) in shown.indexed)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: MusicSongTile(
-                  track: track,
-                  keyword: keyword,
-                  selected: track.id == currentId,
-                  // On through every match, as the music page plays.
-                  onPlay: () => unawaited(
-                    ref
-                        .read(musicAudioHandlerProvider)
-                        .playTracks(tracks, start: index),
-                  ),
-                ),
+        return musicSongGroup([
+          for (final (index, track) in shown.indexed)
+            MusicSongTile(
+              track: track,
+              keyword: keyword,
+              selected: track.id == currentId,
+              // On through every match, as the music page plays.
+              onPlay: () => unawaited(
+                ref
+                    .read(musicAudioHandlerProvider)
+                    .playTracks(tracks, start: index),
               ),
-          ],
-        );
+            ),
+        ]);
       },
     );
   }

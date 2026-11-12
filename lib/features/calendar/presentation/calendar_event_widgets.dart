@@ -313,7 +313,7 @@ class CalendarAgendaRow extends ConsumerWidget {
         child: Material(
           color: lifted ? tone.wash : Colors.transparent,
           // Inside a card's padding, so the corners follow the card's.
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppTokens.smallRadius),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => showCalendarEvent(context, event),
@@ -400,7 +400,7 @@ class CalendarDayCell extends ConsumerWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTokens.controlRadius),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -789,8 +789,11 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
                             if (event.sourceUrl case final source?)
                               fill(
                                 AppButton.withIcon(
-                                  selected: true,
-                                  icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                                  primary: true,
+                                  icon: const Icon(
+                                    Icons.open_in_new_rounded,
+                                    size: 18,
+                                  ),
                                   label: const Text('打开原站'),
                                   onPressed: _opening
                                       ? null
@@ -869,15 +872,14 @@ class _StreamSongs extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 10),
-        for (final (index, song) in songs.indexed)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: MusicSongTile(
+        musicSongGroup([
+          for (final (index, song) in songs.indexed)
+            MusicSongTile(
               track: song,
               selected: song.id == currentId,
               onPlay: () => play(index),
             ),
-          ),
+        ]),
       ],
     );
   }

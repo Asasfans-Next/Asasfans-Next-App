@@ -150,6 +150,9 @@ class _MusicPageState extends ConsumerState<MusicPage> {
     final downloaded = ref.watch(
       musicDownloadsProvider.select((d) => d.loaded ? d.items.length : null),
     );
+    final recent = ref.watch(
+      musicRecentProvider.select((r) => r.loaded ? r.plays.length : null),
+    );
     final theme = Theme.of(context);
     return Scaffold(
       // The shell's backdrop shows through the main pages.
@@ -172,59 +175,45 @@ class _MusicPageState extends ConsumerState<MusicPage> {
               children: [
                 RootHeading(
                   title: '音乐',
-                  actions: [
-                    AppButton.withIcon(
-                      onPressed: () => context.go('/music/favorites'),
-                      icon: const Icon(Icons.favorite_rounded, size: 18),
-                      label: Text(
-                        [narrow ? '收藏' : '收藏的歌', ?kept?.toString()].join(' '),
-                      ),
-                    ),
-                    if (narrow)
-                      AppButton.icon(
-                        tooltip: '最近播放',
-                        onPressed: () => context.go('/music/recent'),
-                        icon: const Icon(Icons.history_rounded),
-                      )
-                    else
-                      AppButton.withIcon(
-                        onPressed: () => context.go('/music/recent'),
-                        icon: const Icon(Icons.history_rounded, size: 18),
-                        label: const Text('最近播放'),
-                      ),
-                    if (narrow)
-                      AppButton.icon(
-                        tooltip: '已下载',
-                        onPressed: () => context.go('/music/downloads'),
-                        icon: const Icon(Icons.download_done_rounded),
-                      )
-                    else
-                      AppButton.withIcon(
-                        onPressed: () => context.go('/music/downloads'),
-                        icon: const Icon(Icons.download_done_rounded, size: 18),
-                        label: Text(['已下载', ?downloaded?.toString()].join(' ')),
-                      ),
-                    MusicStudioButton(compact: narrow),
-                  ],
+                  actions: [MusicStudioButton(compact: narrow)],
                 ),
                 const SizedBox(height: 12),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: ContentSearchControl.rowWidth,
+                _LibraryShortcuts(
+                  entries: [
+                    (
+                      Icons.favorite_rounded,
+                      '收藏的歌',
+                      '收藏',
+                      kept == null ? null : '$kept 首',
+                      '嘉然',
+                      '/music/favorites',
                     ),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: ContentSearchControl(
-                        value: _query.keyword,
-                        hint: '搜索歌名',
-                        expanded: true,
-                        onSubmitted: (keyword) =>
-                            _apply(_query.copyWith(keyword: keyword)),
-                      ),
+                    (
+                      Icons.history_rounded,
+                      '最近播放',
+                      '最近',
+                      recent == null ? null : '$recent 首',
+                      '乃琳',
+                      '/music/recent',
                     ),
-                  ),
+                    (
+                      Icons.download_done_rounded,
+                      '已下载',
+                      '已下载',
+                      downloaded == null ? null : '$downloaded 首',
+                      '贝拉',
+                      '/music/downloads',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                // As wide as the list under it: one right edge for the page.
+                ContentSearchControl(
+                  value: _query.keyword,
+                  hint: '搜索歌名',
+                  expanded: true,
+                  onSubmitted: (keyword) =>
+                      _apply(_query.copyWith(keyword: keyword)),
                 ),
               ],
             ),
@@ -255,6 +244,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                   for (final name in hidden) member(name),
                 if (hidden.isNotEmpty)
                   AppButton(
+                    tonal: true,
                     onPressed: _toggleMore,
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -264,7 +254,10 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                         AnimatedRotation(
                           turns: _moreOpen ? .5 : 0,
                           duration: appMotion(context, AppTokens.controlMotion),
-                          child: const Icon(Icons.expand_more_rounded, size: 18),
+                          child: const Icon(
+                            Icons.expand_more_rounded,
+                            size: 18,
+                          ),
                         ),
                       ],
                     ),
@@ -273,125 +266,122 @@ class _MusicPageState extends ConsumerState<MusicPage> {
             ),
           );
           final years = _years(value);
-          final sectionHeader = Padding(
-            padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          final yearMenu = MenuAnchor(
+            menuChildren: [
+              for (final year in [null, ...years])
+                MenuItemButton(
+                  trailingIcon: year == _query.year
+                      ? const Icon(Icons.check_rounded, size: 18)
+                      : null,
+                  onPressed: () => _apply(
+                    year == null
+                        ? _query.copyWith(clearYear: true)
+                        : _query.copyWith(year: year),
+                  ),
+                  child: Text(year == null ? '全部年份' : '$year 年'),
+                ),
+            ],
+            builder: (context, menu, _) => AppButton.withIcon(
+              tonal: true,
+              selected: _query.year != null,
+              onPressed: years.isEmpty
+                  ? null
+                  : () => menu.isOpen ? menu.close() : menu.open(),
+              icon: const Icon(Icons.calendar_today_rounded),
+              label: Text(_query.year == null ? '全部年份' : '${_query.year} 年'),
+            ),
+          );
+          final order = AppButton.withIcon(
+            tonal: true,
+            onPressed: () => _apply(_query.copyWith(oldest: !_query.oldest)),
+            icon: const Icon(Icons.swap_vert_rounded),
+            label: Text(_query.oldest ? '最早在前' : '最新在前'),
+          );
+          final ranked = AppButton.withIcon(
+            tonal: true,
+            selected: _query.ranked,
+            onPressed: () => _apply(_query.copyWith(ranked: !_query.ranked)),
+            icon: const Icon(Icons.leaderboard_rounded),
+            label: const Text('唱得最多'),
+          );
+          final shuffle = AppButton.withIcon(
+            primary: true,
+            onPressed: _shown.isEmpty
+                ? null
+                : () => ref
+                      .read(musicAudioHandlerProvider)
+                      .playTracks(_shown, shuffle: true),
+            icon: const Icon(Icons.shuffle_rounded),
+            label: const Text('随机播放'),
+          );
+          final title = Text.rich(
+            TextSpan(
+              text: _query.keyword.isEmpty ? '歌曲' : '搜索结果',
+              style: theme.textTheme.titleLarge,
               children: [
-                // The year and order stay beside the title while they fit;
-                // large text moves them under it rather than hiding it.
-                SizedBox(
-                  width: double.infinity,
+                if (value != null)
+                  TextSpan(
+                    text: _query.ranked
+                        ? '  ${_titles.length} 首歌'
+                        : '  ${_shown.length} 首',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontFeatures: AppTheme.tabular,
+                    ),
+                  ),
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          );
+          // Wide: the title on the left, the pills on the right, the
+          // primary last. Narrow: the pills under the title, the primary
+          // first, scrolling sideways rather than wrapping.
+          final sectionHeader = narrow
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(gutter, 24, gutter, 8),
+                      child: title,
+                    ),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          shuffle,
+                          ranked,
+                          yearMenu,
+                          if (!_query.ranked) order,
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              : Padding(
+                  padding: EdgeInsets.fromLTRB(gutter, 24, gutter, 12),
                   child: Wrap(
                     alignment: WrapAlignment.spaceBetween,
                     crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 4,
+                    spacing: 16,
+                    runSpacing: 8,
                     children: [
-                      Text.rich(
-                        TextSpan(
-                          text: _query.keyword.isEmpty ? '歌曲' : '搜索结果',
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          children: [
-                            if (value != null)
-                              TextSpan(
-                                text: _query.ranked
-                                    ? '  ${_titles.length} 首歌'
-                                    : '  ${_shown.length} 首',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                  fontFeatures: AppTheme.tabular,
-                                ),
-                              ),
-                          ],
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      title,
                       Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
                         children: [
-                          MenuAnchor(
-                            menuChildren: [
-                              for (final year in [null, ...years])
-                                MenuItemButton(
-                                  trailingIcon: year == _query.year
-                                      ? const Icon(Icons.check_rounded, size: 18)
-                                      : null,
-                                  onPressed: () => _apply(
-                                    year == null
-                                        ? _query.copyWith(clearYear: true)
-                                        : _query.copyWith(year: year),
-                                  ),
-                                  child: Text(
-                                    year == null ? '全部年份' : '$year 年',
-                                  ),
-                                ),
-                            ],
-                            builder: (context, menu, _) => AppButton(
-                              selected: _query.year != null,
-                              onPressed: years.isEmpty
-                                  ? null
-                                  : () => menu.isOpen
-                                        ? menu.close()
-                                        : menu.open(),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    _query.year == null
-                                        ? '全部年份'
-                                        : '${_query.year} 年',
-                                  ),
-                                  const SizedBox(width: 2),
-                                  const Icon(Icons.expand_more_rounded, size: 18),
-                                ],
-                              ),
-                            ),
-                          ),
-                          if (!_query.ranked)
-                            AppButton.withIcon(
-                              onPressed: () => _apply(
-                                _query.copyWith(oldest: !_query.oldest),
-                              ),
-                              icon: const Icon(Icons.swap_vert_rounded),
-                              label: Text(_query.oldest ? '最早在前' : '最新在前'),
-                            ),
+                          yearMenu,
+                          if (!_query.ranked) order,
+                          ranked,
+                          shuffle,
                         ],
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    AppButton.withIcon(
-                      tonal: true,
-                      onPressed: _shown.isEmpty
-                          ? null
-                          : () => ref
-                                .read(musicAudioHandlerProvider)
-                                .playTracks(_shown, shuffle: true),
-                      icon: const Icon(Icons.shuffle_rounded),
-                      label: const Text('随机播放'),
-                    ),
-                    AppButton.withIcon(
-                      tonal: true,
-                      selected: _query.ranked,
-                      onPressed: () =>
-                          _apply(_query.copyWith(ranked: !_query.ranked)),
-                      icon: const Icon(Icons.leaderboard_rounded),
-                      label: const Text('唱得最多'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          );
+                );
           final Widget? placeholder = switch (catalog) {
             AsyncValue(hasValue: true) when _shown.isEmpty => Center(
               child: Text(_query.keyword.isEmpty ? '没有符合条件的歌' : '没有找到这首歌'),
@@ -404,7 +394,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                   const Text('暂时无法读取歌单'),
                   const SizedBox(height: 12),
                   AppButton(
-                    selected: true,
+                    primary: true,
                     onPressed: () => ref.invalidate(musicCatalogProvider),
                     child: const Text('重试'),
                   ),
@@ -450,37 +440,43 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                       gutter,
                       MediaQuery.paddingOf(context).bottom + 24,
                     ),
-                    sliver: _query.ranked
-                        ? SliverList.separated(
-                            itemCount: _titles.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 8),
-                            itemBuilder: (context, index) => _TitleTile(
-                              rank: index + 1,
-                              keyword: _query.keyword,
-                              title: _titles[index],
-                              playing: _titles[index].versions.any(
-                                (track) => track.id == currentId,
+                    // One card for the whole list, a hairline between rows.
+                    sliver: DecoratedSliver(
+                      decoration: AppCard.decorationOf(context),
+                      sliver: _query.ranked
+                          ? SliverList.builder(
+                              itemCount: _titles.length,
+                              itemBuilder: (context, index) => musicSongDivided(
+                                index,
+                                _TitleTile(
+                                  rank: index + 1,
+                                  keyword: _query.keyword,
+                                  title: _titles[index],
+                                  playing: _titles[index].versions.any(
+                                    (track) => track.id == currentId,
+                                  ),
+                                  onPlay: () => unawaited(
+                                    handler.playTracks(_titles[index].versions),
+                                  ),
+                                ),
                               ),
-                              onPlay: () => unawaited(
-                                handler.playTracks(_titles[index].versions),
+                            )
+                          : SliverList.builder(
+                              itemCount: _shown.length,
+                              itemBuilder: (context, index) => musicSongDivided(
+                                index,
+                                MusicSongTile(
+                                  track: _shown[index],
+                                  keyword: _query.keyword,
+                                  selected: _shown[index].id == currentId,
+                                  // On through the list as it is shown.
+                                  onPlay: () => unawaited(
+                                    handler.playTracks(_shown, start: index),
+                                  ),
+                                ),
                               ),
                             ),
-                          )
-                        : SliverList.separated(
-                            itemCount: _shown.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 8),
-                            itemBuilder: (context, index) => MusicSongTile(
-                              track: _shown[index],
-                              keyword: _query.keyword,
-                              selected: _shown[index].id == currentId,
-                              // On through the list as it is shown.
-                              onPlay: () => unawaited(
-                                handler.playTracks(_shown, start: index),
-                              ),
-                            ),
-                          ),
+                    ),
                   ),
               ],
             ),
@@ -595,9 +591,100 @@ class _TallyCard extends StatelessWidget {
   }
 }
 
-/// A song merged across the days it was sung: its place, how often and
-/// when last, in its singers' colours. A tap lists those days; the button
-/// plays every version, newest first.
+/// The three places songs are kept on this device, as cards under the
+/// title, in the shape the Mine page gives its shortcuts: a tinted badge,
+/// the name and how many. Three abreast while they fit, under short names
+/// on a phone; large text stacks them.
+class _LibraryShortcuts extends StatelessWidget {
+  const _LibraryShortcuts({required this.entries});
+
+  /// Icon, name, short name, how many (null until known), badge tone, route.
+  final List<(IconData, String, String, String?, String, String)> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    Widget tile(
+      (IconData, String, String, String?, String, String) entry, {
+      required bool compact,
+    }) {
+      final (icon, name, short, detail, tone, path) = entry;
+      final label = compact ? short : name;
+      return AppCard(
+        padding: EdgeInsets.zero,
+        child: InkWell(
+          onTap: () => context.go(path),
+          child: Padding(
+            padding: compact
+                ? const EdgeInsets.fromLTRB(10, 10, 8, 10)
+                : const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            child: Row(
+              children: [
+                ToneBadge(icon: icon, member: tone, size: compact ? 32 : 36),
+                SizedBox(width: compact ? 10 : 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      Text(
+                        detail ?? ' ',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontFeatures: AppTheme.tabular,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 10.0;
+        final scale = MediaQuery.textScalerOf(context).scale(1);
+        final abreast =
+            constraints.maxWidth / entries.length >= 100 * scale + gap;
+        if (!abreast) {
+          return Column(
+            spacing: gap,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final entry in entries) tile(entry, compact: false),
+            ],
+          );
+        }
+        final compact =
+            constraints.maxWidth / entries.length < 168 * scale + gap;
+        return IntrinsicHeight(
+          child: Row(
+            spacing: gap,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final entry in entries)
+                Expanded(child: tile(entry, compact: compact)),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A song merged across the days it was sung, as a row of the list card:
+/// its place, its cover (which plays every version, newest first), how
+/// often and when last. A tap lists those days.
 class _TitleTile extends StatelessWidget {
   const _TitleTile({
     required this.rank,
@@ -616,74 +703,83 @@ class _TitleTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: colors.onSurfaceVariant,
-      fontFeatures: AppTheme.tabular,
-    );
-    return AppCard(
-      padding: EdgeInsets.zero,
-      child: InkWell(
-        onTap: () => showMusicVersions(context, title.title, title.versions),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 32,
-                child: Text(
-                  '$rank',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: rank <= 3 ? colors.primary : colors.onSurfaceVariant,
-                    fontFeatures: AppTheme.tabular,
+    return Padding(
+      padding: const EdgeInsets.all(4),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: () => showMusicVersions(context, title.title, title.versions),
+          borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+          child: Ink(
+            decoration: BoxDecoration(
+              color: playing
+                  ? colors.primaryContainer.withValues(alpha: .55)
+                  : null,
+              borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(0, 4, 8, 4),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 36,
+                    child: Text(
+                      '$rank',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: rank <= 3
+                            ? colors.primary
+                            : colors.onSurfaceVariant,
+                        fontFeatures: AppTheme.tabular,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              MemberBar(
-                members: title.members,
-                fallback: AppTheme.dianaPink,
-                length: 40,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text.rich(
-                      keywordMarks(
-                        title.title,
-                        keyword,
-                        TextStyle(color: colors.primary),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: playing ? colors.primary : null,
-                      ),
+                  MusicCoverButton(
+                    members: title.members,
+                    label: '播放所有版本',
+                    mark: playing ? Icons.graphic_eq_rounded : null,
+                    onTap: onPlay,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text.rich(
+                          keywordMarks(
+                            title.title,
+                            keyword,
+                            TextStyle(color: colors.primary),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontSize: 15,
+                            color: playing ? colors.primary : null,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          '唱过 ${title.versions.length} 次 · 最近 ${title.latest.dateLabel}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontFeatures: AppTheme.tabular,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '唱过 ${title.versions.length} 次 · 最近 ${title.latest.dateLabel}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: muted,
-                    ),
-                  ],
-                ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              AppButton.icon(
-                tooltip: '播放所有版本',
-                onPressed: onPlay,
-                icon: Icon(
-                  playing ? Icons.graphic_eq_rounded : Icons.play_circle_rounded,
-                  color: playing ? colors.primary : null,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

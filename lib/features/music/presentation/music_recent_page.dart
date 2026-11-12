@@ -9,6 +9,7 @@ import '../../../core/time/local_date_provider.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../application/music_providers.dart';
+import '../../../shared/widgets/member_tone.dart';
 import 'music_widgets.dart';
 
 /// Songs that began to play on this device, newest first, each once.
@@ -40,7 +41,7 @@ class MusicRecentPage extends ConsumerWidget {
               child: const Text('取消'),
             ),
             AppButton(
-              selected: true,
+              primary: true,
               onPressed: () => Navigator.pop(context, true),
               child: const Text('清空'),
             ),
@@ -72,102 +73,106 @@ class MusicRecentPage extends ConsumerWidget {
       final today = ref.watch(localDateProvider);
       String dayOf(DateTime at) => CalendarTime.dayHeading(at, today);
 
-      final rows = <Object>[];
+      // Each day's plays in a card of their own, under the day.
+      final days = <(String, List<int>)>[];
       for (final (index, play) in recent.plays.indexed) {
         final day = dayOf(play.playedAt);
-        if (index == 0 || dayOf(recent.plays[index - 1].playedAt) != day) {
-          rows.add(day);
-        }
-        rows.add(index);
+        if (days.isEmpty || days.last.$1 != day) days.add((day, []));
+        days.last.$2.add(index);
       }
-      return ListView.separated(
-        padding: pageInsets(context, top: 8),
-        itemCount: rows.length + 1,
-        separatorBuilder: (_, index) => SizedBox(height: index == 0 ? 12 : 8),
-        itemBuilder: (context, index) {
-          if (index > 0 && rows[index - 1] is String) {
-            final day = rows[index - 1] as String;
-            return Padding(
-              padding: EdgeInsets.only(top: index == 1 ? 0 : 8),
-              child: Text(
-                day,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  fontFeatures: AppTheme.tabular,
-                ),
-              ),
-            );
-          }
-          if (index == 0) {
-            return AppCard(
-              child: Row(
-                children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: AppTheme.dianaPink.withValues(alpha: .22),
-                      borderRadius: BorderRadius.circular(12),
+      final insets = pageInsets(context, top: 8);
+      final side = EdgeInsets.symmetric(horizontal: insets.left);
+      return CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: insets.copyWith(bottom: 0),
+            sliver: SliverToBoxAdapter(
+              child: AppCard(
+                child: Row(
+                  children: [
+                    const ToneBadge(
+                      icon: Icons.history_rounded,
+                      member: '乃琳',
+                      size: 56,
                     ),
-                    child: const SizedBox.square(
-                      dimension: 64,
-                      child: Icon(
-                        Icons.history_rounded,
-                        size: 32,
-                        color: AppTheme.dianaPink,
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${tracks.length} 首',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: AppTheme.tabular,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              AppButton.withIcon(
+                                primary: true,
+                                onPressed: () => play(shuffle: false),
+                                icon: const Icon(Icons.play_arrow_rounded),
+                                label: const Text('播放全部'),
+                              ),
+                              AppButton.withIcon(
+                                tonal: true,
+                                onPressed: () => play(shuffle: true),
+                                icon: const Icon(Icons.shuffle_rounded),
+                                label: const Text('随机播放'),
+                              ),
+                              AppButton.withIcon(
+                                tonal: true,
+                                onPressed: clear,
+                                icon: const Icon(Icons.delete_sweep_rounded),
+                                label: const Text('清空'),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          for (final (day, plays) in days) ...[
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(insets.left, 24, insets.right, 8),
+              sliver: SliverToBoxAdapter(
+                child: Text(
+                  day,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontFeatures: AppTheme.tabular,
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${tracks.length} 首',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: AppTheme.tabular,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            AppButton.withIcon(
-                              selected: true,
-                              onPressed: () => play(shuffle: false),
-                              icon: const Icon(Icons.play_arrow_rounded),
-                              label: const Text('播放全部'),
-                            ),
-                            AppButton.withIcon(
-                              tonal: true,
-                              onPressed: () => play(shuffle: true),
-                              icon: const Icon(Icons.shuffle_rounded),
-                              label: const Text('随机播放'),
-                            ),
-                            AppButton.withIcon(
-                              tonal: true,
-                              onPressed: clear,
-                              icon: const Icon(Icons.delete_sweep_rounded),
-                              label: const Text('清空'),
-                            ),
-                          ],
-                        ),
-                      ],
+                ),
+              ),
+            ),
+            SliverPadding(
+              padding: side,
+              sliver: DecoratedSliver(
+                decoration: AppCard.decorationOf(context),
+                sliver: SliverList.builder(
+                  itemCount: plays.length,
+                  itemBuilder: (context, index) => musicSongDivided(
+                    index,
+                    MusicSongTile(
+                      track: tracks[plays[index]],
+                      selected: tracks[plays[index]].id == currentId,
+                      onPlay: () => play(start: plays[index]),
                     ),
                   ),
-                ],
+                ),
               ),
-            );
-          }
-          final at = rows[index - 1] as int;
-          final track = tracks[at];
-          return MusicSongTile(
-            track: track,
-            selected: track.id == currentId,
-            onPlay: () => play(start: at),
-          );
-        },
+            ),
+          ],
+          SliverToBoxAdapter(child: SizedBox(height: insets.bottom)),
+        ],
       );
     }
 

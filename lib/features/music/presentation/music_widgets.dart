@@ -15,7 +15,6 @@ import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_panel.dart';
 import '../../../shared/widgets/keyword_marks.dart';
-import '../../../shared/widgets/member_tone.dart';
 import '../../../shared/widgets/glass/app_glass_navigation.dart';
 import '../../library/application/library_providers.dart';
 import '../../library/presentation/library_common.dart';
@@ -82,10 +81,14 @@ class MusicCover extends StatelessWidget {
     required this.members,
     required this.size,
     this.radius = 10,
+    this.glyph = true,
   });
   final List<String> members;
   final double size;
   final double radius;
+
+  /// The note; left out where something else is drawn over the cover.
+  final bool glyph;
 
   @override
   Widget build(BuildContext context) {
@@ -110,11 +113,13 @@ class MusicCover extends StatelessWidget {
               colors: colors,
             ),
           ),
-          child: Icon(
-            Icons.music_note_rounded,
-            size: size * .42,
-            color: Colors.white.withValues(alpha: .9),
-          ),
+          child: glyph
+              ? Icon(
+                  Icons.music_note_rounded,
+                  size: size * .42,
+                  color: Colors.white.withValues(alpha: .9),
+                )
+              : null,
         ),
       ),
     );
@@ -199,7 +204,8 @@ class _MusicProgressState extends State<MusicProgress> {
   }
 }
 
-/// The round play button music apps lead their controls with.
+/// The round play button music apps lead their controls with, in the
+/// primary colour: the one solid control of a player.
 class MusicPlayButton extends StatelessWidget {
   const MusicPlayButton({super.key, required this.handler, this.size = 30});
   final MusicAudioHandler handler;
@@ -215,7 +221,7 @@ class MusicPlayButton extends StatelessWidget {
           minimumSize: Size.zero,
           shape: const CircleBorder(),
           backgroundColor: Colors.transparent,
-          foregroundColor: colors.surface,
+          foregroundColor: colors.onPrimary,
           disabledBackgroundColor: Colors.transparent,
         ),
         onPressed: handler.loading
@@ -226,7 +232,7 @@ class MusicPlayButton extends StatelessWidget {
           height: size,
           decoration: ShapeDecoration(
             shape: const CircleBorder(),
-            color: colors.onSurface.withValues(alpha: handler.loading ? .6 : 1),
+            color: colors.primary.withValues(alpha: handler.loading ? .6 : 1),
           ),
           child: Center(
             child: handler.loading
@@ -234,7 +240,7 @@ class MusicPlayButton extends StatelessWidget {
                     dimension: size * .4,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: colors.surface,
+                      color: colors.onPrimary,
                     ),
                   )
                 : Icon(
@@ -498,7 +504,7 @@ class MusicPlayerBar extends ConsumerWidget {
                 message: '打开播放页',
                 child: InkWell(
                   onTap: open,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppTokens.controlRadius),
                   child: Padding(
                     padding: const EdgeInsets.all(4),
                     child: _NowPlaying(track: track, cover: 48),
@@ -511,21 +517,25 @@ class MusicPlayerBar extends ConsumerWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  // The order desktop players keep: the two modes flank
+                  // the transport, the play button in the middle.
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
-                    spacing: 8,
+                    spacing: 6,
                     children: [
+                      MusicShuffleButton(handler: handler),
                       AppButton.icon(
                         tooltip: '上一首',
                         onPressed: handler.skipToPrevious,
-                        icon: const Icon(Icons.skip_previous_rounded),
+                        icon: const Icon(Icons.skip_previous_rounded, size: 24),
                       ),
-                      MusicPlayButton(handler: handler),
+                      MusicPlayButton(handler: handler, size: 36),
                       AppButton.icon(
                         tooltip: '下一首',
                         onPressed: handler.hasNext ? handler.skipToNext : null,
-                        icon: const Icon(Icons.skip_next_rounded),
+                        icon: const Icon(Icons.skip_next_rounded, size: 24),
                       ),
+                      MusicRepeatButton(handler: handler),
                     ],
                   ),
                   ConstrainedBox(
@@ -542,8 +552,6 @@ class MusicPlayerBar extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   MusicFavoriteButton(track: track),
-                  MusicShuffleButton(handler: handler),
-                  MusicRepeatButton(handler: handler),
                   AppButton.icon(
                     tooltip: '播放队列',
                     onPressed: open,
@@ -585,7 +593,7 @@ class MusicDockPlayer extends ConsumerWidget {
             message: '${track.title} · ${track.singers}',
             child: InkWell(
               onTap: () => unawaited(context.push('/music/player')),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppTokens.controlRadius),
               child: Padding(
                 padding: const EdgeInsets.all(4),
                 child: Column(
@@ -668,7 +676,7 @@ Future<void> deleteMusicDownload(
           child: const Text('取消'),
         ),
         AppButton(
-          selected: true,
+          primary: true,
           onPressed: () => Navigator.pop(context, true),
           child: const Text('删除'),
         ),
@@ -750,27 +758,33 @@ class MusicFavoriteButton extends ConsumerWidget {
   }
 }
 
-/// A song as a long card: a bar in its singers' colours, the title, who
-/// sang it, when and how long, the heart and a round play button. A tap
-/// anywhere plays from it; a long press or a right click opens its menu,
-/// which a wide card also shows a button for. Inside a list that is itself
-/// a card, [card] is false.
+/// A song as a row: its cover in its singers' colours, the title and who
+/// sang it, and on a wide row the day and the length in columns of their
+/// own, then the heart and the menu button. A tap anywhere plays from it;
+/// the cover of the song that is on pauses and resumes it. A long press or
+/// a right click opens its menu. Rows sit in one card with hairlines
+/// between them: [musicSongGroup], or [musicSongDivided] in a lazy list.
 class MusicSongTile extends ConsumerWidget {
   const MusicSongTile({
     super.key,
     required this.track,
     required this.onPlay,
     this.selected = false,
-    this.card = true,
     this.keyword,
   });
   final MusicTrack track;
   final VoidCallback onPlay;
   final bool selected;
-  final bool card;
 
   /// What a search found this by, marked in the title.
   final String? keyword;
+
+  /// Where a hairline between two rows starts: under the title, past the
+  /// cover.
+  static const dividerIndent = 64.0;
+
+  /// From this width the day and the length stand in columns.
+  static const columnsWidth = 600.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -779,53 +793,58 @@ class MusicSongTile extends ConsumerWidget {
     final saved = ref.watch(
       musicDownloadsProvider.select((d) => d.of(track.id) != null),
     );
-    // [tile] is the card itself, which the menu is placed against.
+    // [tile] is the row itself, which the menu is placed against.
     Widget content(BuildContext tile, MenuController menu) => LayoutBuilder(
       builder: (context, constraints) {
         void openMenu(Offset? at) =>
             menu.isOpen ? menu.close() : menu.open(position: at);
+        final columns = constraints.maxWidth >= columnsWidth;
         // A phone leaves out the length and the menu button, and the
-        // singers give way before the date does.
-        final roomy = constraints.maxWidth >= 480;
-        final when = [
-          track.dateLabel,
-          if (roomy) musicDuration(track.duration),
-          if (track.isLive) 'Live',
-        ].join(' · ');
+        // singers give way before the day does.
         final detailStyle = theme.textTheme.bodySmall?.copyWith(
           color: colors.onSurfaceVariant,
           fontFeatures: AppTheme.tabular,
         );
-        return InkWell(
-          onTap: onPlay,
-          onLongPress: () => openMenu(null),
-          onSecondaryTapUp: (details) => openMenu(details.localPosition),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 5, 10, 5),
-            child: Row(
-              children: [
-                MemberBar(
-                  members: track.members,
-                  fallback: AppTheme.dianaPink,
-                  length: 40,
+        final when = [
+          if (!columns) track.dateLabel,
+          if (track.isLive) 'Live',
+        ].join(' · ');
+        final columnStyle = theme.textTheme.bodyMedium?.copyWith(
+          color: colors.onSurfaceVariant,
+          fontFeatures: AppTheme.tabular,
+        );
+        return Padding(
+          // The highlight and the press sit inside the card's edge.
+          padding: const EdgeInsets.all(4),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onPlay,
+              onLongPress: () => openMenu(null),
+              onSecondaryTapUp: (details) => openMenu(details.localPosition),
+              borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+              child: Ink(
+                decoration: BoxDecoration(
+                  color: selected
+                      ? colors.primaryContainer.withValues(alpha: .55)
+                      : null,
+                  borderRadius: BorderRadius.circular(AppTokens.controlRadius),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
+                  child: Row(
                     children: [
-                      Row(
-                        children: [
-                          if (selected) ...[
-                            Icon(
-                              Icons.graphic_eq_rounded,
-                              size: 18,
-                              color: colors.primary,
-                            ),
-                            const SizedBox(width: 6),
-                          ],
-                          Flexible(
-                            child: Text.rich(
+                      _SongCover(
+                        track: track,
+                        selected: selected,
+                        onPlay: onPlay,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text.rich(
                               keywordMarks(
                                 track.title,
                                 keyword,
@@ -833,136 +852,258 @@ class MusicSongTile extends ConsumerWidget {
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontSize: 15,
                                 color: selected ? colors.primary : null,
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      LayoutBuilder(
-                        builder: (context, line) => Row(
-                          children: [
-                            if (saved) ...[
-                              Icon(
-                                Icons.download_done_rounded,
-                                size: 14,
-                                color: colors.primary,
-                                semanticLabel: '已下载',
-                              ),
-                              const SizedBox(width: 3),
-                            ],
-                            Flexible(
-                              child: Text(
-                                track.singers,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                // As wide as what is shown, with no gap
-                                // before the date once it is cut.
-                                textWidthBasis: TextWidthBasis.longestLine,
-                                style: detailStyle,
-                              ),
-                            ),
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: line.maxWidth * .75,
-                              ),
-                              child: Text(
-                                ' · $when',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: detailStyle,
+                            const SizedBox(height: 1),
+                            LayoutBuilder(
+                              builder: (context, line) => Row(
+                                children: [
+                                  if (saved) ...[
+                                    Icon(
+                                      Icons.download_done_rounded,
+                                      size: 14,
+                                      color: colors.primary,
+                                      semanticLabel: '已下载',
+                                    ),
+                                    const SizedBox(width: 3),
+                                  ],
+                                  Flexible(
+                                    child: Text(
+                                      track.singers,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      // As wide as what is shown, with no
+                                      // gap before the day once it is cut.
+                                      textWidthBasis:
+                                          TextWidthBasis.longestLine,
+                                      style: detailStyle,
+                                    ),
+                                  ),
+                                  if (when.isNotEmpty)
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: line.maxWidth * .75,
+                                      ),
+                                      child: Text(
+                                        ' · $when',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: detailStyle,
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
+                      if (columns) ...[
+                        const SizedBox(width: 16),
+                        SizedBox(
+                          width: 96,
+                          child: Text(
+                            track.dateLabel,
+                            maxLines: 1,
+                            style: columnStyle,
+                          ),
+                        ),
+                        SizedBox(
+                          width: 48,
+                          child: Text(
+                            musicDuration(track.duration),
+                            maxLines: 1,
+                            textAlign: TextAlign.end,
+                            style: columnStyle,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                      ] else
+                        const SizedBox(width: 4),
+                      MusicFavoriteButton(track: track),
+                      if (columns)
+                        Builder(
+                          builder: (button) => AppButton.icon(
+                            tooltip: '歌曲操作',
+                            onPressed: () {
+                              final box =
+                                  button.findRenderObject()! as RenderBox;
+                              openMenu(
+                                box.localToGlobal(
+                                  box.size.bottomLeft(Offset.zero),
+                                  ancestor: tile.findRenderObject(),
+                                ),
+                              );
+                            },
+                            icon: Icon(
+                              Icons.more_horiz_rounded,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 4),
-                MusicFavoriteButton(track: track),
-                if (roomy)
-                  Builder(
-                    builder: (button) => AppButton.icon(
-                      tooltip: '歌曲操作',
-                      onPressed: () {
-                        final box = button.findRenderObject()! as RenderBox;
-                        openMenu(
-                          box.localToGlobal(
-                            box.size.bottomLeft(Offset.zero),
-                            ancestor: tile.findRenderObject(),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.more_horiz_rounded),
-                    ),
-                  ),
-                const SizedBox(width: 4),
-                _SongPlayButton(selected: selected, onPlay: onPlay),
-              ],
+              ),
             ),
           ),
         );
       },
     );
-    return _SongMenu(
-      track: track,
-      builder: (context, menu) => !card
-          ? content(context, menu)
-          : AppCard(
-              padding: EdgeInsets.zero,
-              color: selected
-                  ? Color.alphaBlend(
-                      colors.primaryContainer.withValues(alpha: .35),
-                      colors.surfaceContainerLow,
-                    )
-                  : null,
-              child: content(context, menu),
-            ),
-    );
+    return _SongMenu(track: track, builder: content);
   }
 }
 
-/// The round button at a song's end: it plays the song, or, for the song
-/// that is on, pauses and resumes it.
-class _SongPlayButton extends ConsumerWidget {
-  const _SongPlayButton({required this.selected, required this.onPlay});
+/// A row of a song list card, under a hairline unless it is the first;
+/// for lazy lists inside a DecoratedSliver with [AppCard.decorationOf].
+Widget musicSongDivided(int index, Widget row) => index == 0
+    ? row
+    : Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Divider(indent: MusicSongTile.dividerIndent, endIndent: 12),
+          row,
+        ],
+      );
+
+/// Song rows in one card, a hairline between each two, as the settings and
+/// library lists are drawn.
+Widget musicSongGroup(List<Widget> rows) => AppCard(
+  padding: EdgeInsets.zero,
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (index, row) in rows.indexed) ...[
+        if (index > 0)
+          const Divider(indent: MusicSongTile.dividerIndent, endIndent: 12),
+        row,
+      ],
+    ],
+  ),
+);
+
+/// A song's cover, which is also its play button: a tap plays from it, or,
+/// for the song that is on, pauses and resumes it.
+class _SongCover extends ConsumerWidget {
+  const _SongCover({
+    required this.track,
+    required this.selected,
+    required this.onPlay,
+  });
+  final MusicTrack track;
   final bool selected;
   final VoidCallback onPlay;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (selected) {
-      // Rebuilt for play and pause only, not every tick of the position.
-      ref.watch(
-        musicAudioHandlerProvider.select((h) => (h.playing, h.loading)),
-      );
-      return MusicPlayButton(
-        handler: ref.read(musicAudioHandlerProvider),
-        size: 28,
+    if (!selected) {
+      return MusicCoverButton(
+        members: track.members,
+        label: '播放',
+        onTap: onPlay,
       );
     }
-    final colors = Theme.of(context).colorScheme;
-    return SizedBox.square(
-      dimension: math.max(42, AppTokens.touchTarget(context)),
-      child: AppButton.icon(
-        tooltip: null,
-        onPressed: onPlay,
-        icon: Ink(
-          width: 28,
-          height: 28,
-          decoration: ShapeDecoration(
-            color: colors.onSurface,
-            shape: const CircleBorder(),
-          ),
-          child: Icon(
-            Icons.play_arrow_rounded,
-            color: colors.surface,
-            size: 16,
-            semanticLabel: '播放',
+    // Rebuilt for play and pause only, not every tick of the position.
+    final (playing, loading) = ref.watch(
+      musicAudioHandlerProvider.select((h) => (h.playing, h.loading)),
+    );
+    final handler = ref.read(musicAudioHandlerProvider);
+    return MusicCoverButton(
+      members: track.members,
+      label: playing ? '暂停' : '继续播放',
+      mark: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+      loading: loading,
+      onTap: loading ? null : (playing ? handler.pause : handler.play),
+    );
+  }
+}
+
+/// A cover that is a button. It shows [mark] over a light scrim, or,
+/// without one, its note, which turns into a play mark under a pointer.
+/// On touch it is hit across 48 dp, as every control is.
+class MusicCoverButton extends StatefulWidget {
+  const MusicCoverButton({
+    super.key,
+    required this.members,
+    required this.label,
+    required this.onTap,
+    this.mark,
+    this.loading = false,
+  });
+  final List<String> members;
+  final String label;
+  final VoidCallback? onTap;
+  final IconData? mark;
+  final bool loading;
+
+  static const size = 40.0;
+
+  @override
+  State<MusicCoverButton> createState() => _MusicCoverButtonState();
+}
+
+class _MusicCoverButtonState extends State<MusicCoverButton> {
+  var _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    const size = MusicCoverButton.size;
+    final mark =
+        widget.mark ??
+        (_hovered && widget.onTap != null ? Icons.play_arrow_rounded : null);
+    final hit = math.max(size, AppTokens.touchTarget(context));
+    return Semantics(
+      button: true,
+      enabled: widget.onTap != null,
+      label: widget.label,
+      excludeSemantics: true,
+      child: MouseRegion(
+        cursor: widget.onTap == null
+            ? MouseCursor.defer
+            : SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: SizedBox.square(
+            dimension: hit,
+            child: Center(
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  MusicCover(
+                    members: widget.members,
+                    size: size,
+                    radius: AppTokens.smallRadius,
+                    glyph: mark == null && !widget.loading,
+                  ),
+                  if (widget.loading || mark != null)
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: .18),
+                        borderRadius: BorderRadius.circular(
+                          AppTokens.smallRadius,
+                        ),
+                      ),
+                      child: SizedBox.square(
+                        dimension: size,
+                        child: widget.loading
+                            ? const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Icon(mark, size: 24, color: Colors.white),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -1195,10 +1336,10 @@ class _MusicQueueState extends State<MusicQueue> {
           color: selected
               ? colors.primaryContainer.withValues(alpha: .45)
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppTokens.controlRadius),
           child: InkWell(
             onTap: () => handler.skipToQueueItem(index),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppTokens.controlRadius),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
               child: Row(
@@ -1349,18 +1490,28 @@ class _MusicVersionsPanel extends ConsumerWidget {
           ),
         ),
         Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-            itemCount: versions.length,
-            itemBuilder: (context, index) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: MusicSongTile(
-                track: versions[index],
-                selected: versions[index].id == current,
-                onPlay: () =>
-                    unawaited(handler.playTracks(versions, start: index)),
+          child: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                sliver: DecoratedSliver(
+                  decoration: AppCard.decorationOf(context),
+                  sliver: SliverList.builder(
+                    itemCount: versions.length,
+                    itemBuilder: (context, index) => musicSongDivided(
+                      index,
+                      MusicSongTile(
+                        track: versions[index],
+                        selected: versions[index].id == current,
+                        onPlay: () => unawaited(
+                          handler.playTracks(versions, start: index),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ],

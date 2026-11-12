@@ -12,6 +12,7 @@ import '../../library/presentation/library_common.dart';
 import '../../library/presentation/library_paged_list.dart';
 import '../application/music_audio_handler.dart';
 import '../application/music_providers.dart';
+import '../../../shared/widgets/member_tone.dart';
 import 'music_widgets.dart';
 
 /// Kept songs as a playlist: a header to play them all or shuffled, then
@@ -85,19 +86,10 @@ class MusicFavoritesPage extends ConsumerWidget {
                 child: AppCard(
                   child: Row(
                     children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: AppTheme.dianaPink.withValues(alpha: .22),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const SizedBox.square(
-                          dimension: 64,
-                          child: Icon(
-                            Icons.favorite_rounded,
-                            size: 32,
-                            color: AppTheme.dianaPink,
-                          ),
-                        ),
+                      const ToneBadge(
+                        icon: Icons.favorite_rounded,
+                        member: '嘉然',
+                        size: 56,
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -117,7 +109,7 @@ class MusicFavoritesPage extends ConsumerWidget {
                               runSpacing: 8,
                               children: [
                                 AppButton.withIcon(
-                                  selected: true,
+                                  primary: true,
                                   onPressed: () =>
                                       unawaited(playAll(shuffle: false)),
                                   icon: const Icon(Icons.play_arrow_rounded),
@@ -164,7 +156,6 @@ class MusicFavoritesPage extends ConsumerWidget {
               ),
         itemBuilder: (context, item) => MusicSongTile(
           track: item.track,
-          card: false,
           selected: item.track.id == currentId,
           onPlay: () => unawaited(
             ref
