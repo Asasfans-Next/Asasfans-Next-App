@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import '../../../shared/widgets/app_panel.dart';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -590,8 +591,7 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
     });
   }
 
-  Future<void> _openSource() async {
-    final url = widget.event.sourceUrl;
+  Future<void> _open(Uri? url) async {
     if (_opening || url == null) return;
     setState(() {
       _opening = true;
@@ -611,7 +611,23 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
     final event = widget.event;
     final theme = Theme.of(context);
     final members = EventClassifier.members(event);
-    final timing = calendarEventTiming(event, ref.watch(currentTimeProvider)());
+    final now = ref.watch(currentTimeProvider)();
+    final timing = calendarEventTiming(event, now);
+    // A stream that is over may have its recording up.
+    final replay =
+        EventClassifier.classify(event) == EventKind.live &&
+            !event.isCancelled &&
+            members.isNotEmpty &&
+            now.isAfter(event.end)
+        ? calendarReplayLink(
+            event,
+            members,
+            mobile:
+                defaultTargetPlatform == TargetPlatform.android ||
+                defaultTargetPlatform == TargetPlatform.iOS,
+            now: now,
+          )
+        : null;
     return SizedBox(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -720,7 +736,7 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
               ],
             ),
           ),
-          if (event.sourceUrl != null)
+          if (event.sourceUrl != null || replay != null)
             SafeArea(
               top: false,
               child: Padding(
@@ -739,11 +755,31 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
                           ),
                         ),
                       ),
-                    AppButton.withIcon(
-                      selected: true,
-                      icon: const Icon(Icons.open_in_new, size: 18),
-                      label: const Text('打开原站'),
-                      onPressed: _opening ? null : _openSource,
+                    Row(
+                      spacing: 12,
+                      children: [
+                        if (replay != null)
+                          Expanded(
+                            child: AppButton.withIcon(
+                              tonal: true,
+                              icon: const Icon(
+                                Icons.video_library_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('搜录播'),
+                              onPressed: _opening ? null : () => _open(replay),
+                            ),
+                          ),
+                        if (event.sourceUrl case final source?)
+                          Expanded(
+                            child: AppButton.withIcon(
+                              selected: true,
+                              icon: const Icon(Icons.open_in_new, size: 18),
+                              label: const Text('打开原站'),
+                              onPressed: _opening ? null : () => _open(source),
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ),

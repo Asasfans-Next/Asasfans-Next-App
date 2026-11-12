@@ -1,5 +1,7 @@
 import '../helpers/library_fixture.dart';
+import 'package:asasfans_next/app/providers.dart';
 import 'package:asasfans_next/core/network/api_failure.dart';
+import 'package:asasfans_next/core/platform/external_link_service.dart';
 import 'package:asasfans_next/core/time/local_date_provider.dart';
 import 'package:asasfans_next/features/calendar/application/calendar_providers.dart';
 import 'package:asasfans_next/features/calendar/domain/calendar_event.dart';
@@ -60,17 +62,28 @@ class _StubRepository implements CalendarRepository {
   }
 }
 
-Widget _app(CalendarRepository repository, {DateTime? month}) => ProviderScope(
-  overrides: [
-    ...offlineLibrary(),
-    currentTimeProvider.overrideWithValue(
-      () => DateTime(2026, 9, 21, 12).toUtc(),
-    ),
-    calendarRepositoryProvider.overrideWithValue(repository),
-    if (month != null) visibleMonthProvider.overrideWith((ref) => month),
-  ],
-  child: const MaterialApp(home: CalendarPage()),
-);
+class _Links implements ExternalLinkService {
+  final opened = <Uri>[];
+  @override
+  Future<bool> open(Uri uri) async {
+    opened.add(uri);
+    return true;
+  }
+}
+
+Widget _app(CalendarRepository repository, {DateTime? month, _Links? links}) =>
+    ProviderScope(
+      overrides: [
+        ...offlineLibrary(),
+        if (links != null) externalLinkServiceProvider.overrideWithValue(links),
+        currentTimeProvider.overrideWithValue(
+          () => DateTime(2026, 9, 21, 12).toUtc(),
+        ),
+        calendarRepositoryProvider.overrideWithValue(repository),
+        if (month != null) visibleMonthProvider.overrideWith((ref) => month),
+      ],
+      child: const MaterialApp(home: CalendarPage()),
+    );
 
 void main() {
   final september = DateTime.utc(2026, 9);
@@ -161,6 +174,58 @@ void main() {
     expect(find.byTooltip('已复制'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     expect(find.byTooltip('复制日程'), findsOneWidget);
+  });
+
+  testWidgets('a stream that is over offers a search for its recording', (
+    tester,
+  ) async {
+    final links = _Links();
+    final start = DateTime(2026, 9, 20, 20).toUtc();
+    final repository = _StubRepository(
+      events_: [
+        CalendarEvent(
+          uid: '1',
+          title: '嘉然杂谈',
+          start: start,
+          end: start.add(const Duration(hours: 2)),
+          allDay: false,
+          sourceUrl: Uri.parse('https://live.bilibili.com/22637261'),
+        ),
+        CalendarEvent(
+          uid: '2',
+          title: '嘉然歌会',
+          start: DateTime(2026, 9, 22, 20).toUtc(),
+          end: DateTime(2026, 9, 22, 22).toUtc(),
+          allDay: false,
+          sourceUrl: Uri.parse('https://live.bilibili.com/22637261'),
+        ),
+      ],
+    );
+    await tester.pumpWidget(_app(repository, month: september, links: links));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('20'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('嘉然杂谈'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('搜录播'));
+    await tester.pumpAndSettle();
+    final beijing = start.add(const Duration(hours: 8));
+    expect(links.opened.single.host, 'search.bilibili.com');
+    expect(
+      links.opened.single.queryParameters['keyword'],
+      '直播录像 嘉然 ${beijing.year}.${beijing.month}',
+    );
+    expect(find.text('打开原站'), findsOneWidget);
+
+    // One still to come has nothing to search for yet.
+    await tester.tap(find.byTooltip('关闭日程'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('22'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('嘉然歌会'));
+    await tester.pumpAndSettle();
+    expect(find.text('打开原站'), findsOneWidget);
+    expect(find.text('搜录播'), findsNothing);
   });
 
   testWidgets('an all-day event is kept and labelled, not filtered away', (

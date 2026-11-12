@@ -84,4 +84,52 @@ void main() {
   test('an event naming nobody yields no members', () {
     expect(EventClassifier.members(_event(title: '公告')), isEmpty);
   });
+
+  test('a replay search looks from the stream on, five days at most', () {
+    final start = DateTime.utc(2026, 9, 20, 12);
+    final stream = CalendarEvent(
+      uid: '1',
+      title: '嘉然杂谈',
+      start: start,
+      end: start.add(const Duration(hours: 2)),
+      allDay: false,
+    );
+    final seconds = start.millisecondsSinceEpoch ~/ 1000;
+    final later = calendarReplayLink(
+      stream,
+      const ['嘉然'],
+      mobile: false,
+      now: DateTime.utc(2026, 11, 1),
+    );
+    expect(later.queryParameters, {
+      'keyword': '直播录像 嘉然',
+      'pubtime_begin_s': '$seconds',
+      'pubtime_end_s': '${seconds + 5 * 86400}',
+      'duration': '4',
+    });
+    final soon = calendarReplayLink(
+      stream,
+      const ['嘉然', '贝拉'],
+      mobile: false,
+      now: start.add(const Duration(days: 1)),
+    );
+    expect(soon.queryParameters['pubtime_end_s'], '${seconds + 86400}');
+    // The app's search takes words only; the month is Beijing time's.
+    final late = CalendarEvent(
+      uid: '2',
+      title: '嘉然杂谈',
+      start: DateTime.utc(2026, 9, 30, 17),
+      end: DateTime.utc(2026, 9, 30, 19),
+      allDay: false,
+    );
+    expect(
+      calendarReplayLink(
+        late,
+        const ['嘉然'],
+        mobile: true,
+        now: DateTime.utc(2026, 11, 1),
+      ).queryParameters,
+      {'keyword': '直播录像 嘉然 2026.10'},
+    );
+  });
 }

@@ -74,3 +74,30 @@ abstract final class EventClassifier {
     );
   }
 }
+
+/// A Bilibili search for the recording of a stream that has ended: its
+/// members' names among long videos put up from its start to five days on,
+/// or to [now]. A phone's app search takes the keyword alone, so the month
+/// (Beijing time, as uploads name it) goes into it instead.
+Uri calendarReplayLink(
+  CalendarEvent event,
+  List<String> members, {
+  required bool mobile,
+  required DateTime now,
+}) {
+  final start = event.start.toUtc();
+  var keyword = '直播录像 ${members.join(' ')}';
+  if (mobile) {
+    final beijing = start.add(const Duration(hours: 8));
+    keyword += ' ${beijing.year}.${beijing.month}';
+    return Uri.https('search.bilibili.com', '/all', {'keyword': keyword});
+  }
+  final end = start.add(const Duration(days: 5));
+  final until = end.isBefore(now.toUtc()) ? end : now.toUtc();
+  return Uri.https('search.bilibili.com', '/all', {
+    'keyword': keyword,
+    'pubtime_begin_s': '${start.millisecondsSinceEpoch ~/ 1000}',
+    'pubtime_end_s': '${until.millisecondsSinceEpoch ~/ 1000}',
+    'duration': '4',
+  });
+}
