@@ -18,6 +18,7 @@ import 'package:asasfans_next/features/music/data/music_recent_store.dart';
 import 'package:asasfans_next/features/music/presentation/music_widgets.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -542,5 +543,14 @@ void main() {
     await tester.drag(card, const Offset(-40, 0));
     await tester.pumpAndSettle();
     expect(handler.skips, ['next', 'previous']);
+
+    // Without a swipe, a screen reader goes back by the card's action.
+    final semantics = tester.ensureSemantics();
+    final node = tester.getSemantics(find.byType(MusicMiniPlayer));
+    final back = node.getSemanticsData().customSemanticsActionIds!.single;
+    node.owner!.performAction(node.id, SemanticsAction.customAction, back);
+    await tester.pumpAndSettle();
+    expect(handler.skips, ['next', 'previous', 'previous']);
+    semantics.dispose();
   });
 }

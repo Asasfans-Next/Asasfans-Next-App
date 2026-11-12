@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -405,57 +406,64 @@ class MusicMiniPlayer extends ConsumerWidget {
     if (track == null) return const SizedBox.shrink();
     final duration = handler.duration.inMilliseconds;
     void open() => unawaited(context.push('/music/player'));
-    return GestureDetector(
-      onVerticalDragEnd: (details) {
-        if ((details.primaryVelocity ?? 0) < -_fling) open();
+    // A screen reader cannot swipe: the way back is offered as an action.
+    return Semantics(
+      customSemanticsActions: {
+        const CustomSemanticsAction(label: '上一首'): () =>
+            unawaited(handler.skipToPrevious()),
       },
-      onHorizontalDragEnd: (details) {
-        final velocity = details.primaryVelocity ?? 0;
-        if (velocity < -_fling) unawaited(handler.skipToNext());
-        if (velocity > _fling) unawaited(handler.skipToPrevious());
-      },
-      child: AppCard(
-        padding: EdgeInsets.zero,
-        child: InkWell(
-          onTap: open,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 8, 4, 6),
-                child: Row(
-                  children: [
-                    Expanded(child: _NowPlaying(track: track, cover: 44)),
-                    const SizedBox(width: 8),
-                    MusicFavoriteButton(track: track),
-                    MusicPlayButton(handler: handler),
-                    AppButton.icon(
-                      tooltip: '下一首',
-                      onPressed: handler.skipToNext,
-                      icon: const Icon(Icons.skip_next_rounded, size: 26),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(2),
-                  child: LinearProgressIndicator(
-                    value: duration == 0
-                        ? 0
-                        : (handler.position.inMilliseconds / duration).clamp(
-                            0.0,
-                            1.0,
-                          ),
-                    minHeight: 2,
-                    backgroundColor: Theme.of(
-                      context,
-                    ).colorScheme.surfaceContainerHigh,
+      child: GestureDetector(
+        onVerticalDragEnd: (details) {
+          if ((details.primaryVelocity ?? 0) < -_fling) open();
+        },
+        onHorizontalDragEnd: (details) {
+          final velocity = details.primaryVelocity ?? 0;
+          if (velocity < -_fling) unawaited(handler.skipToNext());
+          if (velocity > _fling) unawaited(handler.skipToPrevious());
+        },
+        child: AppCard(
+          padding: EdgeInsets.zero,
+          child: InkWell(
+            onTap: open,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 4, 6),
+                  child: Row(
+                    children: [
+                      Expanded(child: _NowPlaying(track: track, cover: 44)),
+                      const SizedBox(width: 8),
+                      MusicFavoriteButton(track: track),
+                      MusicPlayButton(handler: handler),
+                      AppButton.icon(
+                        tooltip: '下一首',
+                        onPressed: handler.skipToNext,
+                        icon: const Icon(Icons.skip_next_rounded, size: 26),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: duration == 0
+                          ? 0
+                          : (handler.position.inMilliseconds / duration).clamp(
+                              0.0,
+                              1.0,
+                            ),
+                      minHeight: 2,
+                      backgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerHigh,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
