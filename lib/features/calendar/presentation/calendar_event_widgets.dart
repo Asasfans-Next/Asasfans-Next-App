@@ -14,6 +14,7 @@ import '../../../app/theme/app_tokens.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/member_tone.dart';
+import '../../../shared/widgets/keyword_marks.dart';
 import '../../../core/time/calendar_time.dart';
 import '../../../core/time/local_date_provider.dart';
 import '../application/calendar_follow_selection.dart';
@@ -116,9 +117,13 @@ class CalendarAgendaRow extends ConsumerWidget {
     this.today,
     this.now,
     this.highlight = false,
+    this.keyword,
     super.key,
   });
   final CalendarEvent event;
+
+  /// What a search found this by, marked in the headline.
+  final String? keyword;
 
   /// Show which day, for an event that is not on the list's own day.
   final bool showDay;
@@ -221,8 +226,8 @@ class CalendarAgendaRow extends ConsumerWidget {
               ),
             ),
           ),
-        Text(
-          headline,
+        Text.rich(
+          keywordMarks(headline, keyword, TextStyle(color: colors.primary)),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.bodyLarge?.copyWith(

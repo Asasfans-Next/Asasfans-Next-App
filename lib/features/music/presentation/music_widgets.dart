@@ -13,6 +13,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_panel.dart';
+import '../../../shared/widgets/keyword_marks.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../../../shared/widgets/glass/app_glass_navigation.dart';
 import '../../library/application/library_providers.dart';
@@ -749,11 +750,15 @@ class MusicSongTile extends ConsumerWidget {
     required this.onPlay,
     this.selected = false,
     this.card = true,
+    this.keyword,
   });
   final MusicTrack track;
   final VoidCallback onPlay;
   final bool selected;
   final bool card;
+
+  /// What a search found this by, marked in the title.
+  final String? keyword;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -808,8 +813,12 @@ class MusicSongTile extends ConsumerWidget {
                             const SizedBox(width: 6),
                           ],
                           Flexible(
-                            child: Text(
-                              track.title,
+                            child: Text.rich(
+                              keywordMarks(
+                                track.title,
+                                keyword,
+                                TextStyle(color: colors.primary),
+                              ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleMedium?.copyWith(

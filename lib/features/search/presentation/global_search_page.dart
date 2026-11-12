@@ -13,6 +13,7 @@ import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/keyword_marks.dart';
 import '../../../shared/widgets/page_heading.dart';
 import '../../../shared/widgets/retry_button.dart';
 import '../../../shared/widgets/sliver_content_masonry.dart';
@@ -412,8 +413,12 @@ class _NovelResults extends ConsumerWidget {
                   for (final item in items.take(5))
                     ListTile(
                       onTap: () => openNovel(context, item),
-                      title: Text(
-                        item.title.isEmpty ? '无题' : item.title,
+                      title: Text.rich(
+                        keywordMarks(
+                          item.title.isEmpty ? '无题' : item.title,
+                          keyword,
+                          TextStyle(color: theme.colorScheme.primary),
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w600),
@@ -476,6 +481,7 @@ class _SongResults extends ConsumerWidget {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: MusicSongTile(
                   track: track,
+                  keyword: keyword,
                   selected: track.id == currentId,
                   // On through every match, as the music page plays.
                   onPlay: () => unawaited(
@@ -561,6 +567,7 @@ class _EventResultsState extends ConsumerState<_EventResults> {
                       ),
                     CalendarAgendaRow(
                       event: event,
+                      keyword: widget.keyword,
                       showDay: true,
                       today: today,
                       now: now,
@@ -624,7 +631,11 @@ class _CollectedResultsState extends ConsumerState<_CollectedResults> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final (:record, :folder) in shown)
-                    LibraryRecordTile(entry: record, detail: folder),
+                    LibraryRecordTile(
+                      entry: record,
+                      detail: folder,
+                      keyword: widget.keyword,
+                    ),
                   if (shown.length < list.length)
                     AppButton(
                       onPressed: () => setState(() => _all = true),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/time/calendar_time.dart';
 import '../../../core/time/local_date_provider.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/keyword_marks.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../handoff/application/handoff_providers.dart';
 import 'package:go_router/go_router.dart';
@@ -373,11 +374,15 @@ class LibraryRecordTile extends StatelessWidget {
     required this.entry,
     this.trailing,
     this.detail,
+    this.keyword,
     super.key,
   });
   final LibraryRecord entry;
   final Widget? trailing;
   final String? detail;
+
+  /// What a search found this by, marked in the title.
+  final String? keyword;
 
   @override
   Widget build(BuildContext context) {
@@ -405,7 +410,15 @@ class LibraryRecordTile extends StatelessWidget {
                 ),
               ),
       ),
-      title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      title: Text.rich(
+        keywordMarks(
+          item.title,
+          keyword,
+          TextStyle(color: Theme.of(context).colorScheme.primary),
+        ),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
       subtitle: Text(
         [
           if (item.authorName.isNotEmpty) item.authorName,
