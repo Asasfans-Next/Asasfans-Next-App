@@ -389,10 +389,15 @@ class LibraryRecordTile extends StatelessWidget {
     final item = entry.item;
     final image = item.images.firstOrNull;
     final date = entry.at.toLocal();
+    // Large text in a narrow window: the words get the room, and a picture
+    // keeps a small square.
+    final tight =
+        MediaQuery.sizeOf(context).width <
+        MediaQuery.textScalerOf(context).scale(240);
     return ListTile(
       leading: SizedBox(
-        width: 68,
-        height: 48,
+        width: tight ? 40 : 68,
+        height: tight ? 40 : 48,
         child: image == null
             ? Icon(
                 item.kind == LibraryMediaKind.video
