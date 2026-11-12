@@ -84,6 +84,7 @@ void main() {
     'later-filled': '/mine/later',
     'settings-filled': '/mine/settings',
     'downloads-filled': '/music/downloads',
+    'favorites-filled': '/music/favorites',
   };
   for (final page in filled.entries) {
     for (final scale in [1.3, 2.0]) {
@@ -121,6 +122,9 @@ void main() {
             await library.setCollected(work, 'default', true);
             await library.setLater(work, true);
             await library.recordHistory(work, HistoryAction.detail);
+          }
+          for (final track in fixtureSongs) {
+            await library.setMusicFavorite(track, true);
           }
           await library.setLaterDone(
             const ContentIdentity(
