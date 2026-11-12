@@ -11,6 +11,7 @@ import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_panel.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../../../shared/widgets/glass/app_glass_navigation.dart';
 import '../../library/application/library_providers.dart';
@@ -1059,6 +1060,13 @@ class MusicQueue extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final order = handler.playOrder;
+    // A row is its song (and which copy of it), wherever a drag moves it,
+    // so focus and state stay with the song rather than the place.
+    final seen = <String, int>{};
+    final keys = [
+      for (final track in handler.tracks)
+        ValueKey('${track.id}#${seen[track.id] = (seen[track.id] ?? -1) + 1}'),
+    ];
     // Each song is dragged by its handle, so a tap still plays it and the
     // list still scrolls under a finger.
     return ReorderableListView.builder(
@@ -1069,7 +1077,7 @@ class MusicQueue extends StatelessWidget {
         final index = order[at];
         final selected = index == handler.index;
         return Material(
-          key: ValueKey(index),
+          key: keys[index],
           color: selected
               ? colors.primaryContainer.withValues(alpha: .45)
               : Colors.transparent,
@@ -1168,6 +1176,78 @@ class _MusicVolumeControlState extends ConsumerState<MusicVolumeControl> {
               ? (value) => setState(() => _dragging = value)
               : null,
           onChangeEnd: state.canEdit ? _save : null,
+        ),
+      ],
+    );
+  }
+}
+
+/// Every version of a song in a panel, newest first: one plays from there
+/// on, or all of them.
+Future<void> showMusicVersions(
+  BuildContext context,
+  String title,
+  List<MusicTrack> versions,
+) => showAppPanel<void>(
+  context: context,
+  maxWidth: 560,
+  builder: (_) => _MusicVersionsPanel(title: title, versions: versions),
+);
+
+class _MusicVersionsPanel extends ConsumerWidget {
+  const _MusicVersionsPanel({required this.title, required this.versions});
+  final String title;
+  final List<MusicTrack> versions;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(
+      musicAudioHandlerProvider.select((handler) => handler.current?.id),
+    );
+    final handler = ref.read(musicAudioHandlerProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
+          child: Row(
+            spacing: 8,
+            children: [
+              Expanded(
+                child: Text(
+                  '$title · ${versions.length} 次',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              AppButton.withIcon(
+                tonal: true,
+                onPressed: versions.isEmpty
+                    ? null
+                    : () => unawaited(handler.playTracks(versions)),
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: const Text('播放全部'),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+            itemCount: versions.length,
+            itemBuilder: (context, index) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: MusicSongTile(
+                track: versions[index],
+                selected: versions[index].id == current,
+                onPlay: () =>
+                    unawaited(handler.playTracks(versions, start: index)),
+              ),
+            ),
+          ),
         ),
       ],
     );

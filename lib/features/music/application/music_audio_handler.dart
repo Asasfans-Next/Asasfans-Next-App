@@ -22,14 +22,19 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   }) : _offline = offline ?? _none;
   final MusicStreamRepository _streams;
 
-  /// Told of each song once the engine really plays it: once per load, not
-  /// again for a reload after a fault, a pause or a seek.
+  /// Told of each song once a second of it has really played: once per
+  /// load, not again for a reload after a fault, a pause or a seek. The
+  /// engine says it is playing before the audio session is granted, so its
+  /// position moving is the evidence, not that flag.
   final void Function(MusicTrack track)? onPlay;
   String? _playedId;
 
   /// The song the engine has open, from a load's success until the next
   /// load starts; [current] moves ahead of it while a new song opens.
   MusicTrack? _opened;
+
+  /// Where [_opened] started, or was last moved to before it counted.
+  Duration _openedFrom = Duration.zero;
 
   /// A saved copy of a song, played instead of its stream.
   final MusicDownload? Function(String id) _offline;
@@ -145,7 +150,10 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       _subscriptions.add(_player.playbackEventStream.listen((_) => _publish()));
       _subscriptions.add(_player.playingStream.listen((_) => _publish()));
       _subscriptions.add(
-        _player.positionStream.listen((_) => notifyListeners()),
+        _player.positionStream.listen((position) {
+          _notePlayed(position);
+          notifyListeners();
+        }),
       );
       _subscriptions.add(
         _player.processingStateStream.listen((state) {
@@ -344,6 +352,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       switch (outcome) {
         case _Open.playing:
           _opened = song;
+          _openedFrom = skipped == 0 ? at : Duration.zero;
           _holdPlay = false;
           _publish();
           return;
@@ -410,6 +419,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         }
         if (stale()) return null;
         await _applyLoudness();
+        if (stale()) return null;
         if (resume && !_holdPlay) {
           unawaited(
             _player.play().catchError((Object _) {
@@ -537,6 +547,8 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       _publish();
       return;
     }
+    // A jump is not listening: the second that counts starts from here.
+    if (_playedId != _opened?.id) _openedFrom = position;
     await _engine?.seek(position);
   }
 
@@ -605,17 +617,21 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     _publish();
   }
 
+  void _notePlayed(Duration position) {
+    final song = _opened;
+    if (song == null ||
+        _loading ||
+        _playedId == song.id ||
+        !playing ||
+        position - _openedFrom < const Duration(seconds: 1)) {
+      return;
+    }
+    _playedId = song.id;
+    onPlay?.call(song);
+  }
+
   void _publish() {
     if (_disposed) return;
-    final song = _opened;
-    if (song != null &&
-        !_loading &&
-        playing &&
-        _engine?.processingState == audio.ProcessingState.ready &&
-        _playedId != song.id) {
-      _playedId = song.id;
-      onPlay?.call(song);
-    }
     playbackState.add(
       PlaybackState(
         controls: [

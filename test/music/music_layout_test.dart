@@ -209,6 +209,21 @@ void main() {
             ).read(musicAudioHandlerProvider)
             as _QueueFixture;
     expect(handler.plays, 1);
+    // A held key toggles once.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(handler.plays, 2);
+    // A focused control keeps Space for itself.
+    Focus.of(
+      tester.element(find.byIcon(Icons.keyboard_arrow_down_rounded)),
+    ).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(handler.plays, 2);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.byType(MusicPlayerPage), findsNothing);

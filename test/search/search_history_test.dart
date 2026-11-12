@@ -41,4 +41,15 @@ void main() {
     expect(recent.state, ['新的', '旧的']);
     recent.dispose();
   });
+
+  test('searches made in quick succession are all kept', () async {
+    final db = MemoryLocalDatabase();
+    addTearDown(db.close);
+    final store = SearchHistoryStore(db);
+    final recent = RecentSearches(store);
+    await Future.wait([recent.add('一'), recent.add('二'), recent.add('三')]);
+    expect(recent.state, ['三', '二', '一']);
+    expect(await store.read(), ['三', '二', '一']);
+    recent.dispose();
+  });
 }

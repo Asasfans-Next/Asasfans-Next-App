@@ -97,11 +97,14 @@ final recentSearchesProvider =
 
 class RecentSearches extends StateNotifier<List<String>> {
   RecentSearches(this._store) : super(const []) {
-    _loaded = _load();
+    _queue = _load();
   }
   final SearchHistoryStore _store;
   static const limit = 8;
-  late final Future<void> _loaded;
+
+  /// Reads and writes, one after another, so each works from the list the
+  /// one before it left.
+  late Future<void> _queue;
 
   Future<void> _load() async {
     try {
@@ -112,20 +115,23 @@ class RecentSearches extends StateNotifier<List<String>> {
     }
   }
 
-  /// Shown once it is saved, after what earlier runs kept.
-  Future<void> add(String keyword) async {
-    await _loaded;
-    final next = [
-      keyword,
-      ...state.where((item) => item != keyword),
-    ].take(limit).toList();
-    await _store.write(next);
-    if (mounted) state = next;
+  Future<void> _then(List<String> Function(List<String> state) change) {
+    final run = _queue.then((_) async {
+      final next = change(state);
+      await _store.write(next);
+      if (mounted) state = next;
+    });
+    _queue = run.catchError((Object _) {});
+    return run;
   }
 
-  Future<void> clear() async {
-    await _loaded;
-    await _store.write(const []);
-    if (mounted) state = const [];
-  }
+  /// Shown once it is saved, after what earlier runs kept.
+  Future<void> add(String keyword) => _then(
+    (state) => [
+      keyword,
+      ...state.where((item) => item != keyword),
+    ].take(limit).toList(),
+  );
+
+  Future<void> clear() => _then((_) => const []);
 }

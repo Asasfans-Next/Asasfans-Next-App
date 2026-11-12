@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../shared/widgets/app_controls.dart';
-import '../../../shared/widgets/app_panel.dart';
 import '../application/music_audio_handler.dart';
 import '../application/music_providers.dart';
 import '../domain/music_track.dart';
@@ -26,21 +25,28 @@ class MusicPlayerPage extends ConsumerWidget {
     final tone =
         AppTheme.memberColors[track?.members.firstOrNull] ??
         theme.colorScheme.primary;
-    // A keyboard does what a media player's does: Space plays or pauses,
-    // Esc puts the page away. Enter still presses a focused button.
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.space): () {
-          if (track == null || handler.loading) return;
-          unawaited(handler.playing ? handler.pause() : handler.play());
-        },
-        const SingleActivator(LogicalKeyboardKey.escape): () =>
-            unawaited(Navigator.maybePop(context)),
+    // A keyboard does what a media player's does: Space plays or pauses
+    // while nothing on the page has focus (a focused button or menu item
+    // keeps Space for itself), and Esc puts the page away. A held key does
+    // not repeat.
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        if (event.logicalKey == LogicalKeyboardKey.space &&
+            node.hasPrimaryFocus) {
+          if (track != null && !handler.loading) {
+            unawaited(handler.playing ? handler.pause() : handler.play());
+          }
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          unawaited(Navigator.maybePop(context));
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
       },
-      child: Focus(
-        autofocus: true,
-        child: _scaffold(context, handler, track, tone),
-      ),
+      child: _scaffold(context, handler, track, tone),
     );
   }
 
@@ -335,73 +341,13 @@ class _VersionsButton extends ConsumerWidget {
     );
     if (count < 2) return const SizedBox.shrink();
     return AppButton.withIcon(
-      onPressed: () => showAppPanel<void>(
-        context: context,
-        maxWidth: 560,
-        builder: (_) => _VersionsPanel(title: track.title),
+      onPressed: () => showMusicVersions(
+        context,
+        track.title,
+        ref.read(musicVersionsProvider(track.title)),
       ),
       icon: const Icon(Icons.history_rounded, size: 18),
       label: Text('唱过 $count 次'),
-    );
-  }
-}
-
-class _VersionsPanel extends ConsumerWidget {
-  const _VersionsPanel({required this.title});
-  final String title;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final versions = ref.watch(musicVersionsProvider(title));
-    final current = ref.watch(
-      musicAudioHandlerProvider.select((handler) => handler.current?.id),
-    );
-    final handler = ref.read(musicAudioHandlerProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
-          child: Row(
-            spacing: 8,
-            children: [
-              Expanded(
-                child: Text(
-                  '$title · ${versions.length} 次',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              AppButton.withIcon(
-                tonal: true,
-                onPressed: versions.isEmpty
-                    ? null
-                    : () => unawaited(handler.playTracks(versions)),
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: const Text('播放全部'),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-            itemCount: versions.length,
-            itemBuilder: (context, index) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: MusicSongTile(
-                track: versions[index],
-                selected: versions[index].id == current,
-                onPlay: () =>
-                    unawaited(handler.playTracks(versions, start: index)),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

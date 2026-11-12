@@ -594,8 +594,8 @@ class _TallyCard extends StatelessWidget {
 }
 
 /// A song merged across the days it was sung: its place, how often and
-/// when last, in its singers' colours; a tap plays every version, newest
-/// first.
+/// when last, in its singers' colours. A tap lists those days; the button
+/// plays every version, newest first.
 class _TitleTile extends StatelessWidget {
   const _TitleTile({
     required this.rank,
@@ -619,7 +619,7 @@ class _TitleTile extends StatelessWidget {
     return AppCard(
       padding: EdgeInsets.zero,
       child: InkWell(
-        onTap: onPlay,
+        onTap: () => showMusicVersions(context, title.title, title.versions),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Row(
