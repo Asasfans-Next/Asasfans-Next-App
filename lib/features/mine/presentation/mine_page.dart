@@ -174,9 +174,22 @@ class MinePage extends ConsumerWidget {
                   children: [
                     const SectionHeading(title: '我的内容'),
                     const SizedBox(height: 4),
-                    _LibraryGrid(
-                      entries: _library,
-                      onOpen: (path) => context.go('/mine/$path'),
+                    Consumer(
+                      builder: (context, ref, _) {
+                        final counts = ref
+                            .watch(libraryCountsProvider)
+                            .valueOrNull;
+                        return _LibraryGrid(
+                          entries: _library,
+                          details: {
+                            if (counts != null && counts.kept > 0)
+                              'saved': '${counts.kept} 项',
+                            if (counts != null && counts.later > 0)
+                              'later': '${counts.later} 项待处理',
+                          },
+                          onOpen: (path) => context.go('/mine/$path'),
+                        );
+                      },
                     ),
                   ],
                 ),
@@ -216,9 +229,16 @@ class MinePage extends ConsumerWidget {
 /// larger size; the rest follow as compact rows. Labels may take two lines,
 /// and large text gets fewer columns, so a name is never cut to a stub.
 class _LibraryGrid extends StatelessWidget {
-  const _LibraryGrid({required this.entries, required this.onOpen});
+  const _LibraryGrid({
+    required this.entries,
+    required this.onOpen,
+    this.details = const {},
+  });
   final List<(String, String, IconData)> entries;
   final ValueChanged<String> onOpen;
+
+  /// What a lead tile holds, under its name, by path.
+  final Map<String, String> details;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -261,6 +281,17 @@ class _LibraryGrid extends StatelessWidget {
                         ),
                         const SizedBox(height: 16),
                         text,
+                        if (details[path] case final detail?)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              detail,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                                fontFeatures: AppTheme.tabular,
+                              ),
+                            ),
+                          ),
                       ],
                     )
                   : Row(

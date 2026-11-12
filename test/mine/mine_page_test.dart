@@ -165,6 +165,47 @@ void main() {
     expect(find.text('最近看过的视频'), findsOneWidget);
   });
 
+  testWidgets('the lead tiles say how much is kept and waiting', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [offlinePreferences(), ...offlineLibrary()],
+        child: const MaterialApp(home: MinePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining(' 项'), findsNothing);
+    final library = ProviderScope.containerOf(
+      tester.element(find.byType(MinePage)),
+    ).read(libraryRepositoryProvider);
+    ContentSnapshot work(String id) => ContentSnapshot(
+      identity: ContentIdentity(
+        source: ContentSource.bilibiliDynamic,
+        value: id,
+      ),
+      title: '作品$id',
+      body: '',
+      authorName: '作者',
+    );
+    await tester.runAsync(() async {
+      final other = await library.createFolder('另一个');
+      await library.setCollected(work('1'), 'default', true);
+      await library.setCollected(work('1'), other, true);
+      await library.setCollected(work('2'), 'default', true);
+      await library.setLater(work('3'), true);
+      await library.setLater(work('4'), true);
+      await library.setLaterDone(work('4').identity, true);
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('2 项'), findsOneWidget);
+    expect(find.text('1 项待处理'), findsOneWidget);
+  });
+
   testWidgets('a stored sign-in is only cleared after confirmation', (
     tester,
   ) async {

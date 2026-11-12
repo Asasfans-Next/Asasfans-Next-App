@@ -33,6 +33,11 @@ final collectionFolderProvider = FutureProvider.autoDispose
       _watchChanges(ref);
       return ref.watch(libraryRepositoryProvider).folder(id);
     });
+final libraryCountsProvider =
+    FutureProvider.autoDispose<({int kept, int later})>((ref) {
+      _watchChanges(ref);
+      return ref.watch(libraryRepositoryProvider).counts();
+    });
 final libraryItemStateProvider = FutureProvider.autoDispose
     .family<LibraryItemState, ContentIdentity>((ref, id) {
       _watchChanges(ref);

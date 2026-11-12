@@ -39,6 +39,10 @@ abstract interface class LibraryRepository {
   Future<void> renameFolder(String id, String name);
   Future<void> deleteFolder(String id);
   Future<LibraryItemState> itemState(ContentIdentity identity);
+
+  /// How many works are kept, each once whatever its folders, and how many
+  /// wait in 稍后看 not yet done.
+  Future<({int kept, int later})> counts();
   Future<void> setCollected(
     ContentSnapshot item,
     String folderId,
