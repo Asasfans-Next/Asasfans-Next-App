@@ -79,7 +79,7 @@ class MinePage extends ConsumerWidget {
           // shares one right edge, at most [_contentWidth]: the library, the
           // recent row, and the two groups, side by side once both fit.
           final width = constraints.maxWidth - gutter * 2;
-          final paired = width >= _groupWidth * 1.4 + AppTokens.sectionGap;
+          final paired = width >= _groupWidth * 1.4 + _columnGap;
           final manage = _Group(
             title: '管理',
             children: links(const [
@@ -203,7 +203,9 @@ class MinePage extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(child: manage),
-                      const SizedBox(width: AppTokens.sectionGap),
+                      // The tiles' gap, so the two groups stand under
+                      // 收藏 and 稍后看 edge for edge.
+                      const SizedBox(width: _columnGap),
                       Expanded(child: app),
                     ],
                   ),
@@ -220,8 +222,10 @@ class MinePage extends ConsumerWidget {
     );
   }
 
-  static const _groupWidth = 520.0;
-  static const _contentWidth = _groupWidth * 2 + AppTokens.sectionGap;
+  /// The gap between side-by-side tiles and groups, one for the page.
+  static const _columnGap = 10.0;
+  static const _groupWidth = 531.0;
+  static const _contentWidth = _groupWidth * 2 + _columnGap;
 }
 
 /// The library as tiles: each a place of my own, reached in one tap. The
@@ -268,7 +272,7 @@ class _LibraryGrid extends StatelessWidget {
               child: Padding(
                 padding: lead
                     ? const EdgeInsets.fromLTRB(16, 16, 12, 16)
-                    : const EdgeInsets.fromLTRB(12, 10, 10, 10),
+                    : const EdgeInsets.fromLTRB(16, 10, 12, 10),
                 child: lead
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -316,7 +320,7 @@ class _LibraryGrid extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final scale = MediaQuery.textScalerOf(context).scale(1);
-        const gap = 10.0;
+        const gap = MinePage._columnGap;
         final lead = entries.take(2).toList();
         final rest = entries.skip(2).toList();
         final columns = (constraints.maxWidth / (150 * scale.clamp(1.0, 2.5)))
@@ -513,6 +517,15 @@ class _Link extends StatelessWidget {
   /// A short value before the chevron, in the accent when [highlight].
   final String? detail;
   final bool highlight;
+
+  // The same left inset as the page's tiles and account card.
+  static const _inset = 16.0;
+  static const _badge = 32.0;
+  static const _gap = 14.0;
+
+  /// Where a row's label starts, and so where the hairline above it does.
+  static const textStart = _inset + _badge + _gap;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -521,11 +534,11 @@ class _Link extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 54),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.fromLTRB(_inset, 8, 12, 8),
           child: Row(
             children: [
-              ToneBadge(icon: icon, member: tone),
-              const SizedBox(width: 14),
+              ToneBadge(icon: icon, member: tone, size: _badge),
+              const SizedBox(width: _gap),
               Expanded(child: Text(label, style: theme.textTheme.bodyLarge)),
               if (detail != null)
                 Padding(
@@ -574,6 +587,8 @@ class SettingsPage extends StatelessWidget {
               const SizedBox(height: AppTokens.sectionGap),
               _Group(
                 title: '音乐',
+                // The list tile's title: 16 in, a 24 icon and a 12 gap.
+                indent: 52,
                 children: [
                   const Padding(
                     padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -625,9 +640,16 @@ class SettingsPage extends StatelessWidget {
 
 /// A titled group of rows on one quiet surface.
 class _Group extends StatelessWidget {
-  const _Group({required this.title, required this.children});
+  const _Group({
+    required this.title,
+    required this.children,
+    this.indent = _Link.textStart,
+  });
   final String title;
   final List<Widget> children;
+
+  /// Where the hairlines between rows start: under the rows' labels.
+  final double indent;
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -645,7 +667,7 @@ class _Group extends StatelessWidget {
         child: Column(
           children: [
             for (var index = 0; index < children.length; index++) ...[
-              if (index > 0) const Divider(height: 1, indent: 58),
+              if (index > 0) Divider(height: 1, indent: indent),
               children[index],
             ],
           ],
