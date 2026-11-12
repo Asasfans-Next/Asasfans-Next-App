@@ -42,12 +42,13 @@ class _Store extends MusicDownloadStore {
   }) async {
     if (gate case final gate?) {
       await Future.any([gate.future, cancel!.whenCancel]);
-      if (cancel.isCancelled) {
-        throw DioException.requestCancelled(
-          requestOptions: RequestOptions(),
-          reason: null,
-        );
-      }
+    }
+    // As Dio does, a request cancelled before or while it runs fails.
+    if (cancel?.isCancelled ?? false) {
+      throw DioException.requestCancelled(
+        requestOptions: RequestOptions(),
+        reason: null,
+      );
     }
     if (failing.contains(track.id)) {
       throw DioException.connectionError(
@@ -177,4 +178,22 @@ void main() {
     expect(downloads.items.map((item) => item.track.id), ['2']);
     expect(store.saved, ['2']);
   });
+
+  test(
+    'a run started again at once still saves the song it cancelled',
+    () async {
+      final store = _Store();
+      final streams = _Streams()..gate = Completer<void>();
+      final downloads = MusicDownloads(store, streams);
+      addTearDown(downloads.dispose);
+      final run = downloads.downloadAll([_song('1'), _song('2')]);
+      await pumpEventQueue();
+      downloads.cancelAll();
+      final again = downloads.downloadAll([_song('1'), _song('2')]);
+      streams.gate!.complete();
+      expect(await run, isNull);
+      expect(await again, isNull);
+      expect(store.saved, ['1', '2']);
+    },
+  );
 }

@@ -87,11 +87,19 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
   Widget build(BuildContext context) {
     final recent = ref.watch(recentSearchesProvider);
     final theme = Theme.of(context);
-    // Esc leaves, as ⌘F / Ctrl+F came in, even from the search field.
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): () =>
-            unawaited(Navigator.of(context).maybePop()),
+    // Esc leaves, as ⌘F / Ctrl+F came in, even from the search field;
+    // while an input method is still composing, Esc is its own.
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (_, event) {
+        if (event is! KeyDownEvent ||
+            event.logicalKey != LogicalKeyboardKey.escape ||
+            _field.value.composing.isValid) {
+          return KeyEventResult.ignored;
+        }
+        unawaited(Navigator.of(context).maybePop());
+        return KeyEventResult.handled;
       },
       child: Scaffold(
         extendBodyBehindAppBar: true,

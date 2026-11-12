@@ -293,17 +293,18 @@ void main() {
   testWidgets('history is headed by day, each row with its time', (
     tester,
   ) async {
-    var now = DateTime.now();
+    final today = DateTime.now();
+    var now = today;
     final dated = SqliteLibraryRepository(
       database,
       clock: () => now,
       backgroundDecoding: false,
     );
     addTearDown(dated.close);
-    final yesterday = now.subtract(const Duration(days: 1));
+    final yesterday = today.subtract(const Duration(days: 1));
     now = yesterday;
     await dated.recordHistory(_item, HistoryAction.detail);
-    now = DateTime.now();
+    now = today;
     await dated.recordHistory(
       const ContentSnapshot(
         identity: ContentIdentity(

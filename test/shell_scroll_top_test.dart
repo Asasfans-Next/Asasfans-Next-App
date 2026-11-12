@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:asasfans_next/features/music/application/music_audio_handler.dart';
 import 'package:asasfans_next/features/music/application/music_providers.dart';
 import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
+import 'package:asasfans_next/features/search/presentation/global_search_page.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -97,10 +98,22 @@ void main() {
     expect(find.text('搜索歌名'), findsOneWidget);
     await chord(LogicalKeyboardKey.keyF);
     expect(find.text('搜索二创、动态、小说、歌回和日程'), findsOneWidget);
+    // An input method still composing keeps Esc for itself.
+    final field = tester.widget<EditableText>(find.byType(EditableText));
+    field.controller.value = const TextEditingValue(
+      text: 'jiaran',
+      composing: TextRange(start: 0, end: 6),
+    );
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settleVisual(tester);
+    expect(find.byType(GlobalSearchPage), findsOneWidget);
+    field.controller.value = const TextEditingValue(text: '嘉然');
+    await tester.pump();
     // Esc leaves from the field it opened on.
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settleVisual(tester);
-    expect(find.text('搜索二创、动态、小说、歌回和日程'), findsNothing);
+    expect(find.byType(GlobalSearchPage), findsNothing);
     expect(find.text('搜索歌名'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });

@@ -113,16 +113,32 @@ class MusicDownloads extends ChangeNotifier {
     _notify();
   }
 
+  /// Each song's save under way, cancelled ones included until they end.
+  final _saving = <String, Future<({String? message, bool fatal})>>{};
+
   /// Why [track] was not saved, and whether that would stop any other song
-  /// from saving too.
+  /// from saving too. A save of it already under way is waited for, so one
+  /// cancelled a moment ago is not taken for done.
   Future<({String? message, bool fatal})> _save(MusicTrack track) async {
+    final id = track.id;
+    for (var earlier = _saving[id]; earlier != null; earlier = _saving[id]) {
+      await earlier;
+    }
+    final run = _saveNow(track);
+    _saving[id] = run;
+    try {
+      return await run;
+    } finally {
+      if (identical(_saving[id], run)) unawaited(_saving.remove(id));
+    }
+  }
+
+  Future<({String? message, bool fatal})> _saveNow(MusicTrack track) async {
     final id = track.id;
     // The listing clears unfinished files, so it runs before any download.
     await load();
     if (_failed) return (message: '无法读取本机已下载的歌', fatal: true);
-    if (_done.containsKey(id) || _progress.containsKey(id)) {
-      return (message: null, fatal: false);
-    }
+    if (_done.containsKey(id)) return (message: null, fatal: false);
     final cancel = _cancels[id] = CancelToken();
     _progress[id] = 0;
     _notify();
