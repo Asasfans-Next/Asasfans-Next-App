@@ -271,6 +271,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a full player bar fits a 320 phone at double text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 693);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final earlier = MusicTrack(
+      id: '124',
+      date: DateTime(2025, 10, 15),
+      title: _track.title,
+      members: const ['嘉然'],
+      duration: const Duration(minutes: 4),
+      status: 'Live',
+    );
+    await tester.pumpWidget(
+      _app(const MusicPlayerPage(), tracks: [earlier, _track]),
+    );
+    final handler =
+        ProviderScope.containerOf(
+              tester.element(find.byType(MusicPlayerPage)),
+            ).read(musicAudioHandlerProvider)
+            as _QueueFixture;
+    // Disposing the handler with the app cancels it.
+    handler.setSleepTimer(const Duration(minutes: 30));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('唱过 2 次'), findsOneWidget);
+    expect(find.text('30 分'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a song sung once has no versions button', (tester) async {
     await tester.pumpWidget(_app(const MusicPlayerPage(), textScale: 1));
     await tester.pumpAndSettle();
