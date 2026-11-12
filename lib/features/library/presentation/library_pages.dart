@@ -2,6 +2,8 @@ import '../../../shared/widgets/app_page_bar.dart';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/time/calendar_time.dart';
+import '../../../core/time/local_date_provider.dart';
 import '../../../shared/widgets/app_controls.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../handoff/application/handoff_providers.dart';
@@ -254,6 +256,7 @@ class _LibraryHistoryPageState extends ConsumerState<LibraryHistoryPage> {
           ),
           state: records,
           pager: ref.read(provider.notifier),
+          today: ref.watch(localDateProvider),
           empty: '暂无记录',
           emptyHint: '打开过的作品、去 B 站看过的内容会记在这里，只存在这台设备上',
           removeLabel: '删除这条记录',
@@ -266,6 +269,9 @@ class _LibraryHistoryPageState extends ConsumerState<LibraryHistoryPage> {
     );
   }
 }
+
+String _clock(DateTime at) =>
+    '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
 
 String historyLabel(HistoryAction action) => switch (action) {
   HistoryAction.detail => '浏览详情',
@@ -283,9 +289,13 @@ class LibraryRecordList extends StatelessWidget {
     this.onDone,
     this.header,
     this.emptyHint,
+    this.today,
     super.key,
   });
   final Widget? header;
+
+  /// When given, the list is headed by day and each row says only its time.
+  final DateTime? today;
   final LibraryListState<LibraryRecord> state;
   final LibraryPager<LibraryRecord> pager;
   final String empty;
@@ -301,8 +311,16 @@ class LibraryRecordList extends StatelessWidget {
       empty: empty,
       emptyHint: emptyHint,
       header: header,
+      sectionOf: switch (today) {
+        final today? => (LibraryRecord entry) => CalendarTime.dayHeading(
+          entry.at,
+          today,
+        ),
+        null => null,
+      },
       itemBuilder: (context, entry) => LibraryRecordTile(
         entry: entry,
+        detail: today == null ? null : _clock(entry.at.toLocal()),
         trailing: PopupMenuButton<String>(
           tooltip: '管理内容',
           itemBuilder: (_) => [
@@ -374,8 +392,7 @@ class LibraryRecordTile extends StatelessWidget {
           if (item.authorName.isNotEmpty) item.authorName,
           if (entry.action != null) historyLabel(entry.action!),
           if (entry.done) '已处理',
-          detail ??
-              '${date.year}-${date.month}-${date.day} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}',
+          detail ?? '${date.year}-${date.month}-${date.day} ${_clock(date)}',
         ].join(' · '),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,

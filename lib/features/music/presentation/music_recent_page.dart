@@ -64,15 +64,7 @@ class MusicRecentPage extends ConsumerWidget {
       }
       // The day each run of plays was on, over it.
       final today = ref.watch(localDateProvider);
-      String dayOf(DateTime at) {
-        final day = CalendarTime.dayOf(at);
-        return switch (today.difference(day).inDays) {
-          0 => '今天',
-          1 => '昨天',
-          _ when day.year == today.year => '${day.month}月${day.day}日',
-          _ => '${day.year}年${day.month}月${day.day}日',
-        };
-      }
+      String dayOf(DateTime at) => CalendarTime.dayHeading(at, today);
 
       final rows = <Object>[];
       for (final (index, play) in recent.plays.indexed) {

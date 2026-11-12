@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/app_controls.dart';
 
+import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/auto_fill_viewport.dart';
 import '../application/library_pager.dart';
@@ -16,6 +17,7 @@ class LibraryPagedList<T> extends StatefulWidget {
     required this.itemBuilder,
     this.header,
     this.emptyHint,
+    this.sectionOf,
     super.key,
   });
   final LibraryListState<T> state;
@@ -26,6 +28,9 @@ class LibraryPagedList<T> extends StatefulWidget {
   final String? emptyHint;
   final Widget Function(BuildContext, T) itemBuilder;
   final Widget? header;
+
+  /// The run an item belongs to, headed where it changes, such as its day.
+  final String Function(T)? sectionOf;
   @override
   State<LibraryPagedList<T>> createState() => _LibraryPagedListState<T>();
 }
@@ -70,12 +75,42 @@ class _LibraryPagedListState<T> extends State<LibraryPagedList<T>> {
                     ),
                     sliver: SliverList.builder(
                       itemCount: state.items.length,
-                      itemBuilder: (context, index) => Column(
-                        children: [
-                          if (index > 0) const Divider(indent: 16),
-                          widget.itemBuilder(context, state.items[index]),
-                        ],
-                      ),
+                      itemBuilder: (context, index) {
+                        final item = state.items[index];
+                        final section = widget.sectionOf?.call(item);
+                        final opens =
+                            section != null &&
+                            (index == 0 ||
+                                widget.sectionOf!(state.items[index - 1]) !=
+                                    section);
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (opens)
+                              Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  16,
+                                  index == 0 ? 12 : 16,
+                                  16,
+                                  0,
+                                ),
+                                child: Text(
+                                  section,
+                                  style: Theme.of(context).textTheme.titleSmall
+                                      ?.copyWith(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
+                                        fontFeatures: AppTheme.tabular,
+                                      ),
+                                ),
+                              )
+                            else if (index > 0)
+                              const Divider(indent: 16),
+                            widget.itemBuilder(context, item),
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),

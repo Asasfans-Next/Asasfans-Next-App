@@ -50,6 +50,18 @@ abstract final class CalendarTime {
     return DateTime.utc(day.year, day.month, day.day);
   }
 
+  /// The local day of [value] as a heading over a list, against [today]
+  /// from [dayOf]: 今天, 昨天, else the date, with its year when not this one.
+  static String dayHeading(DateTime value, DateTime today) {
+    final day = dayOf(value);
+    return switch (today.difference(day).inDays) {
+      0 => '今天',
+      1 => '昨天',
+      _ when day.year == today.year => '${day.month}月${day.day}日',
+      _ => '${day.year}年${day.month}月${day.day}日',
+    };
+  }
+
   static DateTime selectDayInMonth(DateTime month, DateTime preferred) {
     final last = DateTime.utc(month.year, month.month + 1, 0).day;
     return DateTime.utc(

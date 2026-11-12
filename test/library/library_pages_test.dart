@@ -256,6 +256,51 @@ void main() {
     },
   );
 
+  testWidgets('history is headed by day, each row with its time', (
+    tester,
+  ) async {
+    var now = DateTime.now();
+    final dated = SqliteLibraryRepository(
+      database,
+      clock: () => now,
+      backgroundDecoding: false,
+    );
+    addTearDown(dated.close);
+    final yesterday = now.subtract(const Duration(days: 1));
+    now = yesterday;
+    await dated.recordHistory(_item, HistoryAction.detail);
+    now = DateTime.now();
+    await dated.recordHistory(
+      const ContentSnapshot(
+        identity: ContentIdentity(
+          source: ContentSource.bilibiliDynamic,
+          value: '67890',
+        ),
+        title: '今天看的作品',
+        body: '',
+        authorName: '作者',
+        authorId: '123',
+      ),
+      HistoryAction.detail,
+    );
+    await tester.pumpWidget(_host(dated, const LibraryHistoryPage()));
+    await tester.pumpAndSettle();
+    String clock(DateTime at) =>
+        '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+    expect(find.text('今天'), findsOneWidget);
+    expect(find.text('昨天'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('今天')).dy,
+      lessThan(tester.getTopLeft(find.text('今天看的作品')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('昨天')).dy,
+      lessThan(tester.getTopLeft(find.text('保存的作品')).dy),
+    );
+    // A day earlier at the same minute: both rows read the same time.
+    expect(find.text('作者 · 浏览详情 · ${clock(yesterday)}'), findsNWidgets(2));
+  });
+
   testWidgets(
     'manual local subscription validates MID and only opens the explicit profile link',
     (tester) async {
