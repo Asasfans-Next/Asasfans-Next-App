@@ -408,6 +408,7 @@ class MusicMiniPlayer extends ConsumerWidget {
     void open() => unawaited(context.push('/music/player'));
     // A screen reader cannot swipe: the way back is offered as an action.
     return Semantics(
+      container: true,
       customSemanticsActions: {
         const CustomSemanticsAction(label: '上一首'): () =>
             unawaited(handler.skipToPrevious()),
