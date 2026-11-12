@@ -703,6 +703,31 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('the cover of the song that is on resumes it, also for a '
+      'screen reader', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: MusicSongTile(track: _track, selected: true, onPlay: () {}),
+        ),
+        textScale: 1,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final handler =
+        ProviderScope.containerOf(
+              tester.element(find.byType(MusicSongTile)),
+            ).read(musicAudioHandlerProvider)
+            as _QueueFixture;
+    final semantics = tester.ensureSemantics();
+    final node = tester.getSemantics(find.bySemanticsLabel('继续播放'));
+    expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    node.owner!.performAction(node.id, SemanticsAction.tap);
+    await tester.pumpAndSettle();
+    expect(handler.plays, 1);
+    semantics.dispose();
+  });
+
   testWidgets('a kept song with members kept out of sight does not bring '
       'its day back', (tester) async {
     final hidden = MusicTrack(

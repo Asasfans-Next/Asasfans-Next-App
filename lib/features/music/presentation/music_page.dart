@@ -442,7 +442,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                     ),
                     // One card for the whole list, a hairline between rows.
                     sliver: DecoratedSliver(
-                      decoration: AppCard.decorationOf(context),
+                      decoration: AppCard.decorationOf(context, lift: false),
                       sliver: _query.ranked
                           ? SliverList.builder(
                               itemCount: _titles.length,

@@ -156,7 +156,7 @@ class MusicRecentPage extends ConsumerWidget {
             SliverPadding(
               padding: side,
               sliver: DecoratedSliver(
-                decoration: AppCard.decorationOf(context),
+                decoration: AppCard.decorationOf(context, lift: false),
                 sliver: SliverList.builder(
                   itemCount: plays.length,
                   itemBuilder: (context, index) => musicSongDivided(

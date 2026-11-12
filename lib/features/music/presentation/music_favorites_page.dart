@@ -78,6 +78,7 @@ class MusicFavoritesPage extends ConsumerWidget {
         state: state,
         pager: ref.read(musicFavoritesProvider.notifier),
         empty: '还没有收藏的歌',
+        dividerIndent: MusicSongTile.dividerIndent,
         emptyHint: '点歌曲旁的心形收藏',
         header: count == null || count == 0
             ? null

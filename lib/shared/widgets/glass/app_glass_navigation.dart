@@ -369,14 +369,14 @@ class AppSidebar extends StatelessWidget {
     // Compact enough that the rail and the player folded under it fit a
     // window about 600 tall without the rail scrolling.
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Semantics(
         selected: active,
         child: TextButton(
           onPressed: onPressed,
           style: TextButton.styleFrom(
-            minimumSize: const Size(64, 50),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+            minimumSize: const Size(64, 52),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppTokens.cardRadius),
             ),

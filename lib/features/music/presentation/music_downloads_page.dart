@@ -144,7 +144,7 @@ class MusicDownloadsPage extends ConsumerWidget {
                 insets.bottom,
               ),
               sliver: DecoratedSliver(
-                decoration: AppCard.decorationOf(context),
+                decoration: AppCard.decorationOf(context, lift: false),
                 sliver: SliverList.builder(
                   itemCount: items.length,
                   itemBuilder: (context, index) => musicSongDivided(

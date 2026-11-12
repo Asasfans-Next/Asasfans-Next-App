@@ -17,6 +17,7 @@ class LibraryPagedList<T> extends StatefulWidget {
     this.header,
     this.emptyHint,
     this.sectionOf,
+    this.dividerIndent = 16,
     super.key,
   });
   final LibraryListState<T> state;
@@ -30,6 +31,10 @@ class LibraryPagedList<T> extends StatefulWidget {
 
   /// The run an item belongs to, headed where it changes, such as its day.
   final String Function(T)? sectionOf;
+
+  /// Where the hairline between two items starts: under their text, past
+  /// any leading picture.
+  final double dividerIndent;
   @override
   State<LibraryPagedList<T>> createState() => _LibraryPagedListState<T>();
 }
@@ -68,7 +73,7 @@ class _LibraryPagedListState<T> extends State<LibraryPagedList<T>> {
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
                   sliver: DecoratedSliver(
-                    decoration: AppCard.decorationOf(context),
+                    decoration: AppCard.decorationOf(context, lift: false),
                     sliver: SliverList.builder(
                       itemCount: state.items.length,
                       itemBuilder: (context, index) {
@@ -102,7 +107,7 @@ class _LibraryPagedListState<T> extends State<LibraryPagedList<T>> {
                                 ),
                               )
                             else if (index > 0)
-                              const Divider(indent: 16),
+                              Divider(indent: widget.dividerIndent),
                             widget.itemBuilder(context, item),
                           ],
                         );

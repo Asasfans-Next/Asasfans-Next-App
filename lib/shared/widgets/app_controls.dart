@@ -396,15 +396,20 @@ class AppCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final Color? color;
 
-  /// The card's surface, hairline and lift, for a sliver list drawn as
-  /// one card (DecoratedSliver) as well as for the card itself.
-  static BoxDecoration decorationOf(BuildContext context, {Color? color}) {
+  /// The card's surface, hairline and lift. A list drawn as one card by a
+  /// DecoratedSliver passes [lift] false: its shadow would only show at the
+  /// far ends, and the box it blurs runs the whole length of the list.
+  static BoxDecoration decorationOf(
+    BuildContext context, {
+    Color? color,
+    bool lift = true,
+  }) {
     final colors = Theme.of(context).colorScheme;
     return BoxDecoration(
       color: color ?? colors.surfaceContainerLow,
       borderRadius: BorderRadius.circular(AppTokens.cardRadius),
       border: Border.all(color: colors.outlineVariant.withValues(alpha: .7)),
-      boxShadow: AppTokens.cardShadow(colors.brightness),
+      boxShadow: lift ? AppTokens.cardShadow(colors.brightness) : null,
     );
   }
 

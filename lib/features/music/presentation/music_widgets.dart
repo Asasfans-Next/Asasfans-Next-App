@@ -963,7 +963,7 @@ Widget musicSongDivided(int index, Widget row) => index == 0
     : Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Divider(indent: MusicSongTile.dividerIndent, endIndent: 12),
+          const Divider(indent: MusicSongTile.dividerIndent),
           row,
         ],
       );
@@ -976,8 +976,7 @@ Widget musicSongGroup(List<Widget> rows) => AppCard(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       for (final (index, row) in rows.indexed) ...[
-        if (index > 0)
-          const Divider(indent: MusicSongTile.dividerIndent, endIndent: 12),
+        if (index > 0) const Divider(indent: MusicSongTile.dividerIndent),
         row,
       ],
     ],
@@ -1054,55 +1053,56 @@ class _MusicCoverButtonState extends State<MusicCoverButton> {
         widget.mark ??
         (_hovered && widget.onTap != null ? Icons.play_arrow_rounded : null);
     final hit = math.max(size, AppTokens.touchTarget(context));
+    // One node with the tap on it: a screen reader reaches play and pause
+    // here, and a keyboard focuses and presses it as any button.
     return Semantics(
       button: true,
       enabled: widget.onTap != null,
       label: widget.label,
+      onTap: widget.onTap,
       excludeSemantics: true,
-      child: MouseRegion(
-        cursor: widget.onTap == null
-            ? MouseCursor.defer
-            : SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: SizedBox.square(
-            dimension: hit,
-            child: Center(
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  MusicCover(
-                    members: widget.members,
-                    size: size,
-                    radius: AppTokens.smallRadius,
-                    glyph: mark == null && !widget.loading,
-                  ),
-                  if (widget.loading || mark != null)
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: .18),
-                        borderRadius: BorderRadius.circular(
-                          AppTokens.smallRadius,
-                        ),
-                      ),
-                      child: SizedBox.square(
-                        dimension: size,
-                        child: widget.loading
-                            ? const Padding(
-                                padding: EdgeInsets.all(12),
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : Icon(mark, size: 24, color: Colors.white),
+      child: InkWell(
+        onTap: widget.onTap,
+        onHover: (hovered) => setState(() => _hovered = hovered),
+        // The cover's own marks show the press; the ring is for focus.
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        hoverColor: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+        child: SizedBox.square(
+          dimension: hit,
+          child: Center(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                MusicCover(
+                  members: widget.members,
+                  size: size,
+                  radius: AppTokens.smallRadius,
+                  glyph: mark == null && !widget.loading,
+                ),
+                if (widget.loading || mark != null)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: .18),
+                      borderRadius: BorderRadius.circular(
+                        AppTokens.smallRadius,
                       ),
                     ),
-                ],
-              ),
+                    child: SizedBox.square(
+                      dimension: size,
+                      child: widget.loading
+                          ? const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Icon(mark, size: 24, color: Colors.white),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -1495,7 +1495,7 @@ class _MusicVersionsPanel extends ConsumerWidget {
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
                 sliver: DecoratedSliver(
-                  decoration: AppCard.decorationOf(context),
+                  decoration: AppCard.decorationOf(context, lift: false),
                   sliver: SliverList.builder(
                     itemCount: versions.length,
                     itemBuilder: (context, index) => musicSongDivided(
