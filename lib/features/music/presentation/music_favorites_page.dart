@@ -27,18 +27,19 @@ class MusicFavoritesPage extends ConsumerWidget {
       musicAudioHandlerProvider.select((h) => h.current?.id),
     );
     final theme = Theme.of(context);
-    Future<void> playAll({required bool shuffle}) =>
-        libraryAction(context, () async {
-          // Shuffle draws from every kept song, as the song list does.
-          final tracks = await ref
-              .read(libraryRepositoryProvider)
-              .musicFavorites(
-                limit: shuffle ? count ?? 0 : MusicAudioHandler.maxQueue,
-              );
-          await ref
-              .read(musicAudioHandlerProvider)
-              .playTracks(tracks, shuffle: shuffle);
-        });
+    Future<void> playAll({required bool shuffle}) {
+      // Read now: the page may be gone by the time the songs are.
+      final repository = ref.read(libraryRepositoryProvider);
+      final handler = ref.read(musicAudioHandlerProvider);
+      return libraryAction(context, () async {
+        // Shuffle draws from every kept song, as the song list does.
+        final tracks = await repository.musicFavorites(
+          limit: shuffle ? count ?? 0 : MusicAudioHandler.maxQueue,
+        );
+        await handler.playTracks(tracks, shuffle: shuffle);
+      });
+    }
+
     final batch = ref.watch(musicDownloadsProvider.select((d) => d.batch));
     // Nothing kept is left to save: the button says so instead.
     final keptIds = ref.watch(musicFavoriteIdsProvider).valueOrNull;

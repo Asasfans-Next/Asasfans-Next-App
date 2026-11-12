@@ -22,6 +22,7 @@ import '../../library/presentation/library_common.dart';
 import '../../calendar/application/calendar_providers.dart';
 import '../../preferences/application/preferences_controller.dart';
 import '../application/music_audio_handler.dart';
+import '../application/music_downloads.dart';
 import '../application/music_providers.dart';
 import '../domain/music_track.dart';
 
@@ -638,11 +639,11 @@ class MusicDockPlayer extends ConsumerWidget {
 /// Saves [track] on this device, saying so when it fails.
 Future<void> downloadMusic(
   BuildContext context,
-  WidgetRef ref,
+  MusicDownloads downloads,
   MusicTrack track,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final failure = await ref.read(musicDownloadsProvider).download(track);
+  final failure = await downloads.download(track);
   if (failure != null) {
     messenger?.showSnackBar(SnackBar(content: Text(failure)));
   }
@@ -651,7 +652,7 @@ Future<void> downloadMusic(
 /// Removes the saved copy of [track] after asking.
 Future<void> deleteMusicDownload(
   BuildContext context,
-  WidgetRef ref,
+  MusicDownloads downloads,
   MusicTrack track,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
@@ -673,7 +674,7 @@ Future<void> deleteMusicDownload(
     ),
   );
   if (confirmed != true) return;
-  final failure = await ref.read(musicDownloadsProvider).delete(track.id);
+  final failure = await downloads.delete(track.id);
   if (failure != null) {
     messenger?.showSnackBar(SnackBar(content: Text(failure)));
   }
@@ -709,8 +710,8 @@ class MusicDownloadButton extends ConsumerWidget {
       onPressed: !downloads.loaded
           ? null
           : saved
-          ? () => unawaited(deleteMusicDownload(context, ref, track))
-          : () => unawaited(downloadMusic(context, ref, track)),
+          ? () => unawaited(deleteMusicDownload(context, downloads, track))
+          : () => unawaited(downloadMusic(context, downloads, track)),
       icon: Icon(
         saved ? Icons.download_done_rounded : Icons.download_rounded,
         color: saved ? colors.primary : null,
@@ -1046,10 +1047,11 @@ class _SongMenu extends ConsumerWidget {
               },
         child: const Text('复制这天的歌单'),
       ),
-      // Every day this song was sung, newest first, from this one on.
+      // Every day this song was sung, newest first, from this one on. It
+      // plays once the menu, and this Consumer, are gone: through [ref].
       Consumer(
-        builder: (context, ref, _) {
-          final versions = ref.watch(musicVersionsProvider(track.title));
+        builder: (_, inner, _) {
+          final versions = inner.watch(musicVersionsProvider(track.title));
           if (versions.length < 2) {
             return const SizedBox.shrink();
           }
@@ -1094,8 +1096,10 @@ class _SongMenu extends ConsumerWidget {
         },
         child: const Text('看这天的日程'),
       ),
+      // An item acts once the menu has closed, and this Consumer with it:
+      // the actions use the anchor's context and the downloads read here.
       Consumer(
-        builder: (context, ref, _) {
+        builder: (_, ref, _) {
           final downloads = ref.watch(musicDownloadsProvider);
           final progress = downloads.progressOf(track.id);
           if (progress != null) {
@@ -1113,8 +1117,9 @@ class _SongMenu extends ConsumerWidget {
             onPressed: !downloads.loaded
                 ? null
                 : saved
-                ? () => unawaited(deleteMusicDownload(context, ref, track))
-                : () => unawaited(downloadMusic(context, ref, track)),
+                ? () =>
+                      unawaited(deleteMusicDownload(context, downloads, track))
+                : () => unawaited(downloadMusic(context, downloads, track)),
             child: Text(saved ? '删除下载' : '下载到本机'),
           );
         },

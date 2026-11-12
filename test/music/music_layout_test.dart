@@ -8,6 +8,8 @@ import 'package:asasfans_next/features/music/application/music_audio_handler.dar
 import 'package:asasfans_next/features/music/application/music_providers.dart';
 import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
 import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
+import 'package:asasfans_next/features/music/data/music_download_store.dart';
+import 'package:asasfans_next/features/music/application/music_downloads.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/features/music/presentation/music_favorites_page.dart';
 import 'package:asasfans_next/features/music/presentation/music_page.dart';
@@ -77,6 +79,35 @@ class _QueueFixture extends MusicAudioHandler {
   List<int> get playOrder => [0];
 }
 
+/// Saves in memory, at once.
+class _MemoryStore extends MusicDownloadStore {
+  _MemoryStore() : super(Dio(), () => throw StateError('no folder'));
+  @override
+  Future<List<MusicDownload>> list() async => const [];
+  @override
+  Future<void> delete(MusicDownload download) async {}
+  @override
+  Future<MusicDownload> save(
+    MusicTrack track,
+    MusicStream stream, {
+    CancelToken? cancel,
+    void Function(int received, int total)? onProgress,
+  }) async => MusicDownload(
+    track: track,
+    path: '/${track.id}.mp3',
+    gain: 0,
+    bytes: 4,
+    savedAt: DateTime(2026, 11, 11),
+  );
+}
+
+class _ServedStreams extends MusicStreamRepository {
+  _ServedStreams() : super(Dio());
+  @override
+  Future<MusicStream?> resolve(String id) async =>
+      MusicStream(Uri.parse('https://example.com/$id.mp3'), 0, DateTime(2100));
+}
+
 Widget _app(
   Widget home, {
   List<MusicTrack>? tracks,
@@ -128,6 +159,63 @@ void main() {
     ).read(musicAudioHandlerProvider).setRepeatMode(AudioServiceRepeatMode.all);
     await tester.pump();
     expect(next().onPressed, isNotNull);
+  });
+
+  testWidgets('the song menu downloads and deletes after it has closed', (
+    tester,
+  ) async {
+    final downloads = MusicDownloads(_MemoryStore(), _ServedStreams());
+    await tester.pumpWidget(
+      _app(
+        const MusicPage(),
+        textScale: 1,
+        overrides: [musicDownloadsProvider.overrideWith((ref) => downloads)],
+      ),
+    );
+    unawaited(downloads.load());
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text(_track.title));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('下载到本机'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(downloads.of(_track.id), isNotNull);
+    await tester.longPress(find.text(_track.title));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除下载'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(AppButton, '删除'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(downloads.of(_track.id), isNull);
+  });
+
+  testWidgets('the song menu plays every version after it has closed', (
+    tester,
+  ) async {
+    final earlier = MusicTrack(
+      id: '124',
+      date: DateTime(2025, 10, 15),
+      title: _track.title,
+      members: const ['嘉然'],
+      duration: const Duration(minutes: 4),
+      status: 'Live',
+    );
+    await tester.pumpWidget(
+      _app(const MusicPage(), tracks: [earlier, _track], textScale: 1),
+    );
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text(_track.title).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('播放所有版本 · 2 首'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final handler =
+        ProviderScope.containerOf(
+              tester.element(find.byType(MusicPage)),
+            ).read(musicAudioHandlerProvider)
+            as _QueueFixture;
+    expect(handler.played.map((song) => song.id), ['123', '124']);
   });
 
   testWidgets('music page, favorites and player fit 360 wide at 2x text', (
