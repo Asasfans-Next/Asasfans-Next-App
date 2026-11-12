@@ -2,16 +2,27 @@
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
+import '../../../app/theme/app_tokens.dart';
+import '../app_motion.dart';
 import 'app_glass_scope.dart';
 import 'app_glass_style.dart';
 
 /// One bounded chrome surface. The actual content is inside AdaptiveGlass,
 /// matching the reference integration, rather than above an empty glass layer.
 class AppGlassSurface extends StatefulWidget {
-  const AppGlassSurface({super.key, required this.child, this.radius = 24});
+  const AppGlassSurface({
+    super.key,
+    required this.child,
+    this.radius = 24,
+    this.wash,
+  });
 
   final Widget child;
   final double radius;
+
+  /// Colour laid over the surface beneath its content, such as the playing
+  /// song's. A new wash fades in over the old one.
+  final Gradient? wash;
 
   static Color surfaceColor(Brightness brightness) =>
       brightness == Brightness.dark ? const Color(0xFF222225) : Colors.white;
@@ -35,7 +46,7 @@ class _AppGlassSurfaceState extends State<AppGlassSurface> {
       final liquid = AppGlassScope.of(context).usesLiquid;
       final brightness = Theme.of(context).brightness;
       final foreground = AppGlassSurface.foregroundColor(brightness);
-      final content = KeyedSubtree(
+      final keyed = KeyedSubtree(
         key: contentKey,
         child: DefaultTextStyle.merge(
           style: TextStyle(color: foreground),
@@ -45,7 +56,19 @@ class _AppGlassSurfaceState extends State<AppGlassSurface> {
           ),
         ),
       );
+      // The liquid shape clips its child already; the solid one does not.
+      Widget washed(BorderRadius? corners) => widget.wash == null
+          ? keyed
+          : AnimatedContainer(
+              duration: appMotion(context, AppTokens.controlMotion),
+              decoration: BoxDecoration(
+                gradient: widget.wash,
+                borderRadius: corners,
+              ),
+              child: keyed,
+            );
       if (liquid) {
+        final content = washed(null);
         return DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(widget.radius),
@@ -61,6 +84,7 @@ class _AppGlassSurfaceState extends State<AppGlassSurface> {
         );
       }
       // Clear mode is an ordinary solid control that still reads as floating.
+      final content = washed(BorderRadius.circular(widget.radius));
       return DecoratedBox(
         decoration: BoxDecoration(
           color: AppGlassSurface.surfaceColor(brightness),

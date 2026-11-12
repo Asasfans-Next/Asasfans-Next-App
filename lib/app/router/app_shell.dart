@@ -15,7 +15,6 @@ import '../../features/calendar/presentation/calendar_reminder_settings.dart';
 
 import '../../features/tools/presentation/tools_sheet.dart';
 import '../theme/app_tokens.dart';
-import '../../shared/widgets/app_controls.dart';
 import '../../shared/widgets/app_backdrop.dart';
 import '../../shared/widgets/app_motion.dart';
 import '../../shared/widgets/glass/app_glass_navigation.dart';
@@ -125,8 +124,15 @@ class _AppShellState extends ConsumerState<AppShell>
       return Positioned.fromRect(
         rect: _flightRect!,
         child: IgnorePointer(
-          child: AppCard(
-            padding: EdgeInsets.zero,
+          // The same glass both players sit on, its corners and its wash
+          // turning from the bar's to the rail's on the way.
+          child: MusicPlayerSurface(
+            members:
+                ref.read(musicAudioHandlerProvider).current?.members ??
+                const [],
+            radius: 24 + 6 * (_toDock ? t : 1 - t),
+            axis: (_toDock ? t : 1 - t) < .5 ? Axis.horizontal : Axis.vertical,
+            reach: (_toDock ? t : 1 - t) < .5 ? .4 : .62,
             child: Stack(
               fit: StackFit.expand,
               children: [

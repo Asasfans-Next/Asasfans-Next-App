@@ -612,38 +612,44 @@ class _LibraryShortcuts extends StatelessWidget {
       final label = compact ? short : name;
       return AppCard(
         padding: EdgeInsets.zero,
-        child: InkWell(
-          onTap: () => context.go(path),
-          child: Padding(
-            padding: compact
-                ? const EdgeInsets.fromLTRB(10, 10, 8, 10)
-                : const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            child: Row(
-              children: [
-                ToneBadge(icon: icon, member: tone, size: compact ? 32 : 36),
-                SizedBox(width: compact ? 10 : 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      Text(
-                        detail ?? ' ',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontFeatures: AppTheme.tabular,
+        // Each library in its badge's colour, fading from the badge.
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: MemberTone.of(tone, theme.brightness).glow,
+          ),
+          child: InkWell(
+            onTap: () => context.go(path),
+            child: Padding(
+              padding: compact
+                  ? const EdgeInsets.fromLTRB(10, 10, 8, 10)
+                  : const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              child: Row(
+                children: [
+                  ToneBadge(icon: icon, member: tone, size: compact ? 32 : 36),
+                  SizedBox(width: compact ? 10 : 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall,
                         ),
-                      ),
-                    ],
+                        Text(
+                          detail ?? ' ',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontFeatures: AppTheme.tabular,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

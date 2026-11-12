@@ -16,6 +16,7 @@ import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_panel.dart';
 import '../../../shared/widgets/keyword_marks.dart';
 import '../../../shared/widgets/glass/app_glass_navigation.dart';
+import '../../../shared/widgets/glass/app_glass_surface.dart';
 import '../../library/application/library_providers.dart';
 import '../../library/presentation/library_common.dart';
 import '../../calendar/application/calendar_providers.dart';
@@ -73,6 +74,80 @@ class MusicStudioButton extends ConsumerWidget {
   }
 }
 
+/// The colours a song's cover runs through, first singer first.
+List<Color> musicColors(List<String> members) {
+  final tones = [
+    for (final member in members)
+      AppTheme.memberColors[member] ?? AppTheme.dianaPink,
+  ];
+  return switch (tones) {
+    [] => [AppTheme.dianaPink, AppTheme.deepRose],
+    [final one] => [one, Color.lerp(one, Colors.black, .3)!],
+    _ => tones,
+  };
+}
+
+/// The playing song's colours, run in from the player's leading edge
+/// ([axis] horizontal, from the left; vertical, from the top) and gone by
+/// [reach] of the way across, so the controls sit on the plain surface.
+Gradient musicWash(
+  List<String> members,
+  Brightness brightness, {
+  Axis axis = Axis.horizontal,
+  double reach = .62,
+}) {
+  final alpha = brightness == Brightness.dark ? .32 : .30;
+  final tones = musicColors(members).take(2).toList();
+  return LinearGradient(
+    begin: axis == Axis.horizontal ? Alignment.centerLeft : Alignment.topCenter,
+    end: axis == Axis.horizontal
+        ? Alignment.centerRight
+        : Alignment.bottomCenter,
+    colors: [
+      for (final tone in tones) tone.withValues(alpha: alpha),
+      tones.last.withValues(alpha: 0),
+    ],
+    stops: [0, reach * .45, reach],
+  );
+}
+
+/// The players' surface: the glass of the dock and the rail, washed in the
+/// playing song's colours. Taps inside ripple within its corners.
+class MusicPlayerSurface extends StatelessWidget {
+  const MusicPlayerSurface({
+    super.key,
+    required this.members,
+    required this.radius,
+    required this.child,
+    this.axis = Axis.horizontal,
+    this.reach = .62,
+  });
+  final List<String> members;
+  final double radius;
+  final Axis axis;
+  final double reach;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AppGlassSurface(
+    radius: radius,
+    wash: musicWash(
+      members,
+      Theme.of(context).brightness,
+      axis: axis,
+      reach: reach,
+    ),
+    child: Material(
+      type: MaterialType.transparency,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    ),
+  );
+}
+
 /// A song's cover without pictures: its singers' colours run corner to
 /// corner under a note, one singer's from her colour to a deeper shade.
 class MusicCover extends StatelessWidget {
@@ -92,38 +167,84 @@ class MusicCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tones = [
-      for (final member in members)
-        AppTheme.memberColors[member] ?? AppTheme.dianaPink,
-    ];
-    final colors = switch (tones) {
-      [] => [AppTheme.dianaPink, AppTheme.deepRose],
-      [final one] => [one, Color.lerp(one, Colors.black, .3)!],
-      _ => tones,
-    };
+    final colors = musicColors(members);
+    final note = glyph
+        ? Icon(
+            Icons.music_note_rounded,
+            size: size * .42,
+            color: Colors.white.withValues(alpha: .9),
+          )
+        : null;
+    final corners = BorderRadius.circular(radius);
     return ExcludeSemantics(
       child: SizedBox.square(
         dimension: size,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(radius),
+            borderRadius: corners,
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: colors,
             ),
           ),
-          child: glyph
-              ? Icon(
-                  Icons.music_note_rounded,
-                  size: size * .42,
-                  color: Colors.white.withValues(alpha: .9),
-                )
-              : null,
+          // Light from the top left and a fine bright rim, so the cover
+          // reads as a thing rather than a swatch.
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: corners,
+              gradient: RadialGradient(
+                center: const Alignment(-.8, -.9),
+                radius: 1.2,
+                colors: [
+                  Colors.white.withValues(alpha: .30),
+                  Colors.white.withValues(alpha: 0),
+                ],
+              ),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: .18),
+                width: size >= _grooved ? 1 : .5,
+              ),
+            ),
+            // At a player's size the cover is cut like a record.
+            child: size >= _grooved
+                ? CustomPaint(painter: const _Grooves(), child: note)
+                : note,
+          ),
         ),
       ),
     );
   }
+
+  /// From this size up the cover shows grooves; a list's covers stay plain.
+  static const _grooved = 120.0;
+}
+
+/// A record's grooves round a pale label, faint enough to sit under the note.
+class _Grooves extends CustomPainter {
+  const _Grooves();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final centre = size.center(Offset.zero);
+    final side = size.shortestSide;
+    canvas.drawCircle(
+      centre,
+      side * .17,
+      Paint()..color = Colors.white.withValues(alpha: .16),
+    );
+    final groove = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = Colors.white.withValues(alpha: .08);
+    for (var r = side * .22; r < side * .47; r += side * .035) {
+      canvas.drawCircle(centre, r, groove);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Grooves oldDelegate) => false;
 }
 
 /// Where the song is, draggable. The thumb follows the finger and the song
@@ -150,8 +271,10 @@ class _MusicProgressState extends State<MusicProgress> {
     final value =
         _dragging ??
         handler.position.inMilliseconds.clamp(0, math.max(total, 0)).toDouble();
+    // The dense bar sits on glass, and takes its ink from the surface.
+    final ink = widget.dense ? DefaultTextStyle.of(context).style.color : null;
     final time = theme.textTheme.labelSmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
+      color: ink?.withValues(alpha: .7) ?? theme.colorScheme.onSurfaceVariant,
       fontFeatures: AppTheme.tabular,
     );
     final slider = SliderTheme(
@@ -159,7 +282,9 @@ class _MusicProgressState extends State<MusicProgress> {
         trackHeight: 4,
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-        inactiveTrackColor: theme.colorScheme.surfaceContainerHigh,
+        inactiveTrackColor:
+            ink?.withValues(alpha: .16) ??
+            theme.colorScheme.surfaceContainerHigh,
       ),
       child: Slider(
         value: math.min(value, total > 0 ? total : 1),
@@ -364,6 +489,9 @@ class _NowPlaying extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // Always on a player's glass: the surface's ink, not the page's.
+    final ink =
+        DefaultTextStyle.of(context).style.color ?? theme.colorScheme.onSurface;
     return Row(
       children: [
         MusicCover(members: track.members, size: cover, radius: 8),
@@ -386,7 +514,7 @@ class _NowPlaying extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: ink.withValues(alpha: .7),
                 ),
               ),
             ],
@@ -429,8 +557,9 @@ class MusicMiniPlayer extends ConsumerWidget {
           if (velocity < -_fling) unawaited(handler.skipToNext());
           if (velocity > _fling) unawaited(handler.skipToPrevious());
         },
-        child: AppCard(
-          padding: EdgeInsets.zero,
+        child: MusicPlayerSurface(
+          members: track.members,
+          radius: 22,
           child: InkWell(
             onTap: open,
             child: Column(
@@ -464,9 +593,9 @@ class MusicMiniPlayer extends ConsumerWidget {
                               1.0,
                             ),
                       minHeight: 2,
-                      backgroundColor: Theme.of(
+                      backgroundColor: DefaultTextStyle.of(
                         context,
-                      ).colorScheme.surfaceContainerHigh,
+                      ).style.color?.withValues(alpha: .16),
                     ),
                   ),
                 ),
@@ -564,10 +693,15 @@ class MusicPlayerBar extends ConsumerWidget {
         );
       },
     );
-    const padding = EdgeInsets.all(8);
+    final padded = Padding(padding: const EdgeInsets.all(8), child: content);
     return bare
-        ? Padding(padding: padding, child: content)
-        : AppCard(padding: padding, child: content);
+        ? padded
+        : MusicPlayerSurface(
+            members: track.members,
+            radius: 24,
+            reach: .4,
+            child: padded,
+          );
   }
 }
 
@@ -610,8 +744,9 @@ class MusicDockPlayer extends ConsumerWidget {
                               : (handler.position.inMilliseconds / duration)
                                     .clamp(0.0, 1.0),
                           minHeight: 2,
-                          backgroundColor:
-                              theme.colorScheme.surfaceContainerHigh,
+                          backgroundColor: DefaultTextStyle.of(
+                            context,
+                          ).style.color?.withValues(alpha: .16),
                         ),
                       ),
                     ),
@@ -638,7 +773,14 @@ class MusicDockPlayer extends ConsumerWidget {
     );
     return SizedBox(
       width: AppSidebar.width,
-      child: bare ? content : AppCard(padding: EdgeInsets.zero, child: content),
+      child: bare
+          ? content
+          : MusicPlayerSurface(
+              members: track.members,
+              radius: 30,
+              axis: Axis.vertical,
+              child: content,
+            ),
     );
   }
 }
