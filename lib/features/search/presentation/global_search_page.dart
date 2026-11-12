@@ -59,12 +59,25 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
     final keyword = value.trim();
     if (keyword.isEmpty) return;
     _field.text = keyword;
-    final recent = ref.read(recentSearchesProvider.notifier);
-    recent.state = [
-      keyword,
-      ...recent.state.where((item) => item != keyword),
-    ].take(8).toList();
+    // The search goes ahead even when the history cannot be saved.
+    unawaited(
+      ref
+          .read(recentSearchesProvider.notifier)
+          .add(keyword)
+          .catchError((Object _) {}),
+    );
     setState(() => _keyword = keyword);
+  }
+
+  Future<void> _clearRecent() async {
+    try {
+      await ref.read(recentSearchesProvider.notifier).clear();
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(const SnackBar(content: Text('最近搜索清除失败')));
+    }
   }
 
   @override
@@ -113,9 +126,16 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
               ),
             ),
             if (_keyword.isEmpty && recent.isNotEmpty) ...[
-              const SizedBox(height: 20),
-              Text('最近搜索', style: theme.textTheme.titleSmall),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('最近搜索', style: theme.textTheme.titleSmall),
+                  ),
+                  AppButton(onPressed: _clearRecent, child: const Text('清除')),
+                ],
+              ),
+              const SizedBox(height: 6),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
