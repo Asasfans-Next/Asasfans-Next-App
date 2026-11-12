@@ -38,17 +38,21 @@ class MusicFavoritesPage extends ConsumerWidget {
     final batch = ref.watch(musicDownloadsProvider.select((d) => d.batch));
     // Every kept song not saved yet, one at a time; the run belongs to the
     // downloads, so leaving the page does not stop it.
-    Future<void> downloadAll() => libraryAction(context, () async {
-      final kept = await ref
-          .read(libraryRepositoryProvider)
-          .musicFavorites(limit: count ?? 0);
-      final problem = await ref.read(musicDownloadsProvider).downloadAll(kept);
-      if (problem != null && context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(problem)));
-      }
-    });
+    Future<void> downloadAll() {
+      // Read now: the page may be gone by the time the list is.
+      final repository = ref.read(libraryRepositoryProvider);
+      final downloads = ref.read(musicDownloadsProvider);
+      return libraryAction(context, () async {
+        final kept = await repository.musicFavorites(limit: count ?? 0);
+        final problem = await downloads.downloadAll(kept);
+        if (problem != null && context.mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(problem)));
+        }
+      });
+    }
+
     final tracks = [for (final item in state.items) item.track];
     return Scaffold(
       extendBodyBehindAppBar: true,

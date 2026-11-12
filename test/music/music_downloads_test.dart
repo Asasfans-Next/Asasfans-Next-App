@@ -60,18 +60,31 @@ class _Store extends MusicDownloadStore {
   }
 }
 
-/// The service serves every song but those in [missing].
+/// The service serves every song but those in [missing]; [gate] holds
+/// each answer, and once it opens the request fails if [offline].
 class _Streams extends MusicStreamRepository {
   _Streams({this.missing = const {}}) : super(Dio());
   final Set<String> missing;
+  Completer<void>? gate;
+  var offline = false;
   @override
-  Future<MusicStream?> resolve(String id) async => missing.contains(id)
-      ? null
-      : MusicStream(
-          Uri.parse('https://example.com/$id.mp3'),
-          0,
-          DateTime(2100),
-        );
+  Future<MusicStream?> resolve(String id) async {
+    await gate?.future;
+    if (offline) {
+      throw DioException.connectionError(
+        requestOptions: RequestOptions(),
+        reason: 'offline',
+      );
+    }
+    return missing.contains(id)
+        ? null
+        : MusicStream(
+            Uri.parse('https://example.com/$id.mp3'),
+            0,
+            DateTime(2100),
+          );
+  }
+
   @override
   void invalidate(String id) {}
 }
@@ -114,5 +127,36 @@ void main() {
     expect(store.saved, isEmpty);
     expect(downloads.batch, isNull);
     expect(downloads.of('1'), isNull);
+  });
+
+  test('a second tap while one runs does nothing', () async {
+    final store = _Store()..gate = Completer<void>();
+    final downloads = MusicDownloads(store, _Streams());
+    addTearDown(downloads.dispose);
+    final first = downloads.downloadAll([_song('1'), _song('2')]);
+    expect(await downloads.downloadAll([_song('3')]), isNull);
+    store.gate!.complete();
+    expect(await first, isNull);
+    expect(store.saved, ['1', '2']);
+  });
+
+  test('a request failing after cancel says nothing, and another run can '
+      'start at once', () async {
+    final store = _Store();
+    final streams = _Streams()
+      ..gate = Completer<void>()
+      ..offline = true;
+    final downloads = MusicDownloads(store, streams);
+    addTearDown(downloads.dispose);
+    final run = downloads.downloadAll([_song('1'), _song('2')]);
+    await pumpEventQueue();
+    downloads.cancelAll();
+    final next = downloads.downloadAll([_song('3')]);
+    streams
+      ..offline = true
+      ..gate!.complete();
+    expect(await run, isNull);
+    expect(await next, '「歌3」下载失败，请检查网络');
+    expect(downloads.batch, isNull);
   });
 }

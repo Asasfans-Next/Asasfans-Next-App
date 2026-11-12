@@ -51,7 +51,10 @@ class MusicDownloads extends ChangeNotifier {
   /// Songs of a [downloadAll] still to go: how many are done of how many.
   ({int done, int total})? get batch => _batch;
   ({int done, int total})? _batch;
-  bool _batchCancelled = false;
+
+  /// The [downloadAll] under way, if any; [cancelAll] lets it go.
+  int? _run;
+  var _runs = 0;
   String? _batchCurrent;
 
   /// Saves [track]. Returns why it failed, or null once saved or cancelled.
@@ -62,43 +65,52 @@ class MusicDownloads extends ChangeNotifier {
   /// service is not asked for many at once. A song the service will not
   /// serve is passed over; a failed request stops the rest, as an offline
   /// queue would only fail again. Returns why it stopped or what was
-  /// passed over, or null.
+  /// passed over, or null. A second call while one runs does nothing.
   Future<String?> downloadAll(List<MusicTrack> tracks) async {
-    if (_batch != null) return null;
-    await load();
-    final todo = [
-      for (final track in tracks)
-        if (!_done.containsKey(track.id)) track,
-    ];
-    if (todo.isEmpty) return null;
-    _batch = (done: 0, total: todo.length);
-    _notify();
-    var passed = 0;
+    if (_run != null) return null;
+    final run = _run = ++_runs;
+    bool stopped() => _run != run || _disposed;
     try {
-      for (final track in todo) {
-        if (_batchCancelled || _disposed) return null;
+      await load();
+      if (stopped()) return null;
+      final todo = [
+        for (final track in tracks)
+          if (!_done.containsKey(track.id)) track,
+      ];
+      if (todo.isEmpty) return null;
+      _batch = (done: 0, total: todo.length);
+      _notify();
+      var passed = 0;
+      for (final (index, track) in todo.indexed) {
         _batchCurrent = track.id;
         final (:message, :fatal) = await _save(track);
+        // What a cancelled run ended with is no longer news.
+        if (stopped()) return null;
         if (fatal) return message;
         if (message != null) passed++;
-        _batch = (done: _batch!.done + 1, total: todo.length);
+        _batch = (done: index + 1, total: todo.length);
         _notify();
       }
       return passed == 0 ? null : '$passed 首暂时无法下载，已跳过';
     } finally {
-      _batch = null;
-      _batchCancelled = false;
-      _batchCurrent = null;
-      _notify();
+      if (_run == run) {
+        _run = null;
+        _batch = null;
+        _batchCurrent = null;
+        _notify();
+      }
     }
   }
 
   /// Stops a [downloadAll], the song under way included; what was saved
-  /// stays.
+  /// stays, and another run can start at once.
   void cancelAll() {
-    if (_batch == null) return;
-    _batchCancelled = true;
+    if (_run == null) return;
+    _run = null;
+    _batch = null;
     if (_batchCurrent case final id?) cancel(id);
+    _batchCurrent = null;
+    _notify();
   }
 
   /// Why [track] was not saved, and whether that would stop any other song

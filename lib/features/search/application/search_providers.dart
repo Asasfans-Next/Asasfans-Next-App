@@ -116,10 +116,11 @@ final searchCollectedProvider = FutureProvider.autoDispose
             item.body,
             item.authorName,
           ].any((text) => text.toLowerCase().contains(needle))) {
-            found.putIfAbsent(
-              item.identity,
-              () => (record: record, folder: folder.name),
-            );
+            // Kept in several folders: the latest keeping counts.
+            final earlier = found[item.identity];
+            if (earlier == null || record.at.isAfter(earlier.record.at)) {
+              found[item.identity] = (record: record, folder: folder.name);
+            }
           }
         }
       }

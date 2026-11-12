@@ -1,5 +1,10 @@
+import 'package:asasfans_next/core/domain/content_identity.dart';
+import 'package:asasfans_next/features/library/application/library_providers.dart';
+import 'package:asasfans_next/features/library/data/sqlite_library_repository.dart';
+import 'package:asasfans_next/features/library/domain/library_models.dart';
 import 'package:asasfans_next/features/search/application/search_providers.dart';
 import 'package:asasfans_next/features/search/data/search_history_store.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/sqlite_fixture.dart';
@@ -52,4 +57,43 @@ void main() {
     expect(await store.read(), ['三', '二', '一']);
     recent.dispose();
   });
+
+  test(
+    'a work kept in two folders is found once, under the latest keeping',
+    () async {
+      final db = MemoryLocalDatabase();
+      var now = DateTime.utc(2026, 11, 1);
+      final library = SqliteLibraryRepository(
+        db,
+        clock: () => now,
+        backgroundDecoding: false,
+      );
+      addTearDown(() async {
+        await library.close();
+        await db.close();
+      });
+      const work = ContentSnapshot(
+        identity: ContentIdentity(
+          source: ContentSource.bilibiliDynamic,
+          value: '777',
+        ),
+        title: '收好的晴天手书',
+        body: '',
+        authorName: '画师',
+        authorId: '1',
+      );
+      await library.setCollected(work, 'default', true);
+      final later = await library.createFolder('后来收的');
+      now = DateTime.utc(2026, 11, 2);
+      await library.setCollected(work, later, true);
+      final container = ProviderContainer(
+        overrides: [libraryRepositoryProvider.overrideWithValue(library)],
+      );
+      addTearDown(container.dispose);
+      final found = await container.read(searchCollectedProvider('晴天').future);
+      expect((await library.folders()).first.id, 'default');
+      expect(found.map((hit) => hit.folder), ['后来收的']);
+      expect(found.single.record.at, DateTime.utc(2026, 11, 2));
+    },
+  );
 }
