@@ -199,7 +199,7 @@ class _ReadingSettings extends ConsumerWidget {
   }
 }
 
-class _NovelReader extends StatelessWidget {
+class _NovelReader extends StatefulWidget {
   const _NovelReader({
     required this.detail,
     required this.textSize,
@@ -209,7 +209,38 @@ class _NovelReader extends StatelessWidget {
   final double textSize;
   final double lineHeight;
 
+  @override
+  State<_NovelReader> createState() => _NovelReaderState();
+}
+
+class _NovelReaderState extends State<_NovelReader> {
   static const _measure = 720.0;
+
+  /// How far down the work the reader is, 0 to 1; shown, never kept.
+  final _progress = ValueNotifier(0.0);
+
+  NovelDetail get detail => widget.detail;
+
+  @override
+  void dispose() {
+    _progress.dispose();
+    super.dispose();
+  }
+
+  bool _track(Notification notification) {
+    final metrics = switch (notification) {
+      ScrollNotification(depth: 0, :final metrics) => metrics,
+      ScrollMetricsNotification(depth: 0, :final metrics) => metrics,
+      _ => null,
+    };
+    if (metrics != null && metrics.axis == Axis.vertical) {
+      final extent = metrics.maxScrollExtent - metrics.minScrollExtent;
+      _progress.value = extent <= 0
+          ? 0
+          : ((metrics.pixels - metrics.minScrollExtent) / extent).clamp(0, 1);
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -220,7 +251,9 @@ class _NovelReader extends StatelessWidget {
       final header = _header(context);
       final tail = _tail(context);
       final blocks = detail.blocks;
-      return SelectionArea(
+      final textSize = widget.textSize;
+      final lineHeight = widget.lineHeight;
+      final list = SelectionArea(
         child: ListView.builder(
           key: PageStorageKey('novel-reader-${detail.summary.sourceTid}'),
           padding: pageInsets(context, horizontal: side, bottom: 48),
@@ -238,6 +271,34 @@ class _NovelReader extends StatelessWidget {
             return tail[index - blocks.length];
           },
         ),
+      );
+      // A hairline under the status bar, filled as far as has been read;
+      // the page bar slides away while reading, so it is not tied to it.
+      return Stack(
+        children: [
+          NotificationListener<Notification>(
+            onNotification: _track,
+            child: list,
+          ),
+          Positioned(
+            top: MediaQuery.viewPaddingOf(context).top,
+            left: 0,
+            right: 0,
+            height: 2,
+            child: IgnorePointer(
+              child: ValueListenableBuilder(
+                valueListenable: _progress,
+                builder: (context, value, _) => FractionallySizedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: value,
+                  child: ColoredBox(
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       );
     },
   );

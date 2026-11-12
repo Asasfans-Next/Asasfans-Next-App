@@ -51,10 +51,12 @@ class _Repository implements NovelRepository {
       ? NovelDetail(
           summary: _summary('1'),
           contentVisible: true,
-          blocks: const [
-            NovelTextBlock.heading('第一章', 2),
-            NovelTextBlock('正文第一段'),
-            NovelDividerBlock(),
+          blocks: [
+            const NovelTextBlock.heading('第一章', 2),
+            const NovelTextBlock('正文第一段'),
+            const NovelDividerBlock(),
+            // Long enough to scroll.
+            for (var i = 0; i < 30; i++) NovelTextBlock('后文$i ' * 40),
           ],
           warnings: const [],
           externalLinks: const [],
@@ -250,6 +252,26 @@ void main() {
       tester.widget<Scaffold>(find.byType(Scaffold).last).backgroundColor,
       const Color(0xFFF4ECDB),
     );
+  });
+
+  testWidgets('the reader shows how far down the work it is', (tester) async {
+    await pump(tester, 1200);
+    await tester.tap(find.text('作品 1'));
+    await tester.pumpAndSettle();
+    double read() => tester
+        .widget<FractionallySizedBox>(find.byType(FractionallySizedBox))
+        .widthFactor!;
+    expect(read(), 0);
+    await tester.drag(find.textContaining('后文1 '), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(read(), inExclusiveRange(0, 1));
+    await tester.fling(
+      find.byType(Scrollable).last,
+      const Offset(0, -20000),
+      8000,
+    );
+    await tester.pumpAndSettle();
+    expect(read(), closeTo(1, .001));
   });
 
   testWidgets('an R18 work shows warnings and links, never text', (
