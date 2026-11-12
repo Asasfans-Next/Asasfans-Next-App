@@ -64,10 +64,22 @@ class NovelReaderPage extends ConsumerWidget {
     final source = item.sourceUrl;
     final settings = ref.watch(
       preferencesControllerProvider.select(
-        (s) => (s.values.novelTextSize, s.values.novelLineHeight),
+        (s) => (
+          s.values.novelTextSize,
+          s.values.novelLineHeight,
+          s.values.novelPaper,
+        ),
       ),
     );
-    return Scaffold(
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    // A warm page and a brown-black ink, or their evening counterparts.
+    final paper = settings.$3;
+    final ink = dark ? const Color(0xFFDCD2BF) : const Color(0xFF3A2F25);
+    final page = Scaffold(
+      backgroundColor: paper
+          ? (dark ? const Color(0xFF1C1915) : const Color(0xFFF4ECDB))
+          : null,
       extendBodyBehindAppBar: true,
       appBar: AppPageBar(
         title: Text(item.title.isEmpty ? '小说' : item.title),
@@ -78,7 +90,7 @@ class NovelReaderPage extends ConsumerWidget {
             onPressed: () => showAppPanel<void>(
               context: context,
               maxWidth: 480,
-              heightFactor: .45,
+              heightFactor: .55,
               builder: (_) => const _ReadingSettings(),
             ),
           ),
@@ -113,10 +125,22 @@ class NovelReaderPage extends ConsumerWidget {
         ),
       ),
     );
+    if (!paper) return page;
+    return Theme(
+      data: theme.copyWith(
+        colorScheme: theme.colorScheme.copyWith(
+          onSurface: ink,
+          onSurfaceVariant: ink.withValues(alpha: .72),
+        ),
+        textTheme: theme.textTheme.apply(bodyColor: ink, displayColor: ink),
+      ),
+      child: page,
+    );
   }
 }
 
-/// Text size and line spacing for reading, saved with the preferences.
+/// Text size, line spacing and page tone for reading, saved with the
+/// preferences.
 class _ReadingSettings extends ConsumerWidget {
   const _ReadingSettings();
 
@@ -161,6 +185,13 @@ class _ReadingSettings extends ConsumerWidget {
                 onChanged: state.canEdit
                     ? controller.setNovelLineHeight
                     : null,
+              ),
+              label('背景'),
+              AppSegments<bool>(
+                values: const [false, true],
+                labelOf: (paper) => paper ? '纸张' : '默认',
+                selected: state.values.novelPaper,
+                onChanged: state.canEdit ? controller.setNovelPaper : null,
               ),
             ],
           ),

@@ -45,6 +45,13 @@ class MemoryPreferencesRepository implements PreferencesRepository {
   }
 
   @override
+  Future<AppPreferences> setNovelPaper(bool paper) async {
+    if (failure != null) throw failure!;
+    writes++;
+    return values = values.withNovelPaper(paper);
+  }
+
+  @override
   Future<AppPreferences> load() async {
     if (failure != null) throw failure!;
     return values;

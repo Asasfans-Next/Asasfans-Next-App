@@ -24,6 +24,7 @@ class AppPreferences {
     this.musicVolume = .6,
     this.novelTextSize = 17,
     this.novelLineHeight = 1.85,
+    this.novelPaper = false,
   });
   final AppAppearance appearance;
   final AppMaterial material;
@@ -40,6 +41,9 @@ class AppPreferences {
   /// text scale, and its line height; each one of the steps below.
   final double novelTextSize;
   final double novelLineHeight;
+
+  /// The reader on a warm paper tone instead of the app's own background.
+  final bool novelPaper;
   static const novelTextSizes = [15.0, 17.0, 19.0, 21.0];
   static const novelLineHeights = [1.6, 1.85, 2.1];
 
@@ -59,6 +63,7 @@ class AppPreferences {
     double? musicVolume,
     double? novelTextSize,
     double? novelLineHeight,
+    bool? novelPaper,
   }) => AppPreferences(
     appearance: appearance ?? this.appearance,
     material: material ?? this.material,
@@ -69,6 +74,7 @@ class AppPreferences {
     musicVolume: musicVolume ?? this.musicVolume,
     novelTextSize: novelTextSize ?? this.novelTextSize,
     novelLineHeight: novelLineHeight ?? this.novelLineHeight,
+    novelPaper: novelPaper ?? this.novelPaper,
   );
 
   AppPreferences withGlass(GlassChoice value) => _copy(
@@ -95,6 +101,7 @@ class AppPreferences {
   AppPreferences withNovelTextSize(double value) => _copy(novelTextSize: value);
   AppPreferences withNovelLineHeight(double value) =>
       _copy(novelLineHeight: value);
+  AppPreferences withNovelPaper(bool value) => _copy(novelPaper: value);
   AppPreferences withDisclaimerAccepted() => _copy(disclaimerAccepted: true);
 }
 
@@ -113,4 +120,5 @@ abstract interface class PreferencesRepository {
   Future<AppPreferences> setMusicVolume(double volume);
   Future<AppPreferences> setNovelTextSize(double size);
   Future<AppPreferences> setNovelLineHeight(double height);
+  Future<AppPreferences> setNovelPaper(bool paper);
 }

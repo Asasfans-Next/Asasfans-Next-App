@@ -71,6 +71,10 @@ class SqlitePreferencesRepository implements PreferencesRepository {
   }
 
   @override
+  Future<AppPreferences> setNovelPaper(bool paper) =>
+      _set('novel.paper', '$paper');
+
+  @override
   Future<AppPreferences> acceptDisclaimer() =>
       _set('app.disclaimer.accepted', 'true');
 
@@ -131,7 +135,13 @@ class SqlitePreferencesRepository implements PreferencesRepository {
       return value;
     }
 
+    final paper = values['novel.paper'];
+    if (paper != null && paper != 'true' && paper != 'false') {
+      throw const StorageFailure(StorageFailureKind.invalidData);
+    }
+
     return AppPreferences(
+      novelPaper: paper == 'true',
       novelTextSize: ranged('novel.textSize', 12, 28, 17),
       novelLineHeight: ranged('novel.lineHeight', 1.2, 2.6, 1.85),
       musicVolume: volume,

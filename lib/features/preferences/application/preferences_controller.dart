@@ -94,6 +94,9 @@ class PreferencesController extends StateNotifier<PreferencesState> {
   Future<bool> setNovelLineHeight(double value) =>
       _write(() => _repository.setNovelLineHeight(value));
 
+  Future<bool> setNovelPaper(bool value) =>
+      _write(() => _repository.setNovelPaper(value));
+
   Future<bool> acceptDisclaimer() => _write(_repository.acceptDisclaimer);
 
   Future<bool> _write(Future<AppPreferences> Function() action) {

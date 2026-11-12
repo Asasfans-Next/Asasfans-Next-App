@@ -53,6 +53,7 @@ void main() {
     final saved = await repository.setNovelLineHeight(2.1);
     expect((saved.novelTextSize, saved.novelLineHeight), (21, 2.1));
     expect(() => repository.setNovelTextSize(18), throwsA(isA<StorageFailure>()));
+    expect((await repository.setNovelPaper(true)).novelPaper, isTrue);
     // A newer build's step still reads; a damaged value does not.
     await db.batch(const [
       SqlStatement('UPDATE preferences SET value = ? WHERE key = ?', [

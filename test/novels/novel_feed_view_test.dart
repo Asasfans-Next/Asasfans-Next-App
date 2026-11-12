@@ -244,6 +244,12 @@ void main() {
     await tester.tap(find.text('特大'));
     await tester.pumpAndSettle();
     expect(bodySize(), 21);
+    await tester.tap(find.text('纸张'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold).last).backgroundColor,
+      const Color(0xFFF4ECDB),
+    );
   });
 
   testWidgets('an R18 work shows warnings and links, never text', (
