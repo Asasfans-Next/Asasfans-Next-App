@@ -59,6 +59,12 @@ class _QueueFixture extends MusicAudioHandler {
   @override
   Future<void> play() async => plays++;
 
+  final skips = <String>[];
+  @override
+  Future<void> skipToNext() async => skips.add('next');
+  @override
+  Future<void> skipToPrevious() async => skips.add('previous');
+
   @override
   MusicTrack get current => _track;
   @override
@@ -506,5 +512,35 @@ void main() {
       expect(find.text(_track.title), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('a sideways swipe on the mini player changes song', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        const Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: MusicMiniPlayer(),
+          ),
+        ),
+        textScale: 1,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MusicMiniPlayer)),
+    );
+    final handler = container.read(musicAudioHandlerProvider) as _QueueFixture;
+    final card = find.text(_track.title);
+    await tester.fling(card, const Offset(-160, 0), 1000);
+    await tester.pumpAndSettle();
+    await tester.fling(card, const Offset(160, 0), 1000);
+    await tester.pumpAndSettle();
+    // A slow drag is not a swipe.
+    await tester.drag(card, const Offset(-40, 0));
+    await tester.pumpAndSettle();
+    expect(handler.skips, ['next', 'previous']);
   });
 }

@@ -388,10 +388,14 @@ class _NowPlaying extends StatelessWidget {
   }
 }
 
-/// The song that is playing, above the dock on a phone. A tap opens the
-/// player.
+/// The song that is playing, above the dock on a phone. A tap or a swipe
+/// up opens the player; a swipe sideways changes song, leftwards to the
+/// next.
 class MusicMiniPlayer extends ConsumerWidget {
   const MusicMiniPlayer({super.key});
+
+  /// How fast a swipe must end to count, in logical px a second.
+  static const _fling = 300.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -399,48 +403,59 @@ class MusicMiniPlayer extends ConsumerWidget {
     final track = handler.current;
     if (track == null) return const SizedBox.shrink();
     final duration = handler.duration.inMilliseconds;
-    return AppCard(
-      padding: EdgeInsets.zero,
-      child: InkWell(
-        onTap: () => unawaited(context.push('/music/player')),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 4, 6),
-              child: Row(
-                children: [
-                  Expanded(child: _NowPlaying(track: track, cover: 44)),
-                  const SizedBox(width: 8),
-                  MusicFavoriteButton(track: track),
-                  MusicPlayButton(handler: handler),
-                  AppButton.icon(
-                    tooltip: '下一首',
-                    onPressed: handler.skipToNext,
-                    icon: const Icon(Icons.skip_next_rounded, size: 26),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(2),
-                child: LinearProgressIndicator(
-                  value: duration == 0
-                      ? 0
-                      : (handler.position.inMilliseconds / duration).clamp(
-                          0.0,
-                          1.0,
-                        ),
-                  minHeight: 2,
-                  backgroundColor: Theme.of(
-                    context,
-                  ).colorScheme.surfaceContainerHigh,
+    void open() => unawaited(context.push('/music/player'));
+    return GestureDetector(
+      onVerticalDragEnd: (details) {
+        if ((details.primaryVelocity ?? 0) < -_fling) open();
+      },
+      onHorizontalDragEnd: (details) {
+        final velocity = details.primaryVelocity ?? 0;
+        if (velocity < -_fling) unawaited(handler.skipToNext());
+        if (velocity > _fling) unawaited(handler.skipToPrevious());
+      },
+      child: AppCard(
+        padding: EdgeInsets.zero,
+        child: InkWell(
+          onTap: open,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 4, 6),
+                child: Row(
+                  children: [
+                    Expanded(child: _NowPlaying(track: track, cover: 44)),
+                    const SizedBox(width: 8),
+                    MusicFavoriteButton(track: track),
+                    MusicPlayButton(handler: handler),
+                    AppButton.icon(
+                      tooltip: '下一首',
+                      onPressed: handler.skipToNext,
+                      icon: const Icon(Icons.skip_next_rounded, size: 26),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: LinearProgressIndicator(
+                    value: duration == 0
+                        ? 0
+                        : (handler.position.inMilliseconds / duration).clamp(
+                            0.0,
+                            1.0,
+                          ),
+                    minHeight: 2,
+                    backgroundColor: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerHigh,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
