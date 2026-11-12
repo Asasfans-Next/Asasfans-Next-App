@@ -76,6 +76,9 @@ class LibraryPager<T> extends StateNotifier<LibraryListState<T>> {
       final page = await _load(first ? null : previous.next);
       if (!mounted || generation != _generation) return;
       if (!_refreshQueued) {
+        // A read that ended with no change meanwhile: the store is quiet
+        // again, so a later change may restart once more by itself.
+        _automaticRestarts = 0;
         state = LibraryListState(
           items: List.unmodifiable([
             if (!first) ...previous.items,

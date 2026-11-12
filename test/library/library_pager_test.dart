@@ -69,6 +69,39 @@ void main() {
     },
   );
   test(
+    'a quiet read gives later changes their own automatic restart',
+    () async {
+      final changes = StreamController<int>.broadcast(sync: true);
+      final requests = <Completer<LibraryPage<int>>>[];
+      final pager = LibraryPager<int>((_) {
+        final c = Completer<LibraryPage<int>>();
+        requests.add(c);
+        return c.future;
+      }, changes.stream);
+      addTearDown(() async {
+        pager.dispose();
+        await changes.close();
+      });
+      // A change during the first read restarts it once.
+      changes.add(1);
+      requests[0].complete(LibraryPage(items: [1], next: cursor(1)));
+      await tick();
+      requests[1].complete(LibraryPage(items: [1], next: cursor(1)));
+      await tick();
+      expect(pager.state.failure, isNull);
+      // Much later, a change during a page of more restarts by itself too.
+      final more = pager.loadMore();
+      changes.add(2);
+      requests[2].complete(LibraryPage(items: [2]));
+      await tick();
+      expect(requests, hasLength(4));
+      requests[3].complete(LibraryPage(items: [1, 2]));
+      await more;
+      expect(pager.state.failure, isNull);
+      expect(pager.state.items, [1, 2]);
+    },
+  );
+  test(
     'continuous commit notifications coalesce and exhaust one automatic restart',
     () async {
       final changes = StreamController<int>.broadcast(sync: true);

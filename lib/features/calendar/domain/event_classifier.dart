@@ -41,8 +41,14 @@ abstract final class EventClassifier {
   };
 
   /// A scheduled programme entry, not a report of a live channel's real state.
-  static EventKind classify(CalendarEvent event) {
-    if (event.isCancelled || event.allDay) return EventKind.other;
+  /// A cancelled one is no broadcast: no reminder, no live mark.
+  static EventKind classify(CalendarEvent event) =>
+      event.isCancelled ? EventKind.other : kindOf(event);
+
+  /// What the entry is by its own words, cancelled or not, so a filter
+  /// keeps a cancelled broadcast among the broadcasts.
+  static EventKind kindOf(CalendarEvent event) {
+    if (event.allDay) return EventKind.other;
     if (event.sourceUrl?.host.toLowerCase().contains('live.bilibili.com') ??
         false) {
       return EventKind.live;

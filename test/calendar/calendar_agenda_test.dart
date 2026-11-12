@@ -1,5 +1,6 @@
 import 'package:asasfans_next/features/calendar/domain/calendar_agenda.dart';
 import 'package:asasfans_next/features/calendar/domain/calendar_event.dart';
+import 'package:asasfans_next/features/calendar/domain/event_classifier.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 CalendarEvent event(
@@ -86,6 +87,24 @@ void main() {
     );
     final empty = event('empty', timed, timed);
     expect(CalendarAgenda.onDay([b, a, all, empty], day), [all, a, b]);
+  });
+
+  test('a cancelled broadcast stays among the broadcasts', () {
+    final cancelled = event(
+      'cancelled',
+      DateTime.utc(2026, 9, 21, 12),
+      DateTime.utc(2026, 9, 21, 14),
+    ).copyWith(status: EventStatus.cancelled);
+    expect(
+      CalendarAgenda.visible(cancelled, filter: CalendarFilter.live),
+      isTrue,
+    );
+    expect(
+      CalendarAgenda.visible(cancelled, filter: CalendarFilter.other),
+      isFalse,
+    );
+    // Still no broadcast to remind of or mark as live.
+    expect(EventClassifier.classify(cancelled), EventKind.other);
   });
 
   test('members are OR alternatives while the type remains an AND filter', () {

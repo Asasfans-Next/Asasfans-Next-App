@@ -17,7 +17,7 @@ abstract final class CalendarAgenda {
     CalendarFilter filter = CalendarFilter.all,
     Set<String> members = const {},
   }) {
-    final kind = EventClassifier.classify(event);
+    final kind = EventClassifier.kindOf(event);
     return (filter == CalendarFilter.all ||
             (filter == CalendarFilter.live
                 ? kind == EventKind.live
