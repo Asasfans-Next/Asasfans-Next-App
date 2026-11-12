@@ -1,4 +1,7 @@
 import 'package:asasfans_next/app/providers.dart';
+import 'package:asasfans_next/core/network/api_failure.dart';
+import 'package:asasfans_next/features/content/application/content_providers.dart';
+import 'package:asasfans_next/features/content/domain/fanart_repository.dart';
 import 'package:asasfans_next/features/calendar/application/calendar_follow_selection.dart';
 import 'package:asasfans_next/core/domain/content_identity.dart';
 import 'package:asasfans_next/features/library/application/library_providers.dart';
@@ -9,8 +12,43 @@ import 'package:flutter_test/flutter_test.dart';
 import '../visual/visual_fixture.dart';
 import '../visual/visual_harness.dart';
 
+class _Flaky extends FixtureFanart {
+  bool failing = true;
+  @override
+  Future<FanartPage> page({
+    FanartQuery query = const FanartQuery(),
+    String? cursor,
+    RequestCancellation? cancellation,
+  }) async {
+    if (failing) throw const ApiFailure(ApiFailureKind.offline);
+    return super.page(query: query, cursor: cursor, cancellation: cancellation);
+  }
+}
+
 void main() {
   setUpAll(Visual.setUp);
+
+  testVisual('the same words again retry a group that failed', (tester) async {
+    final fanart = _Flaky();
+    await pumpVisualApp(
+      tester,
+      view: VisualView.phone,
+      location: '/search',
+      overrides: visualOverrides(
+        extra: [fanartRepositoryProvider.overrideWithValue(fanart)],
+      ),
+    );
+    await tester.enterText(find.byType(TextField), '晴天');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settleVisual(tester);
+    expect(find.text('重试'), findsOneWidget);
+    fanart.failing = false;
+    await tester.showKeyboard(find.byType(TextField));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settleVisual(tester);
+    expect(find.text('重试'), findsNothing);
+    expect(find.textContaining(RegExp('^二创')), findsOneWidget);
+  });
 
   testVisual('one search covers every source and leads on to music', (
     tester,

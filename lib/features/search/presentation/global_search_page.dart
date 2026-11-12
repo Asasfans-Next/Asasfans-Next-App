@@ -61,6 +61,18 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
   void _search(String value) {
     final keyword = value.trim();
     if (keyword.isEmpty) return;
+    if (keyword == _keyword) {
+      // The same words again are a retry for each group that failed.
+      for (final provider in <ProviderBase<AsyncValue<Object?>>>[
+        searchCollectedProvider(keyword),
+        searchFanartProvider(keyword),
+        searchDynamicsProvider(keyword),
+        searchNovelsProvider(keyword),
+        searchEventsProvider(keyword),
+      ]) {
+        if (ref.read(provider).hasError) ref.invalidate(provider);
+      }
+    }
     _field.text = keyword;
     // The search goes ahead even when the history cannot be saved.
     unawaited(
