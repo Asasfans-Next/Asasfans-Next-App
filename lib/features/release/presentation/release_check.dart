@@ -50,7 +50,7 @@ class _ReleaseDialog extends ConsumerWidget {
     final date = release.publishedAt?.toLocal();
     final notes = plainNotes(release.notes);
     return AlertDialog(
-      icon: const Icon(Icons.system_update_outlined),
+      icon: const Icon(Icons.system_update_rounded),
       title: Text('新版本 ${release.version}'),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440, maxHeight: 360),

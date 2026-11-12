@@ -567,7 +567,7 @@ class _MediaCard extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.all(6),
                     child: Icon(
-                      Icons.play_arrow,
+                      Icons.play_arrow_rounded,
                       color: Colors.white,
                       size: play,
                     ),

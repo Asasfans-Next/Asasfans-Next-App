@@ -67,7 +67,7 @@ class UpdateCard extends ConsumerWidget {
         trailing: constraints.maxWidth < 560
             ? PopupMenuButton<String>(
                 tooltip: '更新操作',
-                icon: const Icon(Icons.more_horiz),
+                icon: const Icon(Icons.more_horiz_rounded),
                 onSelected: (action) {
                   switch (action) {
                     case 'open':
@@ -105,7 +105,7 @@ class UpdateCard extends ConsumerWidget {
                       onPressed: coordinator.busy
                           ? null
                           : () => _open(context, ref),
-                      icon: const Icon(Icons.play_arrow),
+                      icon: const Icon(Icons.play_arrow_rounded),
                     ),
                   AppButton.icon(
                     tooltip: unread ? '标记已读' : '标记未读',
@@ -113,8 +113,8 @@ class UpdateCard extends ConsumerWidget {
                         controller.markRead([event.id], read: unread),
                     icon: Icon(
                       unread
-                          ? Icons.mark_email_read_outlined
-                          : Icons.mark_email_unread_outlined,
+                          ? Icons.mark_email_read_rounded
+                          : Icons.mark_email_unread_rounded,
                     ),
                   ),
                   AppButton.icon(
@@ -124,8 +124,8 @@ class UpdateCard extends ConsumerWidget {
                     ], archived: !event.archived),
                     icon: Icon(
                       event.archived
-                          ? Icons.unarchive_outlined
-                          : Icons.archive_outlined,
+                          ? Icons.unarchive_rounded
+                          : Icons.archive_rounded,
                     ),
                   ),
                 ],
@@ -203,11 +203,11 @@ class _Badge extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final icon = switch (event.kind) {
-      UpdateKind.subscriptionVideo => Icons.subscriptions_outlined,
+      UpdateKind.subscriptionVideo => Icons.subscriptions_rounded,
       UpdateKind.scheduleChange =>
         event.scheduleChange == ScheduleChange.cancelled
-            ? Icons.event_busy_outlined
-            : Icons.edit_calendar_outlined,
+            ? Icons.event_busy_rounded
+            : Icons.edit_calendar_rounded,
     };
     return Badge(
       // A dot only for what is still waiting: a read entry is still listed, it

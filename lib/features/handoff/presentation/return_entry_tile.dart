@@ -65,7 +65,7 @@ class _ReturnEntryTileState extends ConsumerState<ReturnEntryTile> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           child: Row(
             children: [
-              const ToneBadge(icon: Icons.u_turn_left, member: '贝拉'),
+              const ToneBadge(icon: Icons.u_turn_left_rounded, member: '贝拉'),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

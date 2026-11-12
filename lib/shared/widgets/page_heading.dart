@@ -156,7 +156,7 @@ class SectionHeading extends StatelessWidget {
             AppButton.icon(
               tooltip: action,
               onPressed: onAction,
-              icon: Icon(Icons.chevron_right, color: theme.colorScheme.primary),
+              icon: Icon(Icons.chevron_right_rounded, color: theme.colorScheme.primary),
             )
           else if (action != null && onAction != null)
             AppButton(
@@ -166,7 +166,7 @@ class SectionHeading extends StatelessWidget {
                 children: [
                   Text(action!, style: link),
                   Icon(
-                    Icons.chevron_right,
+                    Icons.chevron_right_rounded,
                     size: 18,
                     color: theme.colorScheme.primary,
                   ),

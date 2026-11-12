@@ -18,7 +18,7 @@ class CalendarReminderSettings extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ListTile(
-          leading: const Icon(Icons.notifications_outlined),
+          leading: const Icon(Icons.notifications_rounded),
           title: const Text('开播提醒'),
           onTap: editable
               ? () => controller.setPreferences(

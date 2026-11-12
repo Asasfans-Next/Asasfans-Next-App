@@ -83,7 +83,7 @@ class _BlockingActionsState extends State<_BlockingActions> {
                   ),
                 ),
               ListTile(
-                leading: const Icon(Icons.hide_source),
+                leading: const Icon(Icons.hide_source_rounded),
                 title: const Text('屏蔽此内容'),
                 enabled: !_busy,
                 onTap: () => _save(
@@ -96,7 +96,7 @@ class _BlockingActionsState extends State<_BlockingActions> {
               ),
               if (canBlockCreator) ...[
                 ListTile(
-                  leading: const Icon(Icons.person_off_outlined),
+                  leading: const Icon(Icons.person_off_rounded),
                   title: const Text('屏蔽此作者'),
                   enabled: !_busy,
                   onTap: () => _save(
@@ -108,7 +108,7 @@ class _BlockingActionsState extends State<_BlockingActions> {
                   ),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.snooze_outlined),
+                  leading: const Icon(Icons.snooze_rounded),
                   title: const Text('静音此作者 1 天'),
                   enabled: !_busy,
                   onTap: () => _save(
@@ -124,7 +124,7 @@ class _BlockingActionsState extends State<_BlockingActions> {
                 ),
               ],
               ListTile(
-                leading: const Icon(Icons.text_fields),
+                leading: const Icon(Icons.text_fields_rounded),
                 title: const Text('添加屏蔽词'),
                 enabled: !_busy,
                 onTap: () async {
@@ -143,7 +143,7 @@ class _BlockingActionsState extends State<_BlockingActions> {
                     children: [
                       for (final tag in tags)
                         AppButton.withIcon(
-                          icon: const Icon(Icons.tag, size: 16),
+                          icon: const Icon(Icons.tag_rounded, size: 16),
                           label: Text(tag),
                           onPressed: _busy
                               ? null

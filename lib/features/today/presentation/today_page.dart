@@ -113,7 +113,7 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
         AppButton.icon(
           tooltip: '搜索',
           onPressed: () => context.push('/search'),
-          icon: const Icon(Icons.search),
+          icon: const Icon(Icons.search_rounded),
         ),
         const UpdatesBellButton(),
         AppButton.icon(
@@ -124,7 +124,7 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
                   dimension: 20,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Icon(Icons.refresh),
+              : const Icon(Icons.refresh_rounded),
         ),
       ],
     );
@@ -545,7 +545,7 @@ class _WorksSection extends ConsumerWidget {
               onPressed: items.isLoading
                   ? null
                   : () => ref.invalidate(todayFanartProvider),
-              icon: const Icon(Icons.refresh, size: 20),
+              icon: const Icon(Icons.refresh_rounded, size: 20),
             ),
             const SizedBox(width: 4),
             // The same draw, without end: the lead way in.
@@ -896,7 +896,7 @@ class _AllHidden extends StatelessWidget {
     children: [
       const _EmptySection('首页模块都已隐藏'),
       AppButton.withIcon(
-        icon: const Icon(Icons.tune),
+        icon: const Icon(Icons.tune_rounded),
         label: const Text('在“我的 · 设置”中显示模块'),
         onPressed: () => context.go('/mine/settings'),
       ),

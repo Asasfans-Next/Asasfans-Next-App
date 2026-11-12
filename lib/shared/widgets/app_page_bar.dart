@@ -170,8 +170,8 @@ class _AppPageBarState extends State<AppPageBar> {
                             : '返回',
                         icon: Icon(
                           route is PageRoute && route.fullscreenDialog
-                              ? Icons.close
-                              : Icons.arrow_back,
+                              ? Icons.close_rounded
+                              : Icons.arrow_back_rounded,
                         ),
                         onPressed: () => Navigator.maybePop(context),
                       ),

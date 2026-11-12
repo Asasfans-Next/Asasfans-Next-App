@@ -158,7 +158,7 @@ class FanartFilterButton extends StatelessWidget {
       icon: Badge(
         isLabelVisible: count > 0,
         label: Text('$count'),
-        child: const Icon(Icons.tune),
+        child: const Icon(Icons.tune_rounded),
       ),
       onPressed:
           onPressed ??

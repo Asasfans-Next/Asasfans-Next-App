@@ -42,13 +42,6 @@ class AppGlassNavigation extends StatefulWidget {
     AppIcons.calendar,
     AppIcons.mine,
   ];
-  static const activeIcons = [
-    AppIcons.todaySelected,
-    AppIcons.contentSelected,
-    AppIcons.musicSelected,
-    AppIcons.calendarSelected,
-    AppIcons.mineSelected,
-  ];
   static const toolsLabel = '工具';
 
   @override
@@ -165,12 +158,7 @@ class _AppGlassNavigationState extends State<AppGlassNavigation> {
   Widget _label(int i, bool selected, double width) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Icon(
-        selected
-            ? AppGlassNavigation.activeIcons[i]
-            : AppGlassNavigation.icons[i],
-        size: AppGlassNavigation.iconSize,
-      ),
+      Icon(AppGlassNavigation.icons[i], size: AppGlassNavigation.iconSize),
       const SizedBox(height: 1.5),
       ConstrainedBox(
         constraints: BoxConstraints(maxWidth: width + 8),
@@ -431,9 +419,7 @@ class AppSidebar extends StatelessWidget {
             for (var i = 0; i < AppGlassNavigation.labels.length; i++)
               _item(
                 context,
-                icon: selected == i
-                    ? AppGlassNavigation.activeIcons[i]
-                    : AppGlassNavigation.icons[i],
+                icon: AppGlassNavigation.icons[i],
                 label: AppGlassNavigation.labels[i],
                 active: selected == i,
                 onPressed: () => onSelect(i),

@@ -114,7 +114,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                       padding: const EdgeInsets.all(12),
                       child: Builder(
                         builder: (anchor) => AppButton.withIcon(
-                          icon: const Icon(Icons.file_upload_outlined),
+                          icon: const Icon(Icons.file_upload_rounded),
                           label: const Text('导出备份'),
                           onPressed: _busy ? null : () => _export(anchor),
                         ),
@@ -123,7 +123,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                       child: AppButton.withIcon(
-                        icon: const Icon(Icons.file_download_outlined),
+                        icon: const Icon(Icons.file_download_rounded),
                         label: const Text('导入备份'),
                         onPressed: _busy ? null : _import,
                       ),

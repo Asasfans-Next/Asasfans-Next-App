@@ -62,7 +62,7 @@ class _RulesPageState extends ConsumerState<RulesPage> {
             onPressed: _busy
                 ? null
                 : () => ref.read(rulesControllerProvider.notifier).reload(),
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
           ),
           AppButton.icon(
             tooltip: '添加规则',
@@ -74,7 +74,7 @@ class _RulesPageState extends ConsumerState<RulesPage> {
                       showRuleUndo(context, repository, change);
                     }
                   },
-            icon: const Icon(Icons.add),
+            icon: const Icon(Icons.add_rounded),
           ),
         ],
       ),
@@ -89,7 +89,7 @@ class _RulesPageState extends ConsumerState<RulesPage> {
                 child: Column(
                   children: [
                     ListTile(
-                      leading: const Icon(Icons.person_pin_outlined),
+                      leading: const Icon(Icons.person_pin_rounded),
                       title: const Text('订阅优先'),
                       trailing: AppSwitch(
                         label: '订阅优先',
@@ -152,7 +152,7 @@ class _RulesPageState extends ConsumerState<RulesPage> {
                 )
               else if (rules.isEmpty)
                 const FeedMessage(
-                  icon: Icons.filter_alt_outlined,
+                  icon: Icons.filter_alt_rounded,
                   text: '没有屏蔽规则',
                   detail: '点右上角新建，或在内容的更多操作里屏蔽作者和内容',
                 )
@@ -225,7 +225,7 @@ class _RulesPageState extends ConsumerState<RulesPage> {
                                   ),
                                   AppButton.icon(
                                     tooltip: '删除规则',
-                                    icon: const Icon(Icons.delete_outline),
+                                    icon: const Icon(Icons.delete_rounded),
                                     onPressed: disabled
                                         ? null
                                         : () => _act(

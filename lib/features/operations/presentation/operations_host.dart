@@ -246,7 +246,7 @@ class _OperationsHostState extends ConsumerState<OperationsHost> {
     final postponed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        icon: const Icon(Icons.system_update_outlined),
+        icon: const Icon(Icons.system_update_rounded),
         title: Text('发现新版本 ${policy.recommendedVersion}'),
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440, maxHeight: 360),
@@ -543,7 +543,7 @@ class _SplashView extends StatelessWidget {
                                 AppButton.withIcon(
                                   selected: true,
                                   onPressed: onOpen,
-                                  icon: const Icon(Icons.arrow_forward),
+                                  icon: const Icon(Icons.arrow_forward_rounded),
                                   label: Text(item.buttonLabel),
                                 ),
                               TextButton(

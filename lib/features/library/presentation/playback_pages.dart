@@ -45,7 +45,7 @@ class ContinueWatchingPage extends ConsumerWidget {
         actions: [
           AppButton.icon(
             tooltip: '清空播放进度',
-            icon: const Icon(Icons.delete_sweep_outlined),
+            icon: const Icon(Icons.delete_sweep_rounded),
             onPressed: state.items.isEmpty || state.loading
                 ? null
                 : () async {
@@ -77,7 +77,7 @@ class ContinueWatchingPage extends ConsumerWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.play_circle_outline),
+                    const Icon(Icons.play_circle_rounded),
                     if (fraction != null) ...[
                       const SizedBox(height: 4),
                       LinearProgressIndicator(value: fraction, minHeight: 3),
@@ -105,7 +105,7 @@ class ContinueWatchingPage extends ConsumerWidget {
               ),
               trailing: AppButton.icon(
                 tooltip: '移除这条进度',
-                icon: const Icon(Icons.close),
+                icon: const Icon(Icons.close_rounded),
                 onPressed: () => libraryAction(
                   context,
                   () => repository.removeProgress(progress.part),
@@ -146,7 +146,7 @@ class BookmarksPage extends ConsumerWidget {
               leading: const SizedBox(
                 width: 68,
                 height: 48,
-                child: Icon(Icons.bookmark_outline),
+                child: Icon(Icons.bookmark_rounded),
               ),
               title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
               subtitle: Text(

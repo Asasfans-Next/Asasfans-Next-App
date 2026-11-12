@@ -70,7 +70,7 @@ Future<bool> confirmMoreMembers(BuildContext context) async {
   final accepted = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      icon: const Icon(Icons.info_outline),
+      icon: const Icon(Icons.info_rounded),
       title: const Text('查看更多成员'),
       content: const Text(
         '以下成员不属于 A-SOUL 现役成员，相关内容仅作为公开内容的存档展示，'
@@ -220,7 +220,7 @@ class ContentImageGallery extends StatelessWidget {
           errorBuilder: (_, _, _) => SizedBox(
             width: free ? singleBound / 2 : null,
             height: 100,
-            child: const Center(child: Icon(Icons.broken_image_outlined)),
+            child: const Center(child: Icon(Icons.broken_image_rounded)),
           ),
         ),
       );

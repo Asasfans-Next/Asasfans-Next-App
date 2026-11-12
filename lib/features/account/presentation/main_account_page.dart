@@ -204,7 +204,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         Padding(
           padding: const EdgeInsets.only(top: 1),
           child: Icon(
-            error != null ? Icons.error_outline : Icons.check_circle_outline,
+            error != null ? Icons.error_rounded : Icons.check_circle_rounded,
             size: 18,
             color: color,
           ),
@@ -257,8 +257,8 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
               onPressed: () => setState(() => _showPassword = !_showPassword),
               icon: Icon(
                 _showPassword
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
+                    ? Icons.visibility_off_rounded
+                    : Icons.visibility_rounded,
               ),
             )
           : trailing == null
@@ -271,7 +271,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
   Widget _codeField(bool busy, bool sent, VoidCallback send) => _field(
     _code,
     '邮箱验证码',
-    Icons.pin_outlined,
+    Icons.pin_rounded,
     keyboard: TextInputType.number,
     maxLength: 6,
     trailing: TextButton(
@@ -323,7 +323,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         _field(
           _account,
           '用户名或邮箱',
-          Icons.person_outline,
+          Icons.person_rounded,
           autofill: [AutofillHints.username],
         ),
         _codeField(
@@ -341,11 +341,11 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         _field(
           _password,
           '新密码',
-          Icons.lock_outline,
+          Icons.lock_rounded,
           secret: true,
           autofill: [AutofillHints.newPassword],
         ),
-        _field(_confirm, '确认新密码', Icons.lock_outline, secret: true),
+        _field(_confirm, '确认新密码', Icons.lock_rounded, secret: true),
         ?message,
         _primary('重设密码', busy, () {
           if (!_matching()) return;
@@ -378,13 +378,13 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         _field(
           _username,
           '用户名',
-          Icons.person_outline,
+          Icons.person_rounded,
           autofill: [AutofillHints.newUsername],
         ),
         _field(
           _email,
           '邮箱',
-          Icons.mail_outline,
+          Icons.mail_rounded,
           keyboard: TextInputType.emailAddress,
           autofill: [AutofillHints.email],
         ),
@@ -399,11 +399,11 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         _field(
           _password,
           '密码',
-          Icons.lock_outline,
+          Icons.lock_rounded,
           secret: true,
           autofill: [AutofillHints.newPassword],
         ),
-        _field(_confirm, '确认密码', Icons.lock_outline, secret: true),
+        _field(_confirm, '确认密码', Icons.lock_rounded, secret: true),
         ?message,
         _primary('注册', busy, () {
           if (!_matching()) return;
@@ -425,13 +425,13 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         _field(
           _account,
           '用户名或邮箱',
-          Icons.person_outline,
+          Icons.person_rounded,
           autofill: [AutofillHints.username],
         ),
         _field(
           _password,
           '密码',
-          Icons.lock_outline,
+          Icons.lock_rounded,
           secret: true,
           autofill: [AutofillHints.password],
         ),
@@ -482,7 +482,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
       _field(
         _email,
         '邮箱',
-        Icons.mail_outline,
+        Icons.mail_rounded,
         keyboard: TextInputType.emailAddress,
         autofill: [AutofillHints.email],
       ),
@@ -490,7 +490,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         _field(
           _password,
           '当前密码',
-          Icons.lock_outline,
+          Icons.lock_rounded,
           secret: true,
           autofill: [AutofillHints.password],
         ),
@@ -528,14 +528,14 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
     final (icon, status) = sync == null
         ? (null, null)
         : sync.busy
-        ? (Icons.sync, '正在同步收藏…')
+        ? (Icons.sync_rounded, '正在同步收藏…')
         : sync.error != null
-        ? (Icons.error_outline, sync.error)
+        ? (Icons.error_rounded, sync.error)
         : sync.syncedAt == null
         ? (null, null)
         : sync.unknownCount > 0
-        ? (Icons.cloud_queue, '${sync.unknownCount} 项收藏等待云端收录')
-        : (Icons.cloud_done_outlined, '收藏已同步');
+        ? (Icons.cloud_queue_rounded, '${sync.unknownCount} 项收藏等待云端收录')
+        : (Icons.cloud_done_rounded, '收藏已同步');
     final message = _changingEmail ? null : _message();
     return [
       Row(

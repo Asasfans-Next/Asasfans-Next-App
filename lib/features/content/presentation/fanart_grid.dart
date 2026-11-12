@@ -49,7 +49,7 @@ class FanartGrid extends StatelessWidget {
         ? null
         : switch (state.status) {
             FeedStatus.failed => FeedMessage(
-              icon: Icons.cloud_off_outlined,
+              icon: Icons.cloud_off_rounded,
               text: state.failure?.message ?? '内容加载失败',
               failure: state.failure,
               onRetry: onRefresh,

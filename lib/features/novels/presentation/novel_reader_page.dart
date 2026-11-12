@@ -97,7 +97,7 @@ class NovelReaderPage extends ConsumerWidget {
           if (source != null)
             AppButton.icon(
               tooltip: '打开豆瓣原帖',
-              icon: const Icon(Icons.open_in_new),
+              icon: const Icon(Icons.open_in_new_rounded),
               onPressed: () => openNovelSource(context, ref, source),
             ),
         ],
@@ -115,7 +115,7 @@ class NovelReaderPage extends ConsumerWidget {
           error: (error, _) {
             final failure = error is ApiFailure ? error : null;
             return FeedMessage(
-              icon: Icons.cloud_off_outlined,
+              icon: Icons.cloud_off_rounded,
               text: failure?.message ?? '内容加载失败',
               failure: failure,
               onRetry: () =>
@@ -341,7 +341,7 @@ class _NovelReaderState extends State<_NovelReader> {
       if (detail.warnings.isNotEmpty) ...[
         const SizedBox(height: 12),
         _Notice(
-          icon: Icons.warning_amber_outlined,
+          icon: Icons.warning_amber_rounded,
           text: '内容提示：${detail.warnings.join('、')}',
         ),
       ],
@@ -357,7 +357,7 @@ class _NovelReaderState extends State<_NovelReader> {
     if (!detail.contentVisible) {
       return [
         _Notice(
-          icon: Icons.lock_outline,
+          icon: Icons.lock_rounded,
           text:
               '这是 R18 作品，应用内不显示正文。'
               '${detail.primaryKind == NovelPrimaryKind.main ? '正文发布在豆瓣原帖，也可以查看作者附带的外部链接。' : '可以前往作者留下的外部文档或豆瓣原帖阅读。'}',
@@ -372,7 +372,7 @@ class _NovelReaderState extends State<_NovelReader> {
     return [
       if (detail.blocks.isEmpty)
         const _Notice(
-          icon: Icons.notes_outlined,
+          icon: Icons.notes_rounded,
           text: '这篇作品没有可显示的正文，可以前往原帖查看。',
         ),
       if (links.isNotEmpty) ...[
@@ -526,8 +526,8 @@ class _LinkTile extends ConsumerWidget {
         children: [
           Icon(
             link.kind == NovelLinkKind.source
-                ? Icons.forum_outlined
-                : Icons.link,
+                ? Icons.forum_rounded
+                : Icons.link_rounded,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -544,7 +544,7 @@ class _LinkTile extends ConsumerWidget {
               ],
             ),
           ),
-          const Icon(Icons.open_in_new, size: 18),
+          const Icon(Icons.open_in_new_rounded, size: 18),
         ],
       ),
     ),

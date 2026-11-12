@@ -35,7 +35,7 @@ class _UpdatesPageState extends ConsumerState<UpdatesPage> {
           AppButton.icon(
             tooltip: '全部标记已读',
             onPressed: state.items.isEmpty ? null : controller.markAllRead,
-            icon: const Icon(Icons.done_all),
+            icon: const Icon(Icons.done_all_rounded),
           ),
         ],
       ),
@@ -103,7 +103,7 @@ class UpdateStatusBanner extends ConsumerWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.info_outline, size: 18, color: scheme.onSurfaceVariant),
+            Icon(Icons.info_rounded, size: 18, color: scheme.onSurfaceVariant),
             const SizedBox(width: 10),
             Expanded(
               child: Text(

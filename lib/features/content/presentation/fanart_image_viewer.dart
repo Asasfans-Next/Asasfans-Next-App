@@ -252,7 +252,7 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
                             child: _overlay(
                               _RoundButton(
                                 tooltip: '上一张',
-                                icon: Icons.chevron_left,
+                                icon: Icons.chevron_left_rounded,
                                 onPressed: _index == 0 ? null : () => _page(-1),
                               ),
                             ),
@@ -262,7 +262,7 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
                             child: _overlay(
                               _RoundButton(
                                 tooltip: '下一张',
-                                icon: Icons.chevron_right,
+                                icon: Icons.chevron_right_rounded,
                                 onPressed: _index == widget.images.length - 1
                                     ? null
                                     : () => _page(1),
@@ -313,7 +313,7 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
               children: [
                 _RoundButton(
                   tooltip: '关闭',
-                  icon: Icons.close,
+                  icon: Icons.close_rounded,
                   onPressed: () => Navigator.maybePop(context),
                 ),
                 const SizedBox(width: 8),
@@ -344,26 +344,26 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
                   if (wide) ...[
                     _RoundButton(
                       tooltip: '缩小',
-                      icon: Icons.remove,
+                      icon: Icons.remove_rounded,
                       onPressed: _zoomed ? () => _zoom(1 / 1.5) : null,
                     ),
                     _RoundButton(
                       tooltip: '放大',
-                      icon: Icons.add,
+                      icon: Icons.add_rounded,
                       onPressed: () => _zoom(1.5),
                     ),
                   ],
                   if (_zoomed)
                     _RoundButton(
                       tooltip: '重置缩放',
-                      icon: Icons.fit_screen,
+                      icon: Icons.fit_screen_rounded,
                       onPressed: _reset,
                     ),
                   _RoundButton(
                     tooltip: _reading ? '适应屏幕' : '长图阅读',
                     icon: _reading
-                        ? Icons.photo_size_select_large
-                        : Icons.swap_vert,
+                        ? Icons.photo_size_select_large_rounded
+                        : Icons.swap_vert_rounded,
                     onPressed: () {
                       _reset();
                       setState(() => _reading = !_reading);
@@ -372,7 +372,7 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
                   if (original != null)
                     _RoundButton(
                       tooltip: '在浏览器打开原图',
-                      icon: Icons.open_in_browser,
+                      icon: Icons.open_in_browser_rounded,
                       onPressed: () => original(widget.images[_index]),
                     ),
                 ],

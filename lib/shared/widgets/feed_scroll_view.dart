@@ -140,14 +140,14 @@ class FeedMessage extends StatelessWidget {
     String clearLabel = '清除条件',
   }) => filtered
       ? FeedMessage(
-          icon: Icons.search_off_outlined,
+          icon: Icons.search_off_rounded,
           text: '没有符合条件的$noun',
           detail: '换个条件，或清除条件看全部$noun',
           actionLabel: clearLabel,
           onAction: onClear,
         )
       : FeedMessage(
-          icon: Icons.inbox_outlined,
+          icon: Icons.inbox_rounded,
           text: '这里暂时还没有$noun',
           detail: '来源还没有返回内容，稍后可以再刷新',
           actionLabel: '刷新',
@@ -231,7 +231,7 @@ class FeedAllHiddenMessage extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const FeedMark(icon: Icons.filter_alt_off_outlined),
+          const FeedMark(icon: Icons.filter_alt_off_rounded),
           const SizedBox(height: 14),
           Text(
             '已加载的 $count 条内容都被你的规则屏蔽',
@@ -277,7 +277,7 @@ class FeedStaleNotice extends StatelessWidget {
             child: Row(
               children: [
                 Icon(
-                  Icons.cloud_off_outlined,
+                  Icons.cloud_off_rounded,
                   size: 18,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),

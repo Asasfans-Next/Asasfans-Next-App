@@ -148,7 +148,7 @@ class MusicRecentPage extends ConsumerWidget {
                             AppButton.withIcon(
                               tonal: true,
                               onPressed: clear,
-                              icon: const Icon(Icons.delete_sweep_outlined),
+                              icon: const Icon(Icons.delete_sweep_rounded),
                               label: const Text('清空'),
                             ),
                           ],

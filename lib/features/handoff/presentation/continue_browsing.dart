@@ -123,7 +123,7 @@ class ContinueBrowsingRow extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
                 child: Row(
                   children: [
-                    const ToneBadge(icon: Icons.history, member: '嘉然'),
+                    const ToneBadge(icon: Icons.history_rounded, member: '嘉然'),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Semantics(
@@ -157,7 +157,7 @@ class ContinueBrowsingRow extends ConsumerWidget {
                     AppButton.icon(
                       tooltip: '不再显示继续挑选',
                       onPressed: handoff.forgetBrowsing,
-                      icon: const Icon(Icons.close, size: 18),
+                      icon: const Icon(Icons.close_rounded, size: 18),
                     ),
                   ],
                 ),

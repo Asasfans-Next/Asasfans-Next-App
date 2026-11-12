@@ -22,7 +22,7 @@ class UpdatesBellButton extends ConsumerWidget {
       icon: Badge(
         isLabelVisible: unread > 0,
         label: Text(unread > 99 ? '99+' : '$unread'),
-        child: const Icon(Icons.notifications_none),
+        child: const Icon(Icons.notifications_none_rounded),
       ),
     );
   }

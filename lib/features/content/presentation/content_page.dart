@@ -265,7 +265,7 @@ class _FanartMoreActions extends ConsumerWidget {
         ),
         MenuItemButton(
           onPressed: feed.state.isBusy ? null : feed.refresh,
-          leadingIcon: const Icon(Icons.refresh),
+          leadingIcon: const Icon(Icons.refresh_rounded),
           child: const Text('刷新'),
         ),
       ],
@@ -273,7 +273,7 @@ class _FanartMoreActions extends ConsumerWidget {
         tooltip: '更多内容操作',
         filled: true,
         onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-        icon: const Icon(Icons.more_horiz),
+        icon: const Icon(Icons.more_horiz_rounded),
       ),
     );
   }

@@ -182,12 +182,12 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
         AppButton.icon(
           tooltip: '回到今天',
           onPressed: _today,
-          icon: const Icon(Icons.today_outlined),
+          icon: const Icon(Icons.today_rounded),
         ),
         AppButton.icon(
           tooltip: '刷新',
           onPressed: _refreshing ? null : () => _refresh(month),
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(Icons.refresh_rounded),
         ),
       ],
     );
@@ -353,7 +353,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
                       selected: _filtersOpen || filtered,
                       onPressed: () =>
                           setState(() => _filtersOpen = !_filtersOpen),
-                      icon: const Icon(Icons.tune, size: 18),
+                      icon: const Icon(Icons.tune_rounded, size: 18),
                       label: Text(
                         filtered
                             ? '筛选 ${(_following ? 1 : 0) + (_filter != CalendarFilter.all ? 1 : 0) + _members.length}'
@@ -434,7 +434,7 @@ class _MonthHeader extends StatelessWidget {
       children: [
         AppButton.icon(
           tooltip: '上个月',
-          icon: const Icon(Icons.chevron_left),
+          icon: const Icon(Icons.chevron_left_rounded),
           onPressed: () => onChange(-1),
         ),
         Expanded(
@@ -450,7 +450,7 @@ class _MonthHeader extends StatelessWidget {
         ),
         AppButton.icon(
           tooltip: '下个月',
-          icon: const Icon(Icons.chevron_right),
+          icon: const Icon(Icons.chevron_right_rounded),
           onPressed: () => onChange(1),
         ),
         if (collapsible)
@@ -458,7 +458,7 @@ class _MonthHeader extends StatelessWidget {
             tooltip: expanded ? '收起月历' : '展开月历',
             onPressed: onToggle,
             icon: Icon(
-              expanded ? Icons.expand_less : Icons.calendar_view_month,
+              expanded ? Icons.expand_less_rounded : Icons.calendar_view_month_rounded,
             ),
           ),
       ],
@@ -962,7 +962,7 @@ class _Agenda extends StatelessWidget {
                       child: Column(
                         children: [
                           Icon(
-                            Icons.event_available_outlined,
+                            Icons.event_available_rounded,
                             size: 28,
                             color: Theme.of(context).colorScheme.outline,
                           ),

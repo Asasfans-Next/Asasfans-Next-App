@@ -65,9 +65,9 @@ void main() {
               body: child,
               bottomNavigationBar: NavigationBar(
                 destinations: const [
-                  NavigationDestination(icon: Icon(Icons.home), label: '今日'),
+                  NavigationDestination(icon: Icon(Icons.home_rounded), label: '今日'),
                   NavigationDestination(
-                    icon: Icon(Icons.grid_view),
+                    icon: Icon(Icons.grid_view_rounded),
                     label: '内容',
                   ),
                 ],

@@ -223,7 +223,7 @@ class _CommunityFeedViewState extends ConsumerState<CommunityFeedView>
         ? null
         : switch (state.status) {
             FeedStatus.failed => FeedMessage(
-              icon: Icons.cloud_off_outlined,
+              icon: Icons.cloud_off_rounded,
               text: state.failure?.message ?? '内容加载失败',
               failure: state.failure,
               onRetry: _controller.refresh,
@@ -407,7 +407,7 @@ class _FilterRow extends StatelessWidget {
             MenuItemButton(
               onPressed: () => onChanged(query.copyWith(order: entry.key)),
               leadingIcon: Icon(
-                query.order == entry.key ? Icons.check : Icons.sort,
+                query.order == entry.key ? Icons.check_rounded : Icons.sort_rounded,
               ),
               child: Text(entry.value),
             ),
@@ -421,8 +421,8 @@ class _FilterRow extends StatelessWidget {
               ),
               leadingIcon: Icon(
                 (query.withinDays ?? 0) == entry.key
-                    ? Icons.check
-                    : Icons.date_range,
+                    ? Icons.check_rounded
+                    : Icons.date_range_rounded,
               ),
               child: Text(entry.value),
             ),
@@ -432,14 +432,14 @@ class _FilterRow extends StatelessWidget {
           selected:
               query.order != CommunityVideoOrder.newest ||
               query.withinDays != null,
-          icon: const Icon(Icons.tune),
+          icon: const Icon(Icons.tune_rounded),
           onPressed: () => menu.isOpen ? menu.close() : menu.open(),
         ),
       ),
       AppButton.icon(
         tooltip: '刷新',
         onPressed: onRefresh,
-        icon: const Icon(Icons.refresh),
+        icon: const Icon(Icons.refresh_rounded),
       ),
     ],
   );

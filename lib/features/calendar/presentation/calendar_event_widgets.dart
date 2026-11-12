@@ -688,17 +688,17 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
                   ),
                 if (_reminderText(ref, event) case final reminder?)
                   _DetailLine(
-                    icon: Icons.notifications_outlined,
+                    icon: Icons.notifications_rounded,
                     label: '提醒',
                     value: reminder,
                   ),
                 _DetailLine(
-                  icon: Icons.schedule,
+                  icon: Icons.schedule_rounded,
                   label: event.allDay ? '日期' : '时间',
                   value: CalendarAgenda.range(event),
                 ),
                 _DetailLine(
-                  icon: Icons.event_available_outlined,
+                  icon: Icons.event_available_rounded,
                   label: '状态',
                   value: switch (event.status) {
                     EventStatus.confirmed => '已确认',
@@ -708,13 +708,13 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
                 ),
                 if (event.location.isNotEmpty)
                   _DetailLine(
-                    icon: Icons.place_outlined,
+                    icon: Icons.place_rounded,
                     label: '地点',
                     value: event.location,
                   ),
                 if (event.categories.isNotEmpty)
                   _DetailLine(
-                    icon: Icons.label_outline,
+                    icon: Icons.label_rounded,
                     label: '分类',
                     value: event.categories.join(' · '),
                   ),
@@ -777,7 +777,7 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
                                 AppButton.withIcon(
                                   tonal: true,
                                   icon: const Icon(
-                                    Icons.video_library_outlined,
+                                    Icons.video_library_rounded,
                                     size: 18,
                                   ),
                                   label: const Text('搜录播'),
@@ -790,7 +790,7 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
                               fill(
                                 AppButton.withIcon(
                                   selected: true,
-                                  icon: const Icon(Icons.open_in_new, size: 18),
+                                  icon: const Icon(Icons.open_in_new_rounded, size: 18),
                                   label: const Text('打开原站'),
                                   onPressed: _opening
                                       ? null

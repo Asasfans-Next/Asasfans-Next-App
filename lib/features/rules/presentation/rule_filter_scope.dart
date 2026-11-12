@@ -128,7 +128,7 @@ class RuleStatusBar<T> extends StatelessWidget {
             ),
           if (hidden.isNotEmpty)
             AppButton.withIcon(
-              icon: const Icon(Icons.filter_alt_off_outlined, size: 16),
+              icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
               label: Text('已屏蔽 ${hidden.length}'),
               onPressed: () => showAppPanel<void>(
                 context: context,

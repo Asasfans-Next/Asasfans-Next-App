@@ -47,27 +47,27 @@ class SupportPage extends ConsumerWidget {
                           );
                         }
                       },
-                      icon: const Icon(Icons.copy_outlined),
+                      icon: const Icon(Icons.copy_rounded),
                       label: const Text('复制反馈模板'),
                       tonal: true,
                     ),
                     AppButton.withIcon(
                       onPressed: () => _open(context, ref, support.feedback),
-                      icon: const Icon(Icons.feedback_outlined),
+                      icon: const Icon(Icons.feedback_rounded),
                       label: const Text('提交反馈'),
                       selected: true,
                     ),
                     if (support.contact != null)
                       AppButton.withIcon(
                         onPressed: () => _open(context, ref, support.contact!),
-                        icon: const Icon(Icons.alternate_email),
+                        icon: const Icon(Icons.alternate_email_rounded),
                         label: const Text('联系开发者'),
                         tonal: true,
                       ),
                     if (support.help != null)
                       AppButton.withIcon(
                         onPressed: () => _open(context, ref, support.help!),
-                        icon: const Icon(Icons.help_outline),
+                        icon: const Icon(Icons.help_rounded),
                         label: const Text('帮助与下载'),
                         tonal: true,
                       ),

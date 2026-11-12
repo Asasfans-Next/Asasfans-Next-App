@@ -220,7 +220,7 @@ class ThemeToggleButton extends ConsumerWidget {
           child: FadeTransition(opacity: animation, child: child),
         ),
         child: Icon(
-          dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+          dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
           key: ValueKey(dark),
         ),
       ),

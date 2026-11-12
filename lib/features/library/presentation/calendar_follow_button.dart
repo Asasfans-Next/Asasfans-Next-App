@@ -78,7 +78,7 @@ class _CalendarFollowButtonState extends ConsumerState<CalendarFollowButton> {
           };
     final icon = Icon(
       state.hasError
-          ? Icons.refresh
+          ? Icons.refresh_rounded
           : starred
           ? Icons.star_rounded
           : Icons.star_outline_rounded,

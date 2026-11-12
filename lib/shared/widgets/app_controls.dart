@@ -223,7 +223,7 @@ class AppSegments<T> extends StatelessWidget {
             children: [
               Text(labelOf(selected)),
               const SizedBox(width: 8),
-              const Icon(Icons.expand_more),
+              const Icon(Icons.expand_more_rounded),
             ],
           ),
         );

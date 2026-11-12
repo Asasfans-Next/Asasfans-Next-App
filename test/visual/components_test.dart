@@ -51,7 +51,7 @@ void main() {
                 tooltip: '筛选',
                 filled: true,
                 onPressed: () {},
-                icon: const Badge(label: Text('2'), child: Icon(Icons.tune)),
+                icon: const Badge(label: Text('2'), child: Icon(Icons.tune_rounded)),
               ),
               AppChoice(
                 label: const Text('嘉然'),

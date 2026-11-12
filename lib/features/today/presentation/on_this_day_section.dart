@@ -77,7 +77,7 @@ class _OnThisDaySectionState extends ConsumerState<OnThisDaySection> {
                                 ref.read(onThisDaySortProvider.notifier).state =
                                     value,
                             leadingIcon: value == sort
-                                ? const Icon(Icons.check)
+                                ? const Icon(Icons.check_rounded)
                                 : null,
                             child: Text(switch (value) {
                               OnThisDaySort.hot => '综合热度',
@@ -88,7 +88,7 @@ class _OnThisDaySectionState extends ConsumerState<OnThisDaySection> {
                       ],
                       builder: (context, menu, _) => AppButton.withIcon(
                         tooltip: '历史排序',
-                        icon: const Icon(Icons.expand_more),
+                        icon: const Icon(Icons.expand_more_rounded),
                         label: Text(switch (sort) {
                           OnThisDaySort.hot => '综合',
                           OnThisDaySort.likes => '点赞',
@@ -105,12 +105,12 @@ class _OnThisDaySectionState extends ConsumerState<OnThisDaySection> {
                 AppButton.icon(
                   tooltip: '上一张历史',
                   onPressed: () => _move(-1),
-                  icon: const Icon(Icons.chevron_left),
+                  icon: const Icon(Icons.chevron_left_rounded),
                 ),
                 AppButton.icon(
                   tooltip: '下一张历史',
                   onPressed: () => _move(1),
-                  icon: const Icon(Icons.chevron_right),
+                  icon: const Icon(Icons.chevron_right_rounded),
                 ),
               ],
             ],

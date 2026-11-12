@@ -90,7 +90,7 @@ class _CalendarFollowsPageState extends ConsumerState<CalendarFollowsPage> {
           AppButton.icon(
             tooltip: '刷新当前日历',
             onPressed: _refreshing ? null : _refresh,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
           ),
         ],
       ),

@@ -466,7 +466,7 @@ class _NovelResults extends ConsumerWidget {
                           fontFeatures: AppTheme.tabular,
                         ),
                       ),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const Icon(Icons.chevron_right_rounded),
                     ),
                 ],
               ),

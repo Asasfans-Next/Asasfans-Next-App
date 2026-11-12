@@ -121,7 +121,7 @@ class _QuerySummaryState extends State<QuerySummary> {
                           ),
                           const SizedBox(width: 4),
                           Icon(
-                            Icons.close,
+                            Icons.close_rounded,
                             size: 14,
                             color: theme.colorScheme.onSurfaceVariant,
                           ),

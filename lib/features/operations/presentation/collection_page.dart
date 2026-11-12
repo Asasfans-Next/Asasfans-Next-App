@@ -146,7 +146,7 @@ class _FanartCollectionPageState extends ConsumerState<FanartCollectionPage> {
                                             ),
                                           ),
                                           child: Icon(
-                                            Icons.newspaper_outlined,
+                                            Icons.newspaper_rounded,
                                             size: 22,
                                             color: Theme.of(
                                               context,
@@ -175,7 +175,7 @@ class _FanartCollectionPageState extends ConsumerState<FanartCollectionPage> {
                                             collection.sourceUrl,
                                           ),
                                           icon: const Icon(
-                                            Icons.open_in_new,
+                                            Icons.open_in_new_rounded,
                                             size: 18,
                                           ),
                                           label: const Text('查看原帖'),
@@ -208,7 +208,7 @@ class _FanartCollectionPageState extends ConsumerState<FanartCollectionPage> {
                               textInputAction: TextInputAction.search,
                               decoration: const InputDecoration(
                                 hintText: '搜索物料或作者',
-                                prefixIcon: Icon(Icons.search),
+                                prefixIcon: Icon(Icons.search_rounded),
                               ),
                             ),
                             const SizedBox(height: 20),
@@ -391,7 +391,7 @@ class _CollectionCardState extends ConsumerState<_CollectionCard> {
                           ),
                           fit: BoxFit.contain,
                           errorBuilder: (_, _, _) =>
-                              const Icon(Icons.broken_image_outlined, size: 20),
+                              const Icon(Icons.broken_image_rounded, size: 20),
                         ),
                       ),
                     ),
@@ -424,7 +424,7 @@ class _CollectionCardState extends ConsumerState<_CollectionCard> {
                 if (images.isNotEmpty)
                   AppButton.withIcon(
                     onPressed: () => _openImages(images),
-                    icon: const Icon(Icons.zoom_in),
+                    icon: const Icon(Icons.zoom_in_rounded),
                     label: const Text('查看大图'),
                   ),
                 AppButton.withIcon(
@@ -453,7 +453,7 @@ class _CollectionCardState extends ConsumerState<_CollectionCard> {
                     channel: 'fanart',
                     query: {'collectionId': widget.collectionId},
                   ),
-                  icon: const Icon(Icons.open_in_new),
+                  icon: const Icon(Icons.open_in_new_rounded),
                   label: Text(entry.isVideo ? '看原视频' : '看原动态'),
                 ),
               ],

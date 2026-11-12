@@ -13,10 +13,10 @@ String ruleKindLabel(RuleKind kind) => switch (kind) {
   RuleKind.tag => '精确 Tag',
 };
 IconData ruleIcon(RuleKind kind) => switch (kind) {
-  RuleKind.content => Icons.hide_source,
-  RuleKind.creator => Icons.person_off_outlined,
-  RuleKind.word => Icons.text_fields,
-  RuleKind.tag => Icons.tag,
+  RuleKind.content => Icons.hide_source_rounded,
+  RuleKind.creator => Icons.person_off_rounded,
+  RuleKind.word => Icons.text_fields_rounded,
+  RuleKind.tag => Icons.tag_rounded,
 };
 String ruleScopeLabel(String scope) => switch (scope) {
   'bilibiliVideo' => 'B 站视频',

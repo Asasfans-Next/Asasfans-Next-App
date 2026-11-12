@@ -33,7 +33,7 @@ class CollectionsPage extends ConsumerWidget {
         actions: [
           AppButton.icon(
             tooltip: '新建收藏夹',
-            icon: const Icon(Icons.create_new_folder_outlined),
+            icon: const Icon(Icons.create_new_folder_rounded),
             onPressed: () async {
               final name = await requestLibraryName(context);
               if (name != null && context.mounted) {
@@ -53,12 +53,12 @@ class CollectionsPage extends ConsumerWidget {
           emptyHint: '在作品或视频上长按，选择“收藏”',
           itemBuilder: (context, folder) {
             return ListTile(
-              leading: const Icon(Icons.folder_outlined),
+              leading: const Icon(Icons.folder_rounded),
               title: Text(folder.name),
               subtitle: Text('${folder.count} 项'),
               onTap: () => context.push('/mine/saved/${folder.id}'),
               trailing: folder.isDefault
-                  ? const Icon(Icons.chevron_right)
+                  ? const Icon(Icons.chevron_right_rounded)
                   : PopupMenuButton<String>(
                       tooltip: '管理收藏夹',
                       itemBuilder: (_) => const [
@@ -237,7 +237,7 @@ class _LibraryHistoryPageState extends ConsumerState<LibraryHistoryPage> {
         actions: [
           AppButton.icon(
             tooltip: '清空当前历史',
-            icon: const Icon(Icons.delete_sweep_outlined),
+            icon: const Icon(Icons.delete_sweep_rounded),
             onPressed: records.items.isEmpty || records.loading
                 ? null
                 : () async {
@@ -407,8 +407,8 @@ class LibraryRecordTile extends StatelessWidget {
         child: image == null
             ? Icon(
                 item.kind == LibraryMediaKind.video
-                    ? Icons.play_circle_outline
-                    : Icons.article_outlined,
+                    ? Icons.play_circle_rounded
+                    : Icons.article_rounded,
               )
             : ClipRRect(
                 borderRadius: BorderRadius.circular(8),
@@ -417,7 +417,7 @@ class LibraryRecordTile extends StatelessWidget {
                   fit: BoxFit.cover,
                   cacheWidth: 200,
                   errorBuilder: (_, _, _) =>
-                      const Icon(Icons.broken_image_outlined),
+                      const Icon(Icons.broken_image_rounded),
                 ),
               ),
       ),
@@ -461,7 +461,7 @@ class SubscriptionsPage extends ConsumerWidget {
         actions: [
           AppButton.icon(
             tooltip: '添加 UP',
-            icon: const Icon(Icons.person_add_alt),
+            icon: const Icon(Icons.person_add_alt_rounded),
             onPressed: () async {
               final creator = await showDialog<LocalSubscription>(
                 context: context,
@@ -494,7 +494,7 @@ class SubscriptionsPage extends ConsumerWidget {
                 onForegroundImageError: creator.avatar == null
                     ? null
                     : (_, _) {},
-                child: const Icon(Icons.person_outline),
+                child: const Icon(Icons.person_rounded),
               ),
               title: Text(
                 creator.name.isEmpty ? 'UP ${creator.mid}' : creator.name,
@@ -505,7 +505,7 @@ class SubscriptionsPage extends ConsumerWidget {
                 children: [
                   AppButton.icon(
                     tooltip: '在 B 站打开 UP 主页',
-                    icon: const Icon(Icons.open_in_new),
+                    icon: const Icon(Icons.open_in_new_rounded),
                     onPressed: () async {
                       final opened = await ref
                           .read(externalLinkServiceProvider)
@@ -519,7 +519,7 @@ class SubscriptionsPage extends ConsumerWidget {
                   ),
                   AppButton.icon(
                     tooltip: '取消订阅',
-                    icon: const Icon(Icons.person_remove_outlined),
+                    icon: const Icon(Icons.person_remove_rounded),
                     onPressed: () async {
                       if (await confirmLibraryAction(context, '取消订阅此 UP？') &&
                           context.mounted) {

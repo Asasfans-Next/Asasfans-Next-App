@@ -36,7 +36,7 @@ class ContentActionsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AppButton.icon(
     tooltip: '收藏与稍后看',
-    icon: const Icon(Icons.bookmark_add_outlined),
+    icon: const Icon(Icons.bookmark_add_rounded),
     onPressed: () =>
         showContentActions(context, item, ruleSubject: ruleSubject),
   );
@@ -116,7 +116,7 @@ class _ContentActionsSheetState extends ConsumerState<ContentActionsSheet> {
                       child: Row(
                         children: [
                           Icon(
-                            Icons.check_circle_outline,
+                            Icons.check_circle_rounded,
                             size: 18,
                             color: Theme.of(context).colorScheme.primary,
                           ),
@@ -141,7 +141,7 @@ class _ContentActionsSheetState extends ConsumerState<ContentActionsSheet> {
                   children: [
                     ListTile(
                       title: const Text('稍后看'),
-                      leading: const Icon(Icons.watch_later_outlined),
+                      leading: const Icon(Icons.watch_later_rounded),
                       trailing: AppSwitch(
                         label: '稍后看',
                         value: state.later,
@@ -168,7 +168,7 @@ class _ContentActionsSheetState extends ConsumerState<ContentActionsSheet> {
                             tooltip: '重试订阅',
                             onPressed: () =>
                                 ref.invalidate(subscriptionProvider),
-                            icon: const Icon(Icons.refresh),
+                            icon: const Icon(Icons.refresh_rounded),
                           ),
                         ),
                         data: (subscribed) => ListTile(
@@ -177,7 +177,7 @@ class _ContentActionsSheetState extends ConsumerState<ContentActionsSheet> {
                                 ? '订阅 UP ${creator.mid}'
                                 : '订阅 ${creator.name}',
                           ),
-                          leading: const Icon(Icons.person_add_alt),
+                          leading: const Icon(Icons.person_add_alt_rounded),
                           trailing: AppSwitch(
                             label: '本地订阅',
                             value: subscribed,
@@ -203,7 +203,7 @@ class _ContentActionsSheetState extends ConsumerState<ContentActionsSheet> {
                       ),
                     ),
                     ListTile(
-                      leading: const Icon(Icons.block_outlined),
+                      leading: const Icon(Icons.block_rounded),
                       title: const Text('屏蔽'),
                       enabled: !_busy,
                       onTap: () async {
@@ -221,7 +221,7 @@ class _ContentActionsSheetState extends ConsumerState<ContentActionsSheet> {
                     ),
                     const Divider(),
                     ListTile(
-                      leading: const Icon(Icons.create_new_folder_outlined),
+                      leading: const Icon(Icons.create_new_folder_rounded),
                       title: const Text('新建收藏夹'),
                       enabled: !disabled,
                       onTap: () async {

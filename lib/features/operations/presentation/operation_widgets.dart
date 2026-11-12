@@ -78,7 +78,7 @@ class CampaignStrip extends ConsumerWidget {
                       controller.report('strip', item.id, 'click');
                       openOperation(context, ref, item.action!);
                     },
-                    icon: const Icon(Icons.arrow_forward),
+                    icon: const Icon(Icons.arrow_forward_rounded),
                     label: Text(item.buttonLabel),
                   ),
                   AppButton.icon(
@@ -95,7 +95,7 @@ class CampaignStrip extends ConsumerWidget {
                         }
                       }
                     },
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(Icons.close_rounded),
                   ),
                 ],
               ),
@@ -130,7 +130,7 @@ class CampaignShortcuts extends ConsumerWidget {
               openOperation(context, ref, item.action!);
             },
             icon: Icon(
-              Icons.auto_awesome_outlined,
+              Icons.auto_awesome_rounded,
               color: Theme.of(context).colorScheme.primary,
             ),
           ),

@@ -74,7 +74,7 @@ class _NovelFeedViewState extends ConsumerState<NovelFeedView>
         ? null
         : switch (state.status) {
             FeedStatus.failed => FeedMessage(
-              icon: Icons.cloud_off_outlined,
+              icon: Icons.cloud_off_rounded,
               text: state.failure?.message ?? '内容加载失败',
               failure: state.failure,
               onRetry: _controller.refresh,
@@ -189,7 +189,7 @@ class _NovelFiltersState extends ConsumerState<_NovelFilters> {
                             widget.onChanged(query.copyWith(keyword: keyword)),
                         filter: AppButton.icon(
                           tooltip: '筛选与排序',
-                          icon: const Icon(Icons.tune),
+                          icon: const Icon(Icons.tune_rounded),
                           selected: query != const NovelQuery(),
                           onPressed: () async {
                             if (wide) {

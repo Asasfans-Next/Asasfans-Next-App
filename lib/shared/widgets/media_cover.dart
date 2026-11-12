@@ -181,7 +181,7 @@ class MediaCover extends StatelessWidget {
     color: Theme.of(context).colorScheme.surfaceContainerHighest,
     child: Center(
       child: Icon(
-        video ? Icons.play_circle_outline : Icons.image_outlined,
+        video ? Icons.play_circle_rounded : Icons.image_rounded,
         color: Theme.of(context).colorScheme.outline,
         size: 30,
       ),

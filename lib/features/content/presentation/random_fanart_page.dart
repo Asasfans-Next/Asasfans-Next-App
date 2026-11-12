@@ -61,14 +61,14 @@ class RandomFanartButton extends StatelessWidget {
             fixedSize: WidgetStatePropertyAll(Size.square(height)),
           ),
           onPressed: open,
-          child: const Icon(Icons.shuffle, size: 20),
+          child: const Icon(Icons.shuffle_rounded, size: 20),
         ),
       );
     }
     return FilledButton.icon(
       style: style,
       onPressed: open,
-      icon: const Icon(Icons.shuffle, size: 18),
+      icon: const Icon(Icons.shuffle_rounded, size: 18),
       label: Text(label, maxLines: 1),
     );
   }
@@ -138,7 +138,7 @@ class _RandomFanartPageState extends ConsumerState<RandomFanartPage> {
             AppButton.icon(
               tooltip: '换一批',
               onPressed: state.isBusy ? null : _redraw,
-              icon: const Icon(Icons.shuffle),
+              icon: const Icon(Icons.shuffle_rounded),
             ),
           ],
         ),

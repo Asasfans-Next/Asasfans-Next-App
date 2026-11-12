@@ -33,7 +33,7 @@ class SavedContentPage extends ConsumerWidget {
           AppButton.icon(
             tooltip: '打开原站',
             onPressed: () => openContentSource(context, ref, item),
-            icon: const Icon(Icons.open_in_new),
+            icon: const Icon(Icons.open_in_new_rounded),
           ),
         ],
       ),
@@ -68,7 +68,7 @@ class SavedContentPage extends ConsumerWidget {
                         item,
                         returnTo: ReturnTarget.library,
                       ),
-                      icon: const Icon(Icons.smart_display_outlined),
+                      icon: const Icon(Icons.smart_display_rounded),
                       label: const Text('在 B 站观看'),
                     ),
                   ),

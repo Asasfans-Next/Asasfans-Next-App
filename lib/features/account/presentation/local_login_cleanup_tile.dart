@@ -12,7 +12,7 @@ class LocalLoginCleanupTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final account = ref.watch(accountControllerProvider);
     return ListTile(
-      leading: const Icon(Icons.no_accounts_outlined),
+      leading: const Icon(Icons.no_accounts_rounded),
       title: const Text('清除本地 B 站登录信息'),
       subtitle: Text(
         account.failure?.message ??

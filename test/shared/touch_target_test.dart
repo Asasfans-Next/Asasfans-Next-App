@@ -18,7 +18,7 @@ void main() {
           AppButton.icon(
             tooltip: '刷新',
             onPressed: () => taps++,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
           ),
         ),
       );
@@ -66,7 +66,7 @@ void main() {
           AppButton.icon(
             tooltip: '刷新',
             onPressed: () {},
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
           ),
         ),
       );

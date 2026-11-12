@@ -47,12 +47,12 @@ class SavedChannelBar extends ConsumerWidget {
             await _open(context, ref);
             if (context.mounted) MenuController.maybeOf(context)?.close();
           },
-          leadingIcon: const Icon(Icons.bookmarks_outlined),
+          leadingIcon: const Icon(Icons.bookmarks_rounded),
           child: const Text('保存频道'),
         )
       : AppButton.icon(
           tooltip: '保存频道',
-          icon: const Icon(Icons.bookmarks_outlined),
+          icon: const Icon(Icons.bookmarks_rounded),
           onPressed: () => _open(context, ref),
         );
 
@@ -69,13 +69,13 @@ class SavedChannelBar extends ConsumerWidget {
                 AppButton.icon(
                   tooltip: '关闭频道',
                   onPressed: () => Navigator.pop(dialogContext),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(Icons.close_rounded),
                 ),
               ],
             ),
             children: [
               ListTile(
-                leading: const Icon(Icons.bookmark_add_outlined),
+                leading: const Icon(Icons.bookmark_add_rounded),
                 title: const Text('保存当前筛选'),
                 onTap: () => Navigator.pop(dialogContext, (null, false)),
               ),
@@ -85,7 +85,7 @@ class SavedChannelBar extends ConsumerWidget {
                   title: Text(libraryError(channels.error!)),
                   trailing: AppButton.icon(
                     tooltip: '重试频道',
-                    icon: const Icon(Icons.refresh),
+                    icon: const Icon(Icons.refresh_rounded),
                     onPressed: () =>
                         ref.invalidate(savedChannelsProvider(feed)),
                   ),
@@ -97,7 +97,7 @@ class SavedChannelBar extends ConsumerWidget {
                   onTap: () => Navigator.pop(dialogContext, (channel, false)),
                   trailing: AppButton.icon(
                     tooltip: '删除频道「${channel.name}」',
-                    icon: const Icon(Icons.delete_outline),
+                    icon: const Icon(Icons.delete_rounded),
                     onPressed: () =>
                         Navigator.pop(dialogContext, (channel, true)),
                   ),

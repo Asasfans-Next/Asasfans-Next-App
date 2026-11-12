@@ -332,7 +332,7 @@ class _PlayerContent extends ConsumerWidget {
                 tonal: true,
                 onPressed: () =>
                     openMusicSearch(context, ref, track, replay: false),
-                icon: const Icon(Icons.search),
+                icon: const Icon(Icons.search_rounded),
                 label: const Text('搜切片'),
               ),
             ),
@@ -341,7 +341,7 @@ class _PlayerContent extends ConsumerWidget {
                 tonal: true,
                 onPressed: () =>
                     openMusicSearch(context, ref, track, replay: true),
-                icon: const Icon(Icons.video_library_outlined),
+                icon: const Icon(Icons.video_library_rounded),
                 label: const Text('搜录播'),
               ),
             ),

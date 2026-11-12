@@ -37,7 +37,7 @@ class _HorizontalChoicesState extends State<HorizontalChoices> {
       ),
       AppButton.icon(
         tooltip: '滚动筛选项',
-        icon: const Icon(Icons.chevron_right),
+        icon: const Icon(Icons.chevron_right_rounded),
         onPressed: () {
           if (!_scroll.hasClients) return;
           final p = _scroll.position;

@@ -63,7 +63,7 @@ class MusicStudioButton extends ConsumerWidget {
       }
     }
 
-    const icon = Icon(Icons.open_in_new, size: 18);
+    const icon = Icon(Icons.open_in_new_rounded, size: 18);
     return compact
         ? AppButton.icon(tooltip: '打开录音棚', onPressed: open, icon: icon)
         : AppButton.withIcon(
@@ -311,7 +311,7 @@ class MusicSleepButton extends StatelessWidget {
             ? AppButton.icon(
                 tooltip: '定时停止',
                 onPressed: toggle,
-                icon: const Icon(Icons.bedtime_outlined),
+                icon: const Icon(Icons.bedtime_rounded),
               )
             : AppButton.withIcon(
                 onPressed: toggle,
@@ -818,7 +818,7 @@ class MusicSongTile extends ConsumerWidget {
                         children: [
                           if (selected) ...[
                             Icon(
-                              Icons.graphic_eq,
+                              Icons.graphic_eq_rounded,
                               size: 18,
                               color: colors.primary,
                             ),
@@ -897,7 +897,7 @@ class MusicSongTile extends ConsumerWidget {
                           ),
                         );
                       },
-                      icon: const Icon(Icons.more_horiz),
+                      icon: const Icon(Icons.more_horiz_rounded),
                     ),
                   ),
                 const SizedBox(width: 4),
@@ -1001,26 +1001,26 @@ class _SongMenu extends ConsumerWidget {
   Widget _menu(BuildContext context, WidgetRef ref, bool hidden) => MenuAnchor(
     menuChildren: [
       MenuItemButton(
-        leadingIcon: const Icon(Icons.open_in_new),
+        leadingIcon: const Icon(Icons.open_in_new_rounded),
         onPressed: () =>
             unawaited(openMusicSearch(context, ref, track, replay: false)),
         child: const Text('去 B 站搜这首'),
       ),
       MenuItemButton(
-        leadingIcon: const Icon(Icons.playlist_play),
+        leadingIcon: const Icon(Icons.playlist_play_rounded),
         onPressed: () => unawaited(
           ref.read(musicAudioHandlerProvider).enqueue(track, next: true),
         ),
         child: const Text('下一首播放'),
       ),
       MenuItemButton(
-        leadingIcon: const Icon(Icons.playlist_add),
+        leadingIcon: const Icon(Icons.playlist_add_rounded),
         onPressed: () =>
             unawaited(ref.read(musicAudioHandlerProvider).enqueue(track)),
         child: const Text('加入队列'),
       ),
       MenuItemButton(
-        leadingIcon: const Icon(Icons.today_outlined),
+        leadingIcon: const Icon(Icons.today_rounded),
         // The day as the catalogue lists it, starting from this song.
         onPressed: hidden
             ? null
@@ -1075,13 +1075,13 @@ class _SongMenu extends ConsumerWidget {
         },
       ),
       MenuItemButton(
-        leadingIcon: const Icon(Icons.video_library_outlined),
+        leadingIcon: const Icon(Icons.video_library_rounded),
         onPressed: () =>
             unawaited(openMusicSearch(context, ref, track, replay: true)),
         child: const Text('搜这天的录播'),
       ),
       MenuItemButton(
-        leadingIcon: const Icon(Icons.event_note_outlined),
+        leadingIcon: const Icon(Icons.event_note_rounded),
         // The catalogue's day in the calendar, over any sheet it is in.
         onPressed: () {
           final day = musicLocalDay(track.date);
@@ -1106,7 +1106,7 @@ class _SongMenu extends ConsumerWidget {
           final progress = downloads.progressOf(track.id);
           if (progress != null) {
             return MenuItemButton(
-              leadingIcon: const Icon(Icons.close),
+              leadingIcon: const Icon(Icons.close_rounded),
               onPressed: () => downloads.cancel(track.id),
               child: Text('取消下载 ${(progress * 100).round()}%'),
             );
@@ -1114,7 +1114,7 @@ class _SongMenu extends ConsumerWidget {
           final saved = downloads.of(track.id) != null;
           return MenuItemButton(
             leadingIcon: Icon(
-              saved ? Icons.delete_outline : Icons.download_rounded,
+              saved ? Icons.delete_rounded : Icons.download_rounded,
             ),
             onPressed: !downloads.loaded
                 ? null
@@ -1209,7 +1209,7 @@ class _MusicQueueState extends State<MusicQueue> {
                   AppButton.icon(
                     tooltip: '移出队列',
                     onPressed: () => handler.removeTrack(index),
-                    icon: const Icon(Icons.close, size: 18),
+                    icon: const Icon(Icons.close_rounded, size: 18),
                   ),
                   ReorderableDragStartListener(
                     index: at,

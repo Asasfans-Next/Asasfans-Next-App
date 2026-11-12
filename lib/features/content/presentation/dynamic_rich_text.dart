@@ -74,7 +74,7 @@ class DynamicRichText extends StatelessWidget {
                         fit: BoxFit.contain,
                         semanticLabel: label,
                         errorBuilder: (_, _, _) => asset == null
-                            ? const Icon(Icons.broken_image_outlined, size: 24)
+                            ? const Icon(Icons.broken_image_rounded, size: 24)
                             : Image.asset(
                                 asset,
                                 width: 32,

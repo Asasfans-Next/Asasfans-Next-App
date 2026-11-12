@@ -41,11 +41,11 @@ class MinePage extends ConsumerWidget {
 
   static const _library = [
     ('收藏', 'saved', AppIcons.saved),
-    ('稍后看', 'later', Icons.watch_later_outlined),
-    ('历史记录', 'history', Icons.history),
-    ('继续观看', 'continue', Icons.play_circle_outline),
+    ('稍后看', 'later', Icons.watch_later_rounded),
+    ('历史记录', 'history', Icons.history_rounded),
+    ('继续观看', 'continue', Icons.play_circle_rounded),
     ('时间书签', 'bookmarks', AppIcons.bookmark),
-    ('应用内更新', 'updates', Icons.notifications_none),
+    ('应用内更新', 'updates', Icons.notifications_none_rounded),
   ];
 
   /// Each entry's badge takes one of the support colours in turn, so a
@@ -83,10 +83,10 @@ class MinePage extends ConsumerWidget {
           final manage = _Group(
             title: '管理',
             children: links(const [
-              ('订阅管理', 'subscriptions', Icons.person_add_alt),
-              ('关注日程', 'calendar-follows', Icons.event_available_outlined),
-              ('内容规则', 'rules', Icons.filter_alt_outlined),
-              ('备份与恢复', 'backup', Icons.backup_outlined),
+              ('订阅管理', 'subscriptions', Icons.person_add_alt_rounded),
+              ('关注日程', 'calendar-follows', Icons.event_available_rounded),
+              ('内容规则', 'rules', Icons.filter_alt_rounded),
+              ('备份与恢复', 'backup', Icons.backup_rounded),
             ]),
           );
           final app = _Group(
@@ -97,13 +97,13 @@ class MinePage extends ConsumerWidget {
               if (Platform.isAndroid) const ReturnEntryTile(),
               _Link(
                 label: '设置',
-                icon: Icons.tune,
+                icon: Icons.tune_rounded,
                 onTap: () => context.go('/mine/settings'),
               ),
               // A text way into the tools, beside the floating button.
               _Link(
                 label: '工具与相关站点',
-                icon: Icons.handyman_outlined,
+                icon: Icons.handyman_rounded,
                 tone: 'A-SOUL',
                 onTap: () => showToolsSheet(context),
               ),
@@ -111,14 +111,14 @@ class MinePage extends ConsumerWidget {
               const _AnnouncementLink(),
               _Link(
                 label: '反馈与帮助',
-                icon: Icons.feedback_outlined,
+                icon: Icons.feedback_rounded,
                 tone: '乃琳',
                 onTap: () => context.go('/mine/support'),
               ),
               // Who made it, whom it thanks, and the licences, on one page.
               _Link(
                 label: '关于',
-                icon: Icons.info_outline,
+                icon: Icons.info_rounded,
                 tone: '嘉然',
                 onTap: () => context.go('/mine/about'),
               ),
@@ -148,7 +148,7 @@ class MinePage extends ConsumerWidget {
                     AppButton.icon(
                       tooltip: '设置',
                       onPressed: () => context.go('/mine/settings'),
-                      icon: const Icon(Icons.settings_outlined),
+                      icon: const Icon(Icons.settings_rounded),
                     ),
                   ],
                 ),
@@ -273,7 +273,7 @@ class _LibraryGrid extends StatelessWidget {
                             ToneBadge(icon: icon, member: tone, size: 40),
                             const Spacer(),
                             Icon(
-                              Icons.chevron_right,
+                              Icons.chevron_right_rounded,
                               size: 20,
                               color: colors.onSurfaceVariant,
                             ),
@@ -407,8 +407,8 @@ class _RecentSection extends ConsumerWidget {
                                   child: item.body.isEmpty
                                       ? Icon(
                                           item.kind == LibraryMediaKind.video
-                                              ? Icons.play_circle_outline
-                                              : Icons.article_outlined,
+                                              ? Icons.play_circle_rounded
+                                              : Icons.article_rounded,
                                           color: theme.colorScheme.outline,
                                         )
                                       : Padding(
@@ -454,7 +454,7 @@ class _ReleaseLink extends ConsumerWidget {
     final newer = check?.valueOrNull;
     return _Link(
       label: '检查更新',
-      icon: Icons.system_update_outlined,
+      icon: Icons.system_update_rounded,
       tone: newer == null ? null : '嘉然',
       detail: switch (check) {
         AsyncLoading() => '正在检查…',
@@ -475,7 +475,7 @@ class _AnnouncementLink extends ConsumerWidget {
     final unread = ref.read(operationsProvider.notifier).unread;
     return _Link(
       label: '公告',
-      icon: Icons.campaign_outlined,
+      icon: Icons.campaign_rounded,
       tone: '贝拉',
       detail: unread == 0 ? null : '$unread 条未读',
       highlight: unread > 0,
@@ -490,7 +490,7 @@ class _Link extends StatelessWidget {
     required this.icon,
     required this.onTap,
     this.tone,
-    this.trailing = Icons.chevron_right,
+    this.trailing = Icons.chevron_right_rounded,
     this.detail,
     this.highlight = false,
   });
@@ -534,7 +534,7 @@ class _Link extends StatelessWidget {
                 ),
               Icon(
                 trailing,
-                size: trailing == Icons.chevron_right ? 20 : 17,
+                size: trailing == Icons.chevron_right_rounded ? 20 : 17,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ],
@@ -579,7 +579,7 @@ class SettingsPage extends StatelessWidget {
                       );
                       final on = state.values.musicLoudnessEnabled;
                       return ListTile(
-                        leading: const Icon(Icons.graphic_eq),
+                        leading: const Icon(Icons.graphic_eq_rounded),
                         title: const Text('响度均衡'),
                         onTap: state.canEdit
                             ? () => controller.setMusicLoudnessEnabled(!on)
@@ -603,7 +603,7 @@ class SettingsPage extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 child: _Link(
                   label: '免责声明',
-                  icon: Icons.info_outline,
+                  icon: Icons.info_rounded,
                   onTap: () => context.go('/mine/settings/disclaimer'),
                 ),
               ),
@@ -671,7 +671,7 @@ class AboutPage extends ConsumerWidget {
           label: entry.$1,
           icon: entry.$3,
           tone: MinePage.tones[index % MinePage.tones.length],
-          trailing: Icons.open_in_new,
+          trailing: Icons.open_in_new_rounded,
           onTap: () => open(entry.$2),
         ),
     ];
@@ -693,16 +693,16 @@ class AboutPage extends ConsumerWidget {
                 _Group(
                   title: '作者 · LEN5010',
                   children: rows(const [
-                    ('GitHub 主页', 'https://github.com/LEN5010', Icons.code),
+                    ('GitHub 主页', 'https://github.com/LEN5010', Icons.code_rounded),
                     (
                       '哔哩哔哩主页',
                       'https://space.bilibili.com/107261543',
-                      Icons.live_tv_outlined,
+                      Icons.live_tv_rounded,
                     ),
                     (
                       '项目仓库',
                       'https://github.com/LEN5010/Asasfans-Next',
-                      Icons.source_outlined,
+                      Icons.source_rounded,
                     ),
                   ]),
                 ),
@@ -713,18 +713,18 @@ class AboutPage extends ConsumerWidget {
                     (
                       '原项目 A-SoulFan/as-as-fans',
                       'https://github.com/A-SoulFan/as-as-fans',
-                      Icons.history_edu_outlined,
+                      Icons.history_edu_rounded,
                     ),
                     (
                       'jiarandiana0307 维护的 Fork（2025）',
                       'https://github.com/jiarandiana0307/as-as-fans',
-                      Icons.fork_right,
+                      Icons.fork_right_rounded,
                     ),
-                    ('枝江站', 'https://asoul.love/', Icons.favorite_border),
+                    ('枝江站', 'https://asoul.love/', Icons.favorite_rounded),
                     (
                       'ASOUL 录音棚',
                       'https://studio.asoul.us.kg/',
-                      Icons.mic_none_outlined,
+                      Icons.mic_none_rounded,
                     ),
                   ]),
                 ),
@@ -734,7 +734,7 @@ class AboutPage extends ConsumerWidget {
                   children: [
                     _Link(
                       label: '开源许可',
-                      icon: Icons.gavel_outlined,
+                      icon: Icons.gavel_rounded,
                       onTap: () => showLicensePage(
                         context: context,
                         applicationName: 'Asasfans Next',

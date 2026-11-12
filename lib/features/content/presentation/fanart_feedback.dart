@@ -13,7 +13,7 @@ class FanartFeedbackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AppButton.icon(
     tooltip: '反馈问题',
-    icon: const Icon(Icons.help_outline, size: 18),
+    icon: const Icon(Icons.help_rounded, size: 18),
     onPressed: () async {
       final submitted = await showDialog<bool>(
         context: context,

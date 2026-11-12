@@ -206,7 +206,7 @@ class _DynamicFeedViewState extends ConsumerState<DynamicFeedView>
         ? null
         : switch (state.status) {
             FeedStatus.failed => FeedMessage(
-              icon: Icons.cloud_off_outlined,
+              icon: Icons.cloud_off_rounded,
               text: state.failure?.message ?? '内容加载失败',
               failure: state.failure,
               onRetry: _controller.refresh,
@@ -327,7 +327,7 @@ class _DynamicFilterBarState extends ConsumerState<_DynamicFilterBar> {
                             tooltip: '筛选与排序',
                             selected:
                                 _expanded || query != const DynamicQuery(),
-                            icon: const Icon(Icons.tune),
+                            icon: const Icon(Icons.tune_rounded),
                             onPressed: () async {
                               if (wide) {
                                 setState(() => _expanded = !_expanded);
@@ -365,7 +365,7 @@ class _DynamicFilterBarState extends ConsumerState<_DynamicFilterBar> {
                                 : ref
                                       .read(dynamicFeedControllerProvider)
                                       .refresh,
-                            leadingIcon: const Icon(Icons.refresh),
+                            leadingIcon: const Icon(Icons.refresh_rounded),
                             child: const Text('刷新'),
                           ),
                         ],
@@ -374,7 +374,7 @@ class _DynamicFilterBarState extends ConsumerState<_DynamicFilterBar> {
                           filled: true,
                           onPressed: () =>
                               menu.isOpen ? menu.close() : menu.open(),
-                          icon: const Icon(Icons.more_horiz),
+                          icon: const Icon(Icons.more_horiz_rounded),
                         ),
                       ),
                     ],
@@ -591,7 +591,7 @@ class _DynamicFilterPanelState extends ConsumerState<_DynamicFilterPanel> {
                       AnimatedRotation(
                         turns: _moreOpen ? .5 : 0,
                         duration: appMotion(context, AppTokens.controlMotion),
-                        child: const Icon(Icons.expand_more),
+                        child: const Icon(Icons.expand_more_rounded),
                       ),
                     ],
                   ),
@@ -642,7 +642,7 @@ class _DynamicFilterPanelState extends ConsumerState<_DynamicFilterPanel> {
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.date_range_outlined),
+                    Icon(Icons.date_range_rounded),
                     SizedBox(width: 8),
                     Text('选择日期'),
                   ],
@@ -655,7 +655,7 @@ class _DynamicFilterPanelState extends ConsumerState<_DynamicFilterPanel> {
               if (_draft.from != null || _draft.to != null)
                 AppButton.icon(
                   tooltip: '清除日期',
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(Icons.close_rounded),
                   onPressed: () => setState(
                     () => _draft = _draft.copyWith(clearRange: true),
                   ),

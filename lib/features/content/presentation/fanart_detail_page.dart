@@ -390,7 +390,7 @@ class _ActionBar extends StatelessWidget {
               child: AppButton.withIcon(
                 filled: true,
                 onPressed: onViewer,
-                icon: const Icon(Icons.photo_library_outlined),
+                icon: const Icon(Icons.photo_library_rounded),
                 label: Text(
                   count > 1 ? '看原图 · $count 张' : '看原图',
                   maxLines: 1,
@@ -410,7 +410,7 @@ class _ActionBar extends StatelessWidget {
                 ),
               ),
               onPressed: onSource,
-              icon: const Icon(Icons.open_in_new, size: 18),
+              icon: const Icon(Icons.open_in_new_rounded, size: 18),
               label: Text(
                 item.identity.source == ContentSource.doubanTopic
                     ? '去豆瓣看原帖'
@@ -571,7 +571,7 @@ class _ImageGrid extends StatelessWidget {
                           errorBuilder: (_, _, _) => ColoredBox(
                             color: theme.colorScheme.surfaceContainerHigh,
                             child: Icon(
-                              Icons.broken_image_outlined,
+                              Icons.broken_image_rounded,
                               color: theme.colorScheme.outline,
                             ),
                           ),
@@ -824,7 +824,7 @@ class _DetailImageState extends State<_DetailImage> {
                   child: AppButton.withIcon(
                     filled: true,
                     onPressed: widget.onTap,
-                    icon: const Icon(Icons.unfold_more, size: 18),
+                    icon: const Icon(Icons.unfold_more_rounded, size: 18),
                     label: const Text('看完整长图'),
                   ),
                 ),

@@ -134,7 +134,7 @@ class _LibraryPagedListState<T> extends State<LibraryPagedList<T>> {
                           )
                         : state.items.isEmpty
                         ? FeedMessage(
-                            icon: Icons.inbox_outlined,
+                            icon: Icons.inbox_rounded,
                             text: widget.empty,
                             detail: widget.emptyHint,
                           )

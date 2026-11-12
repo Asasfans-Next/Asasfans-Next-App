@@ -79,7 +79,7 @@ class MainAccountCard extends ConsumerWidget {
                     button
                   else if (!login)
                     Icon(
-                      Icons.chevron_right,
+                      Icons.chevron_right_rounded,
                       size: 20,
                       color: colors.onSurfaceVariant,
                     ),
@@ -122,7 +122,7 @@ class AccountAvatar extends StatelessWidget {
         ),
         child: initial == null
             ? Icon(
-                Icons.person_outline,
+                Icons.person_rounded,
                 size: size * .5,
                 color: theme.colorScheme.onSurfaceVariant,
               )

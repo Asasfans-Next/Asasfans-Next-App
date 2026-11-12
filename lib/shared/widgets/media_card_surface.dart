@@ -226,6 +226,6 @@ class MediaMoreButton extends StatelessWidget {
   Widget build(BuildContext context) => AppButton.icon(
     tooltip: '更多操作',
     onPressed: onPressed,
-    icon: const Icon(Icons.more_horiz, size: 20),
+    icon: const Icon(Icons.more_horiz_rounded, size: 20),
   );
 }

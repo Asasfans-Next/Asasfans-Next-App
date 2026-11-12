@@ -264,7 +264,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                         AnimatedRotation(
                           turns: _moreOpen ? .5 : 0,
                           duration: appMotion(context, AppTokens.controlMotion),
-                          child: const Icon(Icons.expand_more, size: 18),
+                          child: const Icon(Icons.expand_more_rounded, size: 18),
                         ),
                       ],
                     ),
@@ -318,7 +318,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                               for (final year in [null, ...years])
                                 MenuItemButton(
                                   trailingIcon: year == _query.year
-                                      ? const Icon(Icons.check, size: 18)
+                                      ? const Icon(Icons.check_rounded, size: 18)
                                       : null,
                                   onPressed: () => _apply(
                                     year == null
@@ -346,7 +346,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                                         : '${_query.year} 年',
                                   ),
                                   const SizedBox(width: 2),
-                                  const Icon(Icons.expand_more, size: 18),
+                                  const Icon(Icons.expand_more_rounded, size: 18),
                                 ],
                               ),
                             ),
@@ -384,7 +384,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                       selected: _query.ranked,
                       onPressed: () =>
                           _apply(_query.copyWith(ranked: !_query.ranked)),
-                      icon: const Icon(Icons.leaderboard_outlined),
+                      icon: const Icon(Icons.leaderboard_rounded),
                       label: const Text('唱得最多'),
                     ),
                   ],
@@ -679,7 +679,7 @@ class _TitleTile extends StatelessWidget {
                 tooltip: '播放所有版本',
                 onPressed: onPlay,
                 icon: Icon(
-                  playing ? Icons.graphic_eq : Icons.play_circle_outline,
+                  playing ? Icons.graphic_eq_rounded : Icons.play_circle_rounded,
                   color: playing ? colors.primary : null,
                 ),
               ),
