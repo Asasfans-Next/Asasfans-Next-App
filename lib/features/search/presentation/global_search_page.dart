@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/app_tokens.dart';
+import '../../../core/time/local_date_provider.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
@@ -18,6 +20,9 @@ import '../../content/domain/dynamic_repository.dart';
 import '../../content/domain/fanart_repository.dart';
 import '../../content/presentation/dynamic_card.dart';
 import '../../content/presentation/fanart_card.dart';
+import '../../calendar/domain/calendar_event.dart';
+import '../../../core/time/calendar_time.dart';
+import '../../calendar/presentation/calendar_event_widgets.dart';
 import '../../content/presentation/fanart_detail_page.dart';
 import '../../handoff/domain/return_context.dart';
 import '../../library/application/content_snapshots.dart';
@@ -31,9 +36,9 @@ import '../../rules/application/feed_visibility.dart';
 import '../../rules/presentation/rule_filter_scope.dart';
 import '../application/search_providers.dart';
 
-/// One field over 二创, 动态, 小说 and 歌回: the first results of each, in
-/// that order, each with a way on to its own channel. Videos are left out:
-/// their index cannot search titles.
+/// One field over 二创, 动态, 小说, 歌回 and 日程: the first results of each,
+/// in that order, each with a way on to its own channel. Videos are left
+/// out: their index cannot search titles.
 class GlobalSearchPage extends ConsumerStatefulWidget {
   const GlobalSearchPage({super.key});
   @override
@@ -85,7 +90,7 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
                   onSubmitted: _search,
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
-                    hintText: '搜索二创、动态、小说和歌回',
+                    hintText: '搜索二创、动态、小说、歌回和日程',
                     filled: true,
                     counterText: '',
                     prefixIcon: const Icon(AppIcons.search, size: 20),
@@ -129,6 +134,7 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
               _DynamicResults(keyword: _keyword),
               _NovelResults(keyword: _keyword),
               _SongResults(keyword: _keyword),
+              _EventResults(keyword: _keyword),
             ],
           ],
         ),
@@ -145,6 +151,7 @@ class _Group extends StatelessWidget {
     required this.builder,
     required this.onRetry,
     this.count,
+    this.countLabel,
     this.onAll,
   });
   final String title;
@@ -152,6 +159,9 @@ class _Group extends StatelessWidget {
   final Widget Function() builder;
   final VoidCallback onRetry;
   final int? count;
+
+  /// In place of [count], when what was found is only the first of more.
+  final String? countLabel;
   final VoidCallback? onAll;
 
   @override
@@ -167,7 +177,7 @@ class _Group extends StatelessWidget {
         children: [
           SectionHeading(
             title: title,
-            caption: count == null ? null : '$count',
+            caption: countLabel ?? (count == null ? null : '$count'),
             action: onAll == null ? null : '查看全部',
             onAction: onAll,
           ),
@@ -446,6 +456,95 @@ class _SongResults extends ConsumerWidget {
                 ),
               ),
           ],
+        );
+      },
+    );
+  }
+}
+
+/// Calendar events kept on the device, latest first: a few, then all of
+/// what was found on request.
+class _EventResults extends ConsumerStatefulWidget {
+  const _EventResults({required this.keyword});
+  final String keyword;
+  @override
+  ConsumerState<_EventResults> createState() => _EventResultsState();
+}
+
+class _EventResultsState extends ConsumerState<_EventResults> {
+  static const _few = 6;
+  bool _all = false;
+
+  static int _year(CalendarEvent event) =>
+      CalendarTime.dayOf(event.start, allDay: event.allDay).year;
+
+  @override
+  void didUpdateWidget(_EventResults old) {
+    super.didUpdateWidget(old);
+    if (old.keyword != widget.keyword) _all = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final events = ref.watch(searchEventsProvider(widget.keyword));
+    final found = events.valueOrNull?.length;
+    return _Group(
+      title: '日程',
+      value: events,
+      count: found,
+      countLabel: found == searchEventLimit ? '$found+' : null,
+      onRetry: () => ref.invalidate(searchEventsProvider(widget.keyword)),
+      builder: () {
+        final list = events.requireValue;
+        if (list.isEmpty) return const _Nothing();
+        final now = ref.watch(currentTimeProvider)();
+        final today = ref.watch(localDateProvider);
+        final shown = _all ? list : list.take(_few).toList();
+        return Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: AppTokens.readingWidth),
+            child: AppCard(
+              padding: const EdgeInsets.all(6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Another year than this one is named once, over its
+                  // events, so every row keeps the same short date.
+                  for (final (index, event) in shown.indexed) ...[
+                    if (_year(event) case final year
+                        when index == 0
+                            ? year != today.year
+                            : year != _year(shown[index - 1]))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 10, 10, 2),
+                        child: Text(
+                          '$year 年',
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                                fontFeatures: AppTheme.tabular,
+                              ),
+                        ),
+                      ),
+                    CalendarAgendaRow(
+                      event: event,
+                      showDay: true,
+                      today: today,
+                      now: now,
+                    ),
+                  ],
+                  if (shown.length < list.length)
+                    AppButton(
+                      onPressed: () => setState(() => _all = true),
+                      child: Text('显示全部 ${list.length} 场'),
+                    ),
+                ],
+              ),
+            ),
+          ),
         );
       },
     );

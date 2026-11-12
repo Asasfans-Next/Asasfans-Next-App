@@ -1,6 +1,9 @@
+import 'package:asasfans_next/app/providers.dart';
+import 'package:asasfans_next/features/calendar/application/calendar_follow_selection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../visual/visual_fixture.dart';
 import '../visual/visual_harness.dart';
 
 void main() {
@@ -32,5 +35,36 @@ void main() {
     await settleVisual(tester);
     expect(find.widgetWithText(TextField, '晴天'), findsOneWidget);
     expect(find.text('小幸运'), findsNothing);
+  });
+
+  testVisual('search lists matching calendar events from the device', (
+    tester,
+  ) async {
+    final container = await pumpVisualApp(
+      tester,
+      view: VisualView.phone,
+      location: '/search',
+    );
+    await tester.runAsync(
+      () => container
+          .read(calendarEventStoreProvider)
+          .writeSnapshot(
+            container.read(appEnvironmentProvider).calendarUrl,
+            fixtureEvents,
+            DateTime.utc(2026, 9, 1),
+          ),
+    );
+    await tester.enterText(find.byType(TextField), '嘉然');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settleVisual(tester);
+    await tester.scrollUntilVisible(
+      find.text('嘉然 · 周六晚间杂谈'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await settleVisual(tester);
+    expect(find.textContaining(RegExp('^日程')), findsOneWidget);
+    expect(find.text('贝拉 · 舞蹈直播（改期）'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -38,6 +38,43 @@ void main() {
   tearDown(() => db.close());
 
   test(
+    'search finds titles in any case, latest first, gone ones left out',
+    () async {
+      CalendarEvent titled(String uid, String title, int day) => CalendarEvent(
+        uid: uid,
+        title: title,
+        start: DateTime.utc(2026, 10, day, 12),
+        end: DateTime.utc(2026, 10, day, 14),
+        allDay: false,
+      );
+      await store.writeSnapshot(_calendar, [
+        titled('a', '嘉然 · Diana 歌会', 10),
+        titled('b', '乃琳 · 夜谈', 12),
+        titled('c', '嘉然 · diana 杂谈', 14),
+        titled('d', '嘉然 · DIANA 生日会', 30),
+      ], _now);
+      // The last one is in the future and missing from the next snapshot.
+      await store.writeSnapshot(_calendar, [
+        titled('a', '嘉然 · Diana 歌会', 10),
+        titled('b', '乃琳 · 夜谈', 12),
+        titled('c', '嘉然 · diana 杂谈', 14),
+      ], _now.add(const Duration(minutes: 1)));
+      Future<List<String>> find(String keyword, {int limit = 50}) async => [
+        for (final event in await store.searchEvents(
+          _calendar,
+          keyword,
+          limit: limit,
+        ))
+          event.uid,
+      ];
+      expect(await find('dIaNa'), ['c', 'a']);
+      expect(await find('夜谈'), ['b']);
+      expect(await find('嘉然', limit: 1), ['c']);
+      expect(await find('贝拉'), isEmpty);
+    },
+  );
+
+  test(
     'snapshot retains past events, marks missing future events and restores reappearing identities',
     () async {
       final past = _event('past', _now.subtract(const Duration(days: 7)));

@@ -1,5 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/providers.dart';
+import '../../calendar/application/calendar_follow_selection.dart';
+import '../../calendar/domain/calendar_event.dart';
 import '../../content/application/content_providers.dart';
 import '../../content/domain/dynamic_repository.dart';
 import '../../content/domain/fanart_repository.dart';
@@ -68,6 +71,20 @@ final searchSongsProvider = Provider.autoDispose
             ],
           );
     });
+
+/// Calendar events kept on the device whose title holds the keyword,
+/// latest first; at most [searchEventLimit].
+final searchEventsProvider = FutureProvider.autoDispose
+    .family<List<CalendarEvent>, String>(
+      (ref, keyword) => ref
+          .watch(calendarEventStoreProvider)
+          .searchEvents(
+            ref.watch(appEnvironmentProvider).calendarUrl,
+            keyword,
+            limit: searchEventLimit,
+          ),
+    );
+const searchEventLimit = 50;
 
 /// What was searched in this run, newest first.
 final recentSearchesProvider = StateProvider<List<String>>((ref) => const []);

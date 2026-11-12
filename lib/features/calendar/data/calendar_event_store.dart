@@ -131,6 +131,24 @@ class SqliteCalendarEventStore {
     return List.unmodifiable(rows.map(_event));
   }
 
+  /// Events whose title holds [keyword], latest first: at most [limit].
+  Future<List<CalendarEvent>> searchEvents(
+    Uri calendar,
+    String keyword, {
+    int limit = 50,
+  }) async {
+    final rows = (await _db.batch([
+      SqlStatement(
+        '''SELECT * FROM calendar_events WHERE calendar=? AND gone_at IS NULL
+      AND instr(lower(title),lower(?))>0
+      ORDER BY start_ms DESC,uid,recurrence_id LIMIT ?''',
+        [calendar.toString(), keyword, limit],
+        true,
+      ),
+    ])).single;
+    return List.unmodifiable(rows.map(_event));
+  }
+
   Future<void> writeSnapshot(
     Uri calendar,
     List<CalendarEvent> events,
