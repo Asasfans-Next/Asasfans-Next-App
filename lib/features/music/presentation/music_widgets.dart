@@ -642,7 +642,8 @@ Future<void> downloadMusic(
   MusicDownloads downloads,
   MusicTrack track,
 ) async {
-  final messenger = ScaffoldMessenger.maybeOf(context);
+  // A card gone by now still has its song saved, without a word.
+  final messenger = context.mounted ? ScaffoldMessenger.maybeOf(context) : null;
   final failure = await downloads.download(track);
   if (failure != null) {
     messenger?.showSnackBar(SnackBar(content: Text(failure)));
@@ -655,6 +656,7 @@ Future<void> deleteMusicDownload(
   MusicDownloads downloads,
   MusicTrack track,
 ) async {
+  if (!context.mounted) return;
   final messenger = ScaffoldMessenger.maybeOf(context);
   final confirmed = await showDialog<bool>(
     context: context,

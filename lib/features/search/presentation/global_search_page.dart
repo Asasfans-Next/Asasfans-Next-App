@@ -70,10 +70,14 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
         searchNovelsProvider(keyword),
         searchEventsProvider(keyword),
       ]) {
-        if (ref.read(provider).hasError) ref.invalidate(provider);
+        // Only a group already read: reading one would start its search.
+        if (ref.exists(provider) && ref.read(provider).hasError) {
+          ref.invalidate(provider);
+        }
       }
       // 歌回 reads the song list; its retry reads that again too.
-      if (ref.read(musicCatalogProvider).hasError) {
+      if (ref.exists(musicCatalogProvider) &&
+          ref.read(musicCatalogProvider).hasError) {
         ref.invalidate(musicCatalogProvider);
       }
     }
