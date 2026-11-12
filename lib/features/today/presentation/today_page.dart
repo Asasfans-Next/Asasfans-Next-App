@@ -648,12 +648,7 @@ class _MusicSection extends ConsumerWidget {
                   : _MusicDay(
                       session: sessions.first,
                       // This day in earlier years, newest first.
-                      anniversaries: sessions.where((session) {
-                        final day = musicLocalDay(session.date);
-                        return session.date.year < today.year &&
-                            day.month == today.month &&
-                            day.day == today.day;
-                      }).toList(),
+                      anniversaries: musicEarlierYears(sessions, today),
                     );
             },
           ),

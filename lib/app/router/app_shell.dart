@@ -188,10 +188,15 @@ class _AppShellState extends ConsumerState<AppShell>
 
   /// The section's own tab again, on its main page: every list on screen
   /// that has been scrolled goes back to its top. Hidden sections and
-  /// channels keep their tickers off, which is how they are told apart.
+  /// channels keep their tickers off, which is how they are told apart; a
+  /// channel on its way out ignores taps.
   void _scrollToTop() {
     final lists = <ScrollPosition>[];
     void visit(Element element) {
+      // A list that takes no taps, such as a channel still fading out, is
+      // not on screen as far as the user is concerned.
+      final widget = element.widget;
+      if (widget is IgnorePointer && widget.ignoring) return;
       if (element is StatefulElement &&
           element.state is ScrollableState &&
           TickerMode.getValuesNotifier(element).value.enabled) {

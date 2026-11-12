@@ -46,6 +46,25 @@ void main() {
     );
   });
 
+  testVisual('a channel still leaving keeps its place', (tester) async {
+    await pumpVisualApp(tester, view: VisualView.phone, location: '/content');
+    ScrollPosition list() =>
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+    await settleVisual(tester);
+    final fanart = list().pixels;
+    expect(fanart, greaterThan(0));
+
+    visualRouter(tester).go('/content/videos');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(find.text('内容').last);
+    await settleVisual(tester);
+    visualRouter(tester).go('/content/fanart');
+    await settleVisual(tester);
+    expect(list().pixels, fanart);
+  });
+
   testVisual('a keyboard picks sections and opens search', (tester) async {
     // Reset in the body: the binding checks it before tear-downs run.
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;

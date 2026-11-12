@@ -22,8 +22,10 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   }) : _offline = offline ?? _none;
   final MusicStreamRepository _streams;
 
-  /// Told of each song as it begins to play, not of reloads after a fault.
+  /// Told of each song once the engine really plays it: once per load, not
+  /// again for a reload after a fault, a pause or a seek.
   final void Function(MusicTrack track)? onPlay;
+  String? _playedId;
 
   /// A saved copy of a song, played instead of its stream.
   final MusicDownload? Function(String id) _offline;
@@ -137,6 +139,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         audioPipeline: audio.AudioPipeline(androidAudioEffects: [?_enhancer]),
       );
       _subscriptions.add(_player.playbackEventStream.listen((_) => _publish()));
+      _subscriptions.add(_player.playingStream.listen((_) => _publish()));
       _subscriptions.add(
         _player.positionStream.listen((_) => notifyListeners()),
       );
@@ -290,7 +293,10 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     bool resume = true,
   }) async {
     final generation = ++_generation;
-    if (!retry) _retried = false;
+    if (!retry) {
+      _retried = false;
+      _playedId = null;
+    }
     _resumeAt = null;
     _holdPlay = false;
     for (var skipped = 0; ; skipped++) {
@@ -309,7 +315,6 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       _loading = false;
       switch (outcome) {
         case _Open.playing:
-          if (resume && !retry && !_holdPlay) onPlay?.call(song);
           _holdPlay = false;
           _publish();
           return;
@@ -573,6 +578,15 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
 
   void _publish() {
     if (_disposed) return;
+    final song = current;
+    if (song != null &&
+        !_loading &&
+        playing &&
+        _engine?.processingState == audio.ProcessingState.ready &&
+        _playedId != song.id) {
+      _playedId = song.id;
+      onPlay?.call(song);
+    }
     playbackState.add(
       PlaybackState(
         controls: [

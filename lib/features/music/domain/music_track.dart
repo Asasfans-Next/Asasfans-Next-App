@@ -88,6 +88,21 @@ DateTime musicLocalDay(DateTime date, {Duration? offset}) {
   return DateTime.utc(local.year, local.month, local.day);
 }
 
+/// The sessions sung on [today]'s month and day in an earlier year, both
+/// read as days on the device ([offset] stands in for its zone in tests).
+List<MusicSession> musicEarlierYears(
+  Iterable<MusicSession> sessions,
+  DateTime today, {
+  Duration? offset,
+}) => [
+  for (final session in sessions)
+    if (musicLocalDay(session.date, offset: offset) case final day
+        when day.year < today.year &&
+            day.month == today.month &&
+            day.day == today.day)
+      session,
+];
+
 /// Two 歌回 are the same song when their titles match, ignoring case and
 /// spaces.
 String musicTitleKey(String title) =>

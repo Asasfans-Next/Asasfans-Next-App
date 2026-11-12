@@ -385,6 +385,35 @@ void main() {
     expect(at(-12), DateTime.utc(2026, 9, 5));
   });
 
+  test('earlier years compare the device day, year included', () {
+    MusicSession day(DateTime date) => musicSessions([
+      MusicTrack(
+        id: '$date',
+        date: date,
+        title: '晴天',
+        members: const ['嘉然'],
+        duration: const Duration(minutes: 3),
+        status: '完整',
+      ),
+    ]).single;
+    final sessions = [
+      day(DateTime(2025, 12, 31)),
+      day(DateTime(2024, 12, 31)),
+      day(DateTime(2024, 1, 1)),
+    ];
+    List<int> years(int hours) => [
+      for (final session in musicEarlierYears(
+        sessions,
+        DateTime(2026, 1, 1),
+        offset: Duration(hours: hours),
+      ))
+        session.date.year,
+    ];
+    // At UTC+14 the last evening of 2025 is already 2026-01-01 there.
+    expect(years(14), [2024]);
+    expect(years(8), [2024]);
+  });
+
   test('songs merge by title, the most often sung first', () {
     MusicTrack song(String id, DateTime date, String title) => MusicTrack(
       id: id,
