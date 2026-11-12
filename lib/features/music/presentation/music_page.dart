@@ -10,6 +10,7 @@ import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../../../shared/widgets/page_heading.dart';
+import '../../../shared/widgets/keyword_marks.dart';
 import '../../content/presentation/content_images.dart';
 import '../../content/presentation/content_search_control.dart';
 import '../../library/application/library_providers.dart';
@@ -457,6 +458,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                                 const SizedBox(height: 8),
                             itemBuilder: (context, index) => _TitleTile(
                               rank: index + 1,
+                              keyword: _query.keyword,
                               title: _titles[index],
                               playing: _titles[index].versions.any(
                                 (track) => track.id == currentId,
@@ -472,6 +474,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                                 const SizedBox(height: 8),
                             itemBuilder: (context, index) => MusicSongTile(
                               track: _shown[index],
+                              keyword: _query.keyword,
                               selected: _shown[index].id == currentId,
                               // On through the list as it is shown.
                               onPlay: () => unawaited(
@@ -602,11 +605,13 @@ class _TitleTile extends StatelessWidget {
     required this.title,
     required this.playing,
     required this.onPlay,
+    this.keyword,
   });
   final int rank;
   final MusicTitle title;
   final bool playing;
   final VoidCallback onPlay;
+  final String? keyword;
 
   @override
   Widget build(BuildContext context) {
@@ -647,8 +652,12 @@ class _TitleTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title.title,
+                    Text.rich(
+                      keywordMarks(
+                        title.title,
+                        keyword,
+                        TextStyle(color: colors.primary),
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleMedium?.copyWith(
