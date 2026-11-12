@@ -35,6 +35,20 @@ class MusicFavoritesPage extends ConsumerWidget {
               .read(musicAudioHandlerProvider)
               .playTracks(tracks, shuffle: shuffle);
         });
+    final batch = ref.watch(musicDownloadsProvider.select((d) => d.batch));
+    // Every kept song not saved yet, one at a time; the run belongs to the
+    // downloads, so leaving the page does not stop it.
+    Future<void> downloadAll() => libraryAction(context, () async {
+      final kept = await ref
+          .read(libraryRepositoryProvider)
+          .musicFavorites(limit: count ?? 0);
+      final problem = await ref.read(musicDownloadsProvider).downloadAll(kept);
+      if (problem != null && context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(problem)));
+      }
+    });
     final tracks = [for (final item in state.items) item.track];
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -96,6 +110,22 @@ class MusicFavoritesPage extends ConsumerWidget {
                                   icon: const Icon(Icons.shuffle_rounded),
                                   label: const Text('随机播放'),
                                 ),
+                                if (batch case (:final done, :final total))
+                                  AppButton.withIcon(
+                                    tonal: true,
+                                    onPressed: ref
+                                        .read(musicDownloadsProvider)
+                                        .cancelAll,
+                                    icon: const Icon(Icons.close_rounded),
+                                    label: Text('取消下载 $done/$total'),
+                                  )
+                                else
+                                  AppButton.withIcon(
+                                    tonal: true,
+                                    onPressed: () => unawaited(downloadAll()),
+                                    icon: const Icon(Icons.download_rounded),
+                                    label: const Text('下载全部'),
+                                  ),
                               ],
                             ),
                           ],

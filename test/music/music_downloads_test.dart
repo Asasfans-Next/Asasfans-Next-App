@@ -1,0 +1,118 @@
+import 'dart:async';
+
+import 'package:asasfans_next/features/music/application/music_downloads.dart';
+import 'package:asasfans_next/features/music/data/music_download_store.dart';
+import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
+import 'package:asasfans_next/features/music/domain/music_track.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+MusicTrack _song(String id) => MusicTrack(
+  id: id,
+  date: DateTime(2026, 10, 15),
+  title: '歌$id',
+  members: const ['嘉然'],
+  duration: const Duration(minutes: 3),
+  status: '完整',
+);
+
+/// Saves in memory; a song in [failing] fails as a dropped connection does,
+/// and [gate] holds each save until it completes.
+class _Store extends MusicDownloadStore {
+  _Store({this.failing = const {}}) : super(Dio(), () => throw StateError(''));
+  final Set<String> failing;
+  final saved = <String>[];
+  Completer<void>? gate;
+
+  @override
+  Future<List<MusicDownload>> list() async => const [];
+
+  @override
+  Future<MusicDownload> save(
+    MusicTrack track,
+    MusicStream stream, {
+    CancelToken? cancel,
+    void Function(int received, int total)? onProgress,
+  }) async {
+    if (gate case final gate?) {
+      await Future.any([gate.future, cancel!.whenCancel]);
+      if (cancel.isCancelled) {
+        throw DioException.requestCancelled(
+          requestOptions: RequestOptions(),
+          reason: null,
+        );
+      }
+    }
+    if (failing.contains(track.id)) {
+      throw DioException.connectionError(
+        requestOptions: RequestOptions(),
+        reason: 'offline',
+      );
+    }
+    saved.add(track.id);
+    return MusicDownload(
+      track: track,
+      path: '/${track.id}.mp3',
+      gain: 0,
+      bytes: 4,
+      savedAt: DateTime(2026, 11, 11),
+    );
+  }
+}
+
+/// The service serves every song but those in [missing].
+class _Streams extends MusicStreamRepository {
+  _Streams({this.missing = const {}}) : super(Dio());
+  final Set<String> missing;
+  @override
+  Future<MusicStream?> resolve(String id) async => missing.contains(id)
+      ? null
+      : MusicStream(
+          Uri.parse('https://example.com/$id.mp3'),
+          0,
+          DateTime(2100),
+        );
+  @override
+  void invalidate(String id) {}
+}
+
+void main() {
+  test('download all saves the rest one by one and passes over missing '
+      'songs', () async {
+    final store = _Store();
+    final downloads = MusicDownloads(store, _Streams(missing: {'2'}));
+    addTearDown(downloads.dispose);
+    await downloads.download(_song('1'));
+    final problem = await downloads.downloadAll([
+      for (final id in ['1', '2', '3', '4']) _song(id),
+    ]);
+    expect(store.saved, ['1', '3', '4']);
+    expect(problem, '1 首暂时无法下载，已跳过');
+    expect(downloads.batch, isNull);
+  });
+
+  test('a failed request stops the rest', () async {
+    final store = _Store(failing: {'2'});
+    final downloads = MusicDownloads(store, _Streams());
+    addTearDown(downloads.dispose);
+    final problem = await downloads.downloadAll([
+      for (final id in ['1', '2', '3']) _song(id),
+    ]);
+    expect(store.saved, ['1']);
+    expect(problem, '「歌2」下载失败，请检查网络');
+  });
+
+  test('cancelling stops the song under way and the rest', () async {
+    final store = _Store()..gate = Completer<void>();
+    final downloads = MusicDownloads(store, _Streams());
+    addTearDown(downloads.dispose);
+    final run = downloads.downloadAll([_song('1'), _song('2')]);
+    await pumpEventQueue();
+    expect(downloads.batch, (done: 0, total: 2));
+    downloads.cancelAll();
+    expect(await run, isNull);
+    expect(store.saved, isEmpty);
+    expect(downloads.batch, isNull);
+    expect(downloads.of('1'), isNull);
+  });
+}

@@ -48,19 +48,77 @@ class MusicDownloads extends ChangeNotifier {
     _notify();
   }
 
+  /// Songs of a [downloadAll] still to go: how many are done of how many.
+  ({int done, int total})? get batch => _batch;
+  ({int done, int total})? _batch;
+  bool _batchCancelled = false;
+  String? _batchCurrent;
+
   /// Saves [track]. Returns why it failed, or null once saved or cancelled.
-  Future<String?> download(MusicTrack track) async {
+  Future<String?> download(MusicTrack track) async =>
+      (await _save(track)).message;
+
+  /// Saves each of [tracks] not saved yet, one after another, so the
+  /// service is not asked for many at once. A song the service will not
+  /// serve is passed over; a failed request stops the rest, as an offline
+  /// queue would only fail again. Returns why it stopped or what was
+  /// passed over, or null.
+  Future<String?> downloadAll(List<MusicTrack> tracks) async {
+    if (_batch != null) return null;
+    await load();
+    final todo = [
+      for (final track in tracks)
+        if (!_done.containsKey(track.id)) track,
+    ];
+    if (todo.isEmpty) return null;
+    _batch = (done: 0, total: todo.length);
+    _notify();
+    var passed = 0;
+    try {
+      for (final track in todo) {
+        if (_batchCancelled || _disposed) return null;
+        _batchCurrent = track.id;
+        final (:message, :fatal) = await _save(track);
+        if (fatal) return message;
+        if (message != null) passed++;
+        _batch = (done: _batch!.done + 1, total: todo.length);
+        _notify();
+      }
+      return passed == 0 ? null : '$passed 首暂时无法下载，已跳过';
+    } finally {
+      _batch = null;
+      _batchCancelled = false;
+      _batchCurrent = null;
+      _notify();
+    }
+  }
+
+  /// Stops a [downloadAll], the song under way included; what was saved
+  /// stays.
+  void cancelAll() {
+    if (_batch == null) return;
+    _batchCancelled = true;
+    if (_batchCurrent case final id?) cancel(id);
+  }
+
+  /// Why [track] was not saved, and whether that would stop any other song
+  /// from saving too.
+  Future<({String? message, bool fatal})> _save(MusicTrack track) async {
     final id = track.id;
     // The listing clears unfinished files, so it runs before any download.
     await load();
-    if (_failed) return '无法读取本机已下载的歌';
-    if (_done.containsKey(id) || _progress.containsKey(id)) return null;
+    if (_failed) return (message: '无法读取本机已下载的歌', fatal: true);
+    if (_done.containsKey(id) || _progress.containsKey(id)) {
+      return (message: null, fatal: false);
+    }
     final cancel = _cancels[id] = CancelToken();
     _progress[id] = 0;
     _notify();
     try {
       final stream = await _streams.resolve(id);
-      if (stream == null) return '「${track.title}」暂时无法下载';
+      if (stream == null) {
+        return (message: '「${track.title}」暂时无法下载', fatal: false);
+      }
       var shown = 0;
       _done[id] = await _store.save(
         track,
@@ -75,13 +133,13 @@ class MusicDownloads extends ChangeNotifier {
           _notify();
         },
       );
-      return null;
+      return (message: null, fatal: false);
     } on DioException catch (error) {
-      if (CancelToken.isCancel(error)) return null;
+      if (CancelToken.isCancel(error)) return (message: null, fatal: false);
       _streams.invalidate(id);
-      return '「${track.title}」下载失败，请检查网络';
+      return (message: '「${track.title}」下载失败，请检查网络', fatal: true);
     } on Object {
-      return '「${track.title}」下载失败';
+      return (message: '「${track.title}」下载失败', fatal: true);
     } finally {
       _progress.remove(id);
       _cancels.remove(id);
