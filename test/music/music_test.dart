@@ -378,6 +378,16 @@ void main() {
     expect(musicOfStream(tracks, start: evening, members: ['心宜']), isEmpty);
   });
 
+  test('a catalogue day lands on the local day of its Beijing evening', () {
+    final day = DateTime(2026, 9, 5);
+    DateTime at(int hours) =>
+        musicLocalDay(day, offset: Duration(hours: hours));
+    expect(at(8), DateTime.utc(2026, 9, 5));
+    expect(at(-8), DateTime.utc(2026, 9, 5));
+    expect(at(14), DateTime.utc(2026, 9, 6));
+    expect(at(-12), DateTime.utc(2026, 9, 5));
+  });
+
   test('songs merge by title, the most often sung first', () {
     MusicTrack song(String id, DateTime date, String title) => MusicTrack(
       id: id,

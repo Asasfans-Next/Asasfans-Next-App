@@ -122,6 +122,7 @@ void _keepQueue(Ref ref, MusicAudioHandler handler, MusicQueueStore store) {
   var revision = handler.queueRevision;
   var index = handler.index;
   var playing = handler.playing;
+  var position = handler.position;
   var savedAt = DateTime.now();
   var writing = Future<void>.value();
   void save() {
@@ -141,11 +142,15 @@ void _keepQueue(Ref ref, MusicAudioHandler handler, MusicQueueStore store) {
   void changed() {
     final moved = handler.queueRevision != revision || handler.index != index;
     final paused = playing && !handler.playing;
+    // While paused the position only moves by a seek.
+    final sought = !handler.playing && handler.position != position;
     revision = handler.queueRevision;
     index = handler.index;
     playing = handler.playing;
+    position = handler.position;
     if (moved ||
         paused ||
+        sought ||
         (playing &&
             DateTime.now().difference(savedAt) > const Duration(seconds: 30))) {
       save();

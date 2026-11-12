@@ -1016,11 +1016,7 @@ class _SongMenu extends ConsumerWidget {
         leadingIcon: const Icon(Icons.event_note_outlined),
         // The catalogue's day in the calendar, over any sheet it is in.
         onPressed: () {
-          final day = DateTime.utc(
-            track.date.year,
-            track.date.month,
-            track.date.day,
-          );
+          final day = musicLocalDay(track.date);
           ref.read(visibleMonthProvider.notifier).state = DateTime.utc(
             day.year,
             day.month,

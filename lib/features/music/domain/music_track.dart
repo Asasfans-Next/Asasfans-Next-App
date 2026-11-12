@@ -78,6 +78,16 @@ List<MusicTrack> musicOfStream(
   ];
 }
 
+/// The device-local day a catalogue day falls on, as a UTC-carried date.
+/// The catalogue gives each song its Beijing day without a time; streams
+/// are mostly in the Beijing evening, so 20:00 that day stands for when it
+/// was sung. [offset] replaces the device's own zone, for tests.
+DateTime musicLocalDay(DateTime date, {Duration? offset}) {
+  final evening = DateTime.utc(date.year, date.month, date.day, 12);
+  final local = offset == null ? evening.toLocal() : evening.add(offset);
+  return DateTime.utc(local.year, local.month, local.day);
+}
+
 /// Two 歌回 are the same song when their titles match, ignoring case and
 /// spaces.
 String musicTitleKey(String title) =>

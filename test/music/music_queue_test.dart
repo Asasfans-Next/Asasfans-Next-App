@@ -52,6 +52,13 @@ void main() {
     expect(handler.position, Duration.zero);
     await store.write(handler.tracks, handler.index, handler.position);
     expect(file.existsSync(), isFalse);
+
+    // A file read late does not bring back a queue cleared meanwhile.
+    final late = MusicAudioHandler(MusicStreamRepository(Dio()));
+    addTearDown(late.dispose);
+    await late.clear();
+    late.restore(saved.tracks, index: saved.index, at: saved.at);
+    expect(late.current, isNull);
   });
 
   testWidgets('the sleep timer runs out once and can wait for the song', (

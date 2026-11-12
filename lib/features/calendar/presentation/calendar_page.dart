@@ -1083,9 +1083,7 @@ class _DaySongs extends ConsumerWidget {
     final more = ref.watch(musicMoreMembersProvider);
     final songs = [
       for (final track in catalog?.tracks ?? const <MusicTrack>[])
-        if (track.date.year == day.year &&
-            track.date.month == day.month &&
-            track.date.day == day.day &&
+        if (musicLocalDay(track.date) == day &&
             (more || !track.hasMoreMembers))
           track,
     ];
