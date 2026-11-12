@@ -5,6 +5,7 @@ import 'package:asasfans_next/core/platform/external_link_service.dart';
 import 'package:asasfans_next/core/time/local_date_provider.dart';
 import 'package:asasfans_next/features/calendar/application/calendar_providers.dart';
 import 'package:asasfans_next/features/calendar/domain/calendar_event.dart';
+import 'package:asasfans_next/features/calendar/presentation/calendar_event_widgets.dart';
 import 'package:asasfans_next/features/calendar/presentation/calendar_page.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
 import 'package:flutter/material.dart';
@@ -215,7 +216,11 @@ void main() {
       links.opened.single.queryParameters['keyword'],
       '直播录像 嘉然 ${beijing.year}.${beijing.month}',
     );
-    expect(find.text('打开原站'), findsOneWidget);
+    // Room for both: side by side.
+    expect(
+      tester.getCenter(find.text('打开原站')).dy,
+      tester.getCenter(find.text('搜录播')).dy,
+    );
 
     // One still to come has nothing to search for yet.
     await tester.tap(find.byTooltip('关闭日程'));
@@ -226,6 +231,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('打开原站'), findsOneWidget);
     expect(find.text('搜录播'), findsNothing);
+  });
+
+  testWidgets('a narrow window with large text stacks the two ways out', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 1400);
+    final start = DateTime(2026, 9, 20, 20).toUtc();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...offlineLibrary(),
+          currentTimeProvider.overrideWithValue(
+            () => DateTime(2026, 9, 21, 12).toUtc(),
+          ),
+          calendarRepositoryProvider.overrideWithValue(_StubRepository()),
+        ],
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: CalendarEventDetail(
+              event: CalendarEvent(
+                uid: '1',
+                title: '嘉然杂谈',
+                start: start,
+                end: start.add(const Duration(hours: 2)),
+                allDay: false,
+                sourceUrl: Uri.parse('https://live.bilibili.com/22637261'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getCenter(find.text('打开原站')).dy,
+      greaterThan(tester.getCenter(find.text('搜录播')).dy),
+    );
   });
 
   testWidgets('an all-day event is kept and labelled, not filtered away', (

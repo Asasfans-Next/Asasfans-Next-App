@@ -755,31 +755,51 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
                           ),
                         ),
                       ),
-                    Row(
-                      spacing: 12,
-                      children: [
-                        if (replay != null)
-                          Expanded(
-                            child: AppButton.withIcon(
-                              tonal: true,
-                              icon: const Icon(
-                                Icons.video_library_outlined,
-                                size: 18,
+                    // Side by side while both fit; one over the other
+                    // in a narrow window or with large text.
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final stacked =
+                            constraints.maxWidth <
+                            MediaQuery.textScalerOf(context).scale(280);
+                        Widget fill(Widget button) =>
+                            stacked ? button : Expanded(child: button);
+                        return Flex(
+                          direction: stacked ? Axis.vertical : Axis.horizontal,
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: stacked
+                              ? CrossAxisAlignment.stretch
+                              : CrossAxisAlignment.center,
+                          spacing: stacked ? 8 : 12,
+                          children: [
+                            if (replay != null)
+                              fill(
+                                AppButton.withIcon(
+                                  tonal: true,
+                                  icon: const Icon(
+                                    Icons.video_library_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('搜录播'),
+                                  onPressed: _opening
+                                      ? null
+                                      : () => _open(replay),
+                                ),
                               ),
-                              label: const Text('搜录播'),
-                              onPressed: _opening ? null : () => _open(replay),
-                            ),
-                          ),
-                        if (event.sourceUrl case final source?)
-                          Expanded(
-                            child: AppButton.withIcon(
-                              selected: true,
-                              icon: const Icon(Icons.open_in_new, size: 18),
-                              label: const Text('打开原站'),
-                              onPressed: _opening ? null : () => _open(source),
-                            ),
-                          ),
-                      ],
+                            if (event.sourceUrl case final source?)
+                              fill(
+                                AppButton.withIcon(
+                                  selected: true,
+                                  icon: const Icon(Icons.open_in_new, size: 18),
+                                  label: const Text('打开原站'),
+                                  onPressed: _opening
+                                      ? null
+                                      : () => _open(source),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ),
