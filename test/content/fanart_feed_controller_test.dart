@@ -303,6 +303,18 @@ void main() {
     expect(controller.state.status, FeedStatus.failed);
     expect(controller.state.failure?.kind, ApiFailureKind.offline);
     expect(controller.state.isEmptyResult, isFalse);
+
+    // Submitting the same search again tries again; once it has loaded,
+    // the same search does nothing.
+    final again = controller.applyQuery(controller.state.query);
+    expect(repository.calls, hasLength(2));
+    repository.pending.last.complete(
+      FanartPage(items: [_item('1')], snapshotId: 's'),
+    );
+    await again;
+    expect(controller.state.items, hasLength(1));
+    await controller.applyQuery(controller.state.query);
+    expect(repository.calls, hasLength(2));
   });
 
   test('dispose cancels the in-flight request instead of emitting', () async {

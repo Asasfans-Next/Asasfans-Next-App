@@ -94,7 +94,10 @@ class CommunityFeedController extends ChangeNotifier {
 
   Future<void> applyQuery(CommunityVideoQuery query) {
     if (_disposed) return Future.value();
-    if (query == _state.query && _state.status != FeedStatus.idle) {
+    // The same query again is a retry once its first page failed.
+    if (query == _state.query &&
+        _state.status != FeedStatus.idle &&
+        _state.status != FeedStatus.failed) {
       return Future.value();
     }
     _emit(

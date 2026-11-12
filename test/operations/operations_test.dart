@@ -65,6 +65,45 @@ Map<String, dynamic> _policy([String platform = 'android']) => {
 };
 
 void main() {
+  testWidgets('an important announcement that ends while another is open '
+      'is passed over', (tester) async {
+    final db = MemoryLocalDatabase();
+    var now = DateTime.utc(2026, 10, 21);
+    final repository = OperationsFixture(
+      db,
+      value: emptyOperations()
+        ..['announcements'] = [
+          {..._notice('n1'), 'important': true},
+          {
+            ..._notice('n2'),
+            'important': true,
+            'endsAt': '2026-10-21T01:00:00Z',
+          },
+        ],
+    )..failReadWrites = true;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...offlineTodayOverrides(),
+          currentTimeProvider.overrideWithValue(() => now),
+          operationsRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const AsasfansApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('正文 n1'), findsWidgets);
+    // The clock moves past n2's end before the state's own tick does.
+    now = DateTime.utc(2026, 10, 21, 2);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    // No dialog for n2, and the loop let the frame through.
+    expect(find.text('关闭'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await db.close();
+  });
+
   testWidgets(
     'important announcements still open when saving read marks fails',
     (tester) async {
@@ -181,6 +220,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('跳过 5'), findsOneWidget);
       await tester.tap(find.text('跳过 5'));
+      // Animations turned off halfway through the fade still let it go.
+      await tester.pump(const Duration(milliseconds: 100));
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
       await tester.pumpAndSettle();
       expect(find.textContaining('跳过'), findsNothing);
       expect(repository.events, [

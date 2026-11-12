@@ -123,7 +123,10 @@ class FanartFeedController extends ChangeNotifier {
   /// query are dropped immediately because they no longer match the filters.
   Future<void> applyQuery(FanartQuery query) {
     if (_disposed) return Future.value();
-    if (query == _state.query && _state.status != FeedStatus.idle) {
+    // The same query again is a retry once its first page failed.
+    if (query == _state.query &&
+        _state.status != FeedStatus.idle &&
+        _state.status != FeedStatus.failed) {
       return Future.value();
     }
     _emit(FanartFeedState(query: query, status: FeedStatus.loadingFirstPage));

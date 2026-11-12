@@ -123,6 +123,49 @@ void main() {
     }
   });
 
+  testWidgets('the search words come back with the list after a retry', (
+    tester,
+  ) async {
+    final json = _collection();
+    for (final entry in json['entries'] as List) {
+      entry['images'] = <String>[];
+      entry['previews'] = <Object>[];
+    }
+    var fail = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          collectionProvider('test').overrideWith((ref) async {
+            if (fail) throw const ApiFailure(ApiFailureKind.offline);
+            return CollectionRepository.decode(json);
+          }),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const FanartCollectionPage(collectionId: 'test'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '没有这个词');
+    await tester.pumpAndSettle();
+    expect(find.text('物料 0'), findsOneWidget);
+    fail = true;
+    ProviderScope.containerOf(
+      tester.element(find.byType(FanartCollectionPage)),
+    ).invalidate(collectionProvider('test'));
+    await tester.pumpAndSettle();
+    expect(find.text('重试'), findsOneWidget);
+    fail = false;
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(find.text('物料 0'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller?.text,
+      '没有这个词',
+    );
+  });
+
   for (final width in [360.0, 1100.0]) {
     testWidgets('collection filters and search fit a $width page', (
       tester,

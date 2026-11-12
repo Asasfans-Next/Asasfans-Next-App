@@ -27,6 +27,15 @@ class FanartCollectionPage extends ConsumerStatefulWidget {
 class _FanartCollectionPageState extends ConsumerState<FanartCollectionPage> {
   String _group = '';
   String _query = '';
+  // Kept here: a failed refresh replaces the list, field included, and the
+  // words must come back with it.
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -181,6 +190,7 @@ class _FanartCollectionPageState extends ConsumerState<FanartCollectionPage> {
                             ),
                             const SizedBox(height: 16),
                             TextField(
+                              controller: _search,
                               onChanged: (value) =>
                                   setState(() => _query = value),
                               textInputAction: TextInputAction.search,

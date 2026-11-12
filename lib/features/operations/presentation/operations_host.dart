@@ -89,6 +89,9 @@ class _OperationsHostState extends ConsumerState<OperationsHost> {
         }
       }
       if (!mounted) return;
+      // Out of time by the clock though not yet by the state (its next
+      // tick is still to come): passed over now, looked at on that tick.
+      final passed = <String>{};
       while (mounted) {
         final latest = ref.read(operationsProvider);
         if (_policy(latest)?.requires(currentVersion) ?? false) return;
@@ -97,22 +100,19 @@ class _OperationsHostState extends ConsumerState<OperationsHost> {
               (item) =>
                   item.important &&
                   !controller.read(item.id) &&
-                  !_presentedAnnouncements.contains(item.id),
+                  !_presentedAnnouncements.contains(item.id) &&
+                  !passed.contains(item.id),
             )
             .firstOrNull;
         if (item == null) break;
         final context = _navigationContext;
         if (context == null || !context.mounted) return;
-        if (mounted &&
-            context.mounted &&
-            item.activeAt(controller.clock()) &&
-            ref
-                .read(operationsProvider)
-                .announcements
-                .any((current) => current.id == item.id)) {
-          _presentedAnnouncements.add(item.id);
-          await showAnnouncement(context, ref, item);
+        if (!item.activeAt(controller.clock())) {
+          passed.add(item.id);
+          continue;
         }
+        _presentedAnnouncements.add(item.id);
+        await showAnnouncement(context, ref, item);
         if (!mounted) return;
       }
       if (!_releaseChecked &&
@@ -601,10 +601,11 @@ class _SplashView extends StatelessWidget {
         ],
       ),
     );
-    if (!animate) return view;
+    // The same builder with animations off, so a fade cut short by turning
+    // them off still ends and removes the poster.
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: leaving ? 0 : 1),
-      duration: AppTokens.controlMotion,
+      duration: animate ? AppTokens.controlMotion : Duration.zero,
       curve: leaving ? AppCurves.exit : AppCurves.enter,
       onEnd: () {
         if (leaving) onGone();
