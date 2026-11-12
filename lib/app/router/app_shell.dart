@@ -177,6 +177,14 @@ class _AppShellState extends ConsumerState<AppShell>
     }
   }
 
+  /// Whether a text field has the keyboard, which keeps its keys.
+  static bool _typing() {
+    final focused = FocusManager.instance.primaryFocus?.context;
+    return focused != null &&
+        (focused.widget is EditableText ||
+            focused.findAncestorWidgetOfExactType<EditableText>() != null);
+  }
+
   void _select(int branch) {
     // A navigation tap never resets the branch's saved query/scroll/route.
     if (branch != widget.navigationShell.currentIndex) {
@@ -287,16 +295,29 @@ class _AppShellState extends ConsumerState<AppShell>
               LogicalKeyboardKey.digit5,
             ].indexed)
               chord(key): () => _select(index),
-            if (hasMusic) ...{
-              chord(LogicalKeyboardKey.arrowRight): () =>
-                  unawaited(ref.read(musicAudioHandlerProvider).skipToNext()),
-              chord(LogicalKeyboardKey.arrowLeft): () => unawaited(
-                ref.read(musicAudioHandlerProvider).skipToPrevious(),
-              ),
-            },
           },
           child: Focus(
             autofocus: true,
+            // Not a shortcut: those come before the text field's own keys,
+            // and this one gives way to them.
+            onKeyEvent: (_, event) {
+              final keys = HardwareKeyboard.instance;
+              final skip = switch (event.logicalKey) {
+                LogicalKeyboardKey.arrowRight => true,
+                LogicalKeyboardKey.arrowLeft => false,
+                _ => null,
+              };
+              if (skip == null ||
+                  event is! KeyDownEvent ||
+                  !hasMusic ||
+                  !(apple ? keys.isMetaPressed : keys.isControlPressed) ||
+                  _typing()) {
+                return KeyEventResult.ignored;
+              }
+              final handler = ref.read(musicAudioHandlerProvider);
+              unawaited(skip ? handler.skipToNext() : handler.skipToPrevious());
+              return KeyEventResult.handled;
+            },
             child: PopScope(
               canPop: selected == 0 || !widget.isTabRoot,
               onPopInvokedWithResult: (didPop, _) {

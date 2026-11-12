@@ -127,6 +127,17 @@ void main() {
     await chord(LogicalKeyboardKey.arrowRight);
     await chord(LogicalKeyboardKey.arrowLeft);
     expect(skips.skips, ['next', 'previous']);
+
+    // In a text field the arrows still move by word.
+    await chord(LogicalKeyboardKey.digit3);
+    await tester.enterText(find.byType(TextField).first, '小幸运 晴天');
+    await tester.pump();
+    final field = tester.widget<EditableText>(find.byType(EditableText).first);
+    field.controller.selection = const TextSelection.collapsed(offset: 0);
+    await tester.pump();
+    await chord(LogicalKeyboardKey.arrowRight);
+    expect(skips.skips, ['next', 'previous']);
+    expect(field.controller.selection.baseOffset, greaterThan(0));
     debugDefaultTargetPlatformOverride = null;
   });
 }
