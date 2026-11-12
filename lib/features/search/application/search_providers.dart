@@ -4,6 +4,9 @@ import '../../../app/providers.dart';
 import '../../../core/storage/storage_providers.dart';
 import '../../calendar/application/calendar_follow_selection.dart';
 import '../../calendar/domain/calendar_event.dart';
+import '../../../core/domain/content_identity.dart';
+import '../../library/application/library_providers.dart';
+import '../../library/domain/library_models.dart';
 import '../../content/application/content_providers.dart';
 import '../../content/domain/dynamic_repository.dart';
 import '../../content/domain/fanart_repository.dart';
@@ -87,6 +90,42 @@ final searchEventsProvider = FutureProvider.autoDispose
           ),
     );
 const searchEventLimit = 50;
+
+final _libraryChangesProvider = StreamProvider<int>(
+  (ref) => ref.watch(libraryRepositoryProvider).changes,
+);
+
+/// Kept works whose title, text or author holds the keyword, from every
+/// folder of the current collection owner, each once with the folder it was
+/// found in, the latest kept first. Read on the device; folders are small.
+final searchCollectedProvider = FutureProvider.autoDispose
+    .family<List<({LibraryRecord record, String folder})>, String>((
+      ref,
+      keyword,
+    ) async {
+      ref.watch(_libraryChangesProvider);
+      final repository = ref.watch(libraryRepositoryProvider);
+      final needle = keyword.toLowerCase();
+      final found =
+          <ContentIdentity, ({LibraryRecord record, String folder})>{};
+      for (final folder in await repository.folders()) {
+        for (final record in await repository.collection(folder.id)) {
+          final item = record.item;
+          if ([
+            item.title,
+            item.body,
+            item.authorName,
+          ].any((text) => text.toLowerCase().contains(needle))) {
+            found.putIfAbsent(
+              item.identity,
+              () => (record: record, folder: folder.name),
+            );
+          }
+        }
+      }
+      return found.values.toList()
+        ..sort((a, b) => b.record.at.compareTo(a.record.at));
+    });
 
 /// What was searched on this device, newest first.
 final recentSearchesProvider =

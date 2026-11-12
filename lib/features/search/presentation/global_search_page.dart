@@ -27,6 +27,7 @@ import '../../content/presentation/fanart_detail_page.dart';
 import '../../handoff/domain/return_context.dart';
 import '../../library/application/content_snapshots.dart';
 import '../../library/presentation/content_actions.dart';
+import '../../library/presentation/library_pages.dart';
 import '../../music/application/music_providers.dart';
 import '../../music/presentation/music_widgets.dart';
 import '../../novels/application/novel_providers.dart';
@@ -150,6 +151,7 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
               ),
             ],
             if (_keyword.isNotEmpty) ...[
+              _CollectedResults(keyword: _keyword),
               _FanartResults(keyword: _keyword),
               _DynamicResults(keyword: _keyword),
               _NovelResults(keyword: _keyword),
@@ -560,6 +562,65 @@ class _EventResultsState extends ConsumerState<_EventResults> {
                     AppButton(
                       onPressed: () => setState(() => _all = true),
                       child: Text('显示全部 ${list.length} 场'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// What the user kept that matches, first, as it is on the device; nothing
+/// at all when nothing kept matches.
+class _CollectedResults extends ConsumerStatefulWidget {
+  const _CollectedResults({required this.keyword});
+  final String keyword;
+  @override
+  ConsumerState<_CollectedResults> createState() => _CollectedResultsState();
+}
+
+class _CollectedResultsState extends ConsumerState<_CollectedResults> {
+  static const _few = 4;
+  bool _all = false;
+
+  @override
+  void didUpdateWidget(_CollectedResults old) {
+    super.didUpdateWidget(old);
+    if (old.keyword != widget.keyword) _all = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final found = ref.watch(searchCollectedProvider(widget.keyword));
+    if (found.valueOrNull?.isEmpty ?? found.isLoading) {
+      return const SizedBox.shrink();
+    }
+    return _Group(
+      title: '我的收藏',
+      value: found,
+      count: found.valueOrNull?.length,
+      onRetry: () => ref.invalidate(searchCollectedProvider(widget.keyword)),
+      builder: () {
+        final list = found.requireValue;
+        final shown = _all ? list : list.take(_few).toList();
+        return Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: AppTokens.readingWidth),
+            child: AppCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (:record, :folder) in shown)
+                    LibraryRecordTile(entry: record, detail: folder),
+                  if (shown.length < list.length)
+                    AppButton(
+                      onPressed: () => setState(() => _all = true),
+                      child: Text('显示全部 ${list.length} 条'),
                     ),
                 ],
               ),

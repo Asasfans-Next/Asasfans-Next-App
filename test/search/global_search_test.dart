@@ -1,5 +1,8 @@
 import 'package:asasfans_next/app/providers.dart';
 import 'package:asasfans_next/features/calendar/application/calendar_follow_selection.dart';
+import 'package:asasfans_next/core/domain/content_identity.dart';
+import 'package:asasfans_next/features/library/application/library_providers.dart';
+import 'package:asasfans_next/features/library/domain/library_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -66,5 +69,49 @@ void main() {
     expect(find.textContaining(RegExp('^日程')), findsOneWidget);
     expect(find.text('贝拉 · 舞蹈直播（改期）'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testVisual('kept works that match come first, with their folder', (
+    tester,
+  ) async {
+    final container = await pumpVisualApp(
+      tester,
+      view: VisualView.phone,
+      location: '/search',
+    );
+    await tester.runAsync(
+      () => container
+          .read(libraryRepositoryProvider)
+          .setCollected(
+            const ContentSnapshot(
+              identity: ContentIdentity(
+                source: ContentSource.bilibiliDynamic,
+                value: '777',
+              ),
+              title: '收好的晴天手书',
+              body: '',
+              authorName: '画师',
+              authorId: '1',
+            ),
+            'default',
+            true,
+          ),
+    );
+    await tester.enterText(find.byType(TextField), '晴天');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settleVisual(tester);
+    expect(find.textContaining(RegExp('^我的收藏')), findsOneWidget);
+    expect(find.text('收好的晴天手书'), findsOneWidget);
+    expect(find.textContaining('默认收藏夹'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('收好的晴天手书')).dy,
+      lessThan(tester.getTopLeft(find.textContaining(RegExp('^二创'))).dy),
+    );
+
+    // Nothing kept matches: no heading for it at all.
+    await tester.enterText(find.byType(TextField), '小幸运');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settleVisual(tester);
+    expect(find.textContaining(RegExp('^我的收藏')), findsNothing);
   });
 }

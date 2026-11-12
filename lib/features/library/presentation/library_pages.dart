@@ -301,70 +301,89 @@ class LibraryRecordList extends StatelessWidget {
       empty: empty,
       emptyHint: emptyHint,
       header: header,
-      itemBuilder: (context, entry) {
-        final item = entry.item;
-        final image = item.images.firstOrNull;
-        final date = entry.at.toLocal();
-        return ListTile(
-          leading: SizedBox(
-            width: 68,
-            height: 48,
-            child: image == null
-                ? Icon(
-                    item.kind == LibraryMediaKind.video
-                        ? Icons.play_circle_outline
-                        : Icons.article_outlined,
-                  )
-                : ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.network(
-                      image.toString(),
-                      fit: BoxFit.cover,
-                      cacheWidth: 200,
-                      errorBuilder: (_, _, _) =>
-                          const Icon(Icons.broken_image_outlined),
-                    ),
-                  ),
-          ),
-          title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            [
-              if (item.authorName.isNotEmpty) item.authorName,
-              if (entry.action != null) historyLabel(entry.action!),
-              if (entry.done) '已处理',
-              '${date.year}-${date.month}-${date.day} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}',
-            ].join(' · '),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          onTap: () => Navigator.of(context, rootNavigator: true).push(
-            MaterialPageRoute<void>(
-              builder: (_) => SavedContentPage(item: item),
-            ),
-          ),
-          trailing: PopupMenuButton<String>(
-            tooltip: '管理内容',
-            itemBuilder: (_) => [
-              const PopupMenuItem(value: 'save', child: Text('收藏与稍后看')),
-              if (onDone != null)
-                PopupMenuItem(
-                  value: 'done',
-                  child: Text(entry.done ? '恢复待处理' : '标为已处理'),
+      itemBuilder: (context, entry) => LibraryRecordTile(
+        entry: entry,
+        trailing: PopupMenuButton<String>(
+          tooltip: '管理内容',
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 'save', child: Text('收藏与稍后看')),
+            if (onDone != null)
+              PopupMenuItem(
+                value: 'done',
+                child: Text(entry.done ? '恢复待处理' : '标为已处理'),
+              ),
+            PopupMenuItem(value: 'remove', child: Text(removeLabel)),
+          ],
+          onSelected: (value) {
+            if (value == 'save') {
+              showContentActions(context, entry.item);
+            } else if (value == 'done') {
+              onDone?.call(entry);
+            } else {
+              onRemove(entry);
+            }
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// One saved item: its picture, title, author and when; a tap opens the
+/// saved copy. [detail] stands in for the date line's own facts.
+class LibraryRecordTile extends StatelessWidget {
+  const LibraryRecordTile({
+    required this.entry,
+    this.trailing,
+    this.detail,
+    super.key,
+  });
+  final LibraryRecord entry;
+  final Widget? trailing;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = entry.item;
+    final image = item.images.firstOrNull;
+    final date = entry.at.toLocal();
+    return ListTile(
+      leading: SizedBox(
+        width: 68,
+        height: 48,
+        child: image == null
+            ? Icon(
+                item.kind == LibraryMediaKind.video
+                    ? Icons.play_circle_outline
+                    : Icons.article_outlined,
+              )
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.network(
+                  image.toString(),
+                  fit: BoxFit.cover,
+                  cacheWidth: 200,
+                  errorBuilder: (_, _, _) =>
+                      const Icon(Icons.broken_image_outlined),
                 ),
-              PopupMenuItem(value: 'remove', child: Text(removeLabel)),
-            ],
-            onSelected: (value) {
-              if (value == 'save') {
-                showContentActions(context, item);
-              } else if (value == 'done') {
-                onDone?.call(entry);
-              } else {
-                onRemove(entry);
-              }
-            },
-          ),
-        );
-      },
+              ),
+      ),
+      title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        [
+          if (item.authorName.isNotEmpty) item.authorName,
+          if (entry.action != null) historyLabel(entry.action!),
+          if (entry.done) '已处理',
+          detail ??
+              '${date.year}-${date.month}-${date.day} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}',
+        ].join(' · '),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      onTap: () => Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(builder: (_) => SavedContentPage(item: item)),
+      ),
+      trailing: trailing,
     );
   }
 }
