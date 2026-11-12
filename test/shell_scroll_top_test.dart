@@ -80,6 +80,11 @@ void main() {
     expect(find.text('搜索歌名'), findsOneWidget);
     await chord(LogicalKeyboardKey.keyF);
     expect(find.text('搜索二创、动态、小说、歌回和日程'), findsOneWidget);
+    // Esc leaves from the field it opened on.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settleVisual(tester);
+    expect(find.text('搜索二创、动态、小说、歌回和日程'), findsNothing);
+    expect(find.text('搜索歌名'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 }

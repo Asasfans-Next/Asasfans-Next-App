@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -85,80 +86,87 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
   Widget build(BuildContext context) {
     final recent = ref.watch(recentSearchesProvider);
     final theme = Theme.of(context);
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: const AppPageBar(title: Text('搜索')),
-      body: Builder(
-        builder: (context) => ListView(
-          padding: pageInsets(context, top: 12, bottom: 32),
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: TextField(
-                  controller: _field,
-                  autofocus: true,
-                  maxLength: 200,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: _search,
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    hintText: '搜索二创、动态、小说、歌回和日程',
-                    filled: true,
-                    counterText: '',
-                    prefixIcon: const Icon(AppIcons.search, size: 20),
-                    suffixIcon: _field.text.isEmpty
-                        ? null
-                        : AppButton.icon(
-                            tooltip: '清除搜索',
-                            icon: const Icon(AppIcons.close, size: 18),
-                            onPressed: () => setState(() {
-                              _field.clear();
-                              _keyword = '';
-                            }),
-                          ),
-                    border: const OutlineInputBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(12)),
-                      borderSide: BorderSide.none,
+    // Esc leaves, as ⌘F / Ctrl+F came in, even from the search field.
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            unawaited(Navigator.of(context).maybePop()),
+      },
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        appBar: const AppPageBar(title: Text('搜索')),
+        body: Builder(
+          builder: (context) => ListView(
+            padding: pageInsets(context, top: 12, bottom: 32),
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: TextField(
+                    controller: _field,
+                    autofocus: true,
+                    maxLength: 200,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: _search,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      hintText: '搜索二创、动态、小说、歌回和日程',
+                      filled: true,
+                      counterText: '',
+                      prefixIcon: const Icon(AppIcons.search, size: 20),
+                      suffixIcon: _field.text.isEmpty
+                          ? null
+                          : AppButton.icon(
+                              tooltip: '清除搜索',
+                              icon: const Icon(AppIcons.close, size: 18),
+                              onPressed: () => setState(() {
+                                _field.clear();
+                                _keyword = '';
+                              }),
+                            ),
+                      border: const OutlineInputBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(12)),
+                        borderSide: BorderSide.none,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            if (_keyword.isEmpty && recent.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('最近搜索', style: theme.textTheme.titleSmall),
-                  ),
-                  AppButton(onPressed: _clearRecent, child: const Text('清除')),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final item in recent)
-                    AppChoice(
-                      label: Text(item),
-                      selected: false,
-                      onSelected: (_) => _search(item),
+              if (_keyword.isEmpty && recent.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text('最近搜索', style: theme.textTheme.titleSmall),
                     ),
-                ],
-              ),
+                    AppButton(onPressed: _clearRecent, child: const Text('清除')),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final item in recent)
+                      AppChoice(
+                        label: Text(item),
+                        selected: false,
+                        onSelected: (_) => _search(item),
+                      ),
+                  ],
+                ),
+              ],
+              if (_keyword.isNotEmpty) ...[
+                _CollectedResults(keyword: _keyword),
+                _FanartResults(keyword: _keyword),
+                _DynamicResults(keyword: _keyword),
+                _NovelResults(keyword: _keyword),
+                _SongResults(keyword: _keyword),
+                _EventResults(keyword: _keyword),
+              ],
             ],
-            if (_keyword.isNotEmpty) ...[
-              _CollectedResults(keyword: _keyword),
-              _FanartResults(keyword: _keyword),
-              _DynamicResults(keyword: _keyword),
-              _NovelResults(keyword: _keyword),
-              _SongResults(keyword: _keyword),
-              _EventResults(keyword: _keyword),
-            ],
-          ],
+          ),
         ),
       ),
     );
