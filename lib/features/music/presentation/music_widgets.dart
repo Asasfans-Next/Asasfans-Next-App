@@ -97,7 +97,13 @@ Gradient musicWash(
   double reach = .62,
 }) {
   final alpha = brightness == Brightness.dark ? .32 : .30;
-  final tones = musicColors(members).take(2).toList();
+  // The singers' own colours: the cover's deeper shade for one singer
+  // would only grey the wash.
+  final tones = [
+    for (final member in members.take(2))
+      AppTheme.memberColors[member] ?? AppTheme.dianaPink,
+  ];
+  if (tones.isEmpty) tones.add(AppTheme.dianaPink);
   return LinearGradient(
     begin: axis == Axis.horizontal ? Alignment.centerLeft : Alignment.topCenter,
     end: axis == Axis.horizontal
@@ -107,7 +113,7 @@ Gradient musicWash(
       for (final tone in tones) tone.withValues(alpha: alpha),
       tones.last.withValues(alpha: 0),
     ],
-    stops: [0, reach * .45, reach],
+    stops: [0, if (tones.length > 1) reach * .45, reach],
   );
 }
 
