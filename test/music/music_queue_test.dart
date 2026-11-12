@@ -124,8 +124,14 @@ void main() {
     expect(recent.plays, hasLength(MusicRecent.limit));
     expect(recent.plays.first.track.id, '${100 + MusicRecent.limit + 4}');
 
-    // What was written is what the next run reads.
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    // What was written is what the next run reads. The writes queue one
+    // after another; under a loaded machine they take a while to land.
+    final newest = recent.plays.first.track.id;
+    for (var i = 0; i < 40; i++) {
+      final saved = await store.read();
+      if (saved.isNotEmpty && saved.first.track.id == newest) break;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
     final reread = MusicRecent(store);
     addTearDown(reread.dispose);
     await reread.load();
