@@ -566,4 +566,41 @@ void main() {
     expect(handler.skips, ['next', 'previous', 'previous']);
     semantics.dispose();
   });
+
+  testWidgets('a kept song with members kept out of sight does not bring '
+      'its day back', (tester) async {
+    final hidden = MusicTrack(
+      id: 'hidden',
+      title: '向晚独唱',
+      members: const ['向晚'],
+      date: DateTime(2026, 10, 15),
+      duration: const Duration(minutes: 3),
+      status: 'Live',
+    );
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: MusicSongTile(track: hidden, onPlay: () {}),
+        ),
+        tracks: [hidden, _track],
+        textScale: 1,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.longPress(find.byType(MusicSongTile));
+    await tester.pumpAndSettle();
+    for (final label in ['播放这天', '复制这天的歌单']) {
+      expect(
+        tester
+            .widget<MenuItemButton>(
+              find.ancestor(
+                of: find.text(label),
+                matching: find.byType(MenuItemButton),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+    }
+  });
 }

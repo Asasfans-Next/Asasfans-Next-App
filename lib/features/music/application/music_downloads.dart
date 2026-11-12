@@ -125,10 +125,14 @@ class MusicDownloads extends ChangeNotifier {
     bool Function()? abandoned,
   }) async {
     final id = track.id;
+    // A [cancel] meanwhile reaches a request still waiting its turn too.
+    final cancels = _cancelled[id] ?? 0;
     for (var earlier = _saving[id]; earlier != null; earlier = _saving[id]) {
       await earlier;
     }
-    if (_disposed || (abandoned?.call() ?? false)) {
+    if (_disposed ||
+        (abandoned?.call() ?? false) ||
+        (_cancelled[id] ?? 0) != cancels) {
       return (message: null, fatal: false);
     }
     final run = _saveNow(track);
@@ -182,7 +186,14 @@ class MusicDownloads extends ChangeNotifier {
     }
   }
 
-  void cancel(String id) => _cancels[id]?.cancel();
+  /// How many times each song's download was cancelled, so a request that
+  /// waited behind the cancelled one does not start it again.
+  final _cancelled = <String, int>{};
+
+  void cancel(String id) {
+    _cancelled[id] = (_cancelled[id] ?? 0) + 1;
+    _cancels[id]?.cancel();
+  }
 
   /// Returns why it failed, or null once removed.
   Future<String?> delete(String id) async {

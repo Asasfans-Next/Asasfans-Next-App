@@ -217,4 +217,23 @@ void main() {
     expect(streams.asked, ['1']);
     expect(store.saved, isEmpty);
   });
+
+  test('a second tap on one song waits, and a cancel stops both', () async {
+    final store = _Store();
+    final streams = _Streams()..gate = Completer<void>();
+    final downloads = MusicDownloads(store, streams);
+    addTearDown(downloads.dispose);
+    final first = downloads.download(_song('1'));
+    await pumpEventQueue();
+    final second = downloads.download(_song('1'));
+    downloads.cancel('1');
+    streams.gate!.complete();
+    expect(await first, isNull);
+    expect(await second, isNull);
+    expect(streams.asked, ['1']);
+    expect(store.saved, isEmpty);
+    // Asked again after that, it downloads.
+    expect(await downloads.download(_song('1')), isNull);
+    expect(store.saved, ['1']);
+  });
 }
