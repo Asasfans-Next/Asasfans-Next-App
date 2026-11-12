@@ -578,7 +578,12 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     } else {
       final order = playOrder;
       final at = order.indexOf(_index);
-      if (at > 0) await skipToQueueItem(order[at - 1]);
+      if (at > 0) {
+        await skipToQueueItem(order[at - 1]);
+      } else if (_repeat == AudioServiceRepeatMode.all && order.isNotEmpty) {
+        // As 下一首 goes round to the first song, this goes to the last.
+        await skipToQueueItem(order.last);
+      }
     }
   }
 

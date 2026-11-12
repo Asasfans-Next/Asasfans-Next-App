@@ -187,6 +187,8 @@ void main() {
     expect(handler.hasNext, isTrue);
     await handler.skipToNext();
     expect(handler.index, shuffled.first);
+    await handler.skipToPrevious();
+    expect(handler.index, shuffled.last);
     final large = List.generate(250, (i) => songs[i % songs.length]);
     await handler.playTracks(large, shuffle: true);
     expect(handler.tracks.length, MusicAudioHandler.maxQueue);
