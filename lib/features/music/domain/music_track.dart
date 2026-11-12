@@ -215,3 +215,14 @@ Uri musicSearchLink(
   }
   return Uri.https('search.bilibili.com', '/all', query);
 }
+
+/// A day's songs as plain text to pass on: the date and count, then one
+/// numbered line per song with who sang it.
+String musicDayText(List<MusicTrack> day) {
+  final date = day.first.date;
+  return [
+    '${date.year}年${date.month}月${date.day}日 歌回 · ${day.length} 首',
+    for (final (index, song) in day.indexed)
+      '${index + 1}. ${song.title} · ${song.members.join('、')}',
+  ].join('\n');
+}

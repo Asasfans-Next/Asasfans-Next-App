@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -938,6 +939,21 @@ class _SongMenu extends ConsumerWidget {
   const _SongMenu({required this.track, required this.builder});
   final MusicTrack track;
   final Widget Function(BuildContext tile, MenuController menu) builder;
+
+  /// The songs of [track]'s day in catalogue order, as far as they show;
+  /// at least [track] itself, as a kept song shows whatever the filter.
+  List<MusicTrack> _day(WidgetRef ref) {
+    final day = [
+      for (final song
+          in ref.read(musicCatalogProvider).valueOrNull?.tracks ??
+              <MusicTrack>[track])
+        if (song.date == track.date &&
+            (ref.read(musicMoreMembersProvider) || !song.hasMoreMembers))
+          song,
+    ];
+    return day.isEmpty ? [track] : day;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) => MenuAnchor(
     menuChildren: [
@@ -964,14 +980,7 @@ class _SongMenu extends ConsumerWidget {
         leadingIcon: const Icon(Icons.today_outlined),
         // The day as the catalogue lists it, starting from this song.
         onPressed: () {
-          final day = [
-            for (final song
-                in ref.read(musicCatalogProvider).valueOrNull?.tracks ??
-                    <MusicTrack>[track])
-              if (song.date == track.date &&
-                  (ref.read(musicMoreMembersProvider) || !song.hasMoreMembers))
-                song,
-          ];
+          final day = _day(ref);
           unawaited(
             ref
                 .read(musicAudioHandlerProvider)
@@ -979,6 +988,17 @@ class _SongMenu extends ConsumerWidget {
           );
         },
         child: const Text('播放这天'),
+      ),
+      MenuItemButton(
+        leadingIcon: const Icon(Icons.content_copy_rounded),
+        onPressed: () async {
+          await Clipboard.setData(ClipboardData(text: musicDayText(_day(ref))));
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('已复制这天的歌单')));
+        },
+        child: const Text('复制这天的歌单'),
       ),
       // Every day this song was sung, newest first, from this one on.
       Consumer(

@@ -402,6 +402,30 @@ void main() {
     );
     final handler = container.read(musicAudioHandlerProvider) as _QueueFixture;
     expect(handler.played.map((song) => song.id), ['嘉然独唱', '双人合唱']);
+
+    // The same day as text, without the songs kept out of sight.
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.longPress(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('复制这天的歌单'));
+    await tester.pumpAndSettle();
+    expect(copied, '2026年10月15日 歌回 · 2 首\n1. 嘉然独唱 · 嘉然\n2. 双人合唱 · 嘉然、贝拉');
+    expect(find.text('已复制这天的歌单'), findsOneWidget);
     await tester.tap(find.text('随机播放'));
     await tester.pumpAndSettle();
     expect(handler.played.map((song) => song.id), ['嘉然独唱', '双人合唱']);
