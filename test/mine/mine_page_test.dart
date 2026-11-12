@@ -180,6 +180,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining(' 项'), findsNothing);
+    expect(find.textContaining('待处理 '), findsNothing);
     final library = ProviderScope.containerOf(
       tester.element(find.byType(MinePage)),
     ).read(libraryRepositoryProvider);
@@ -203,7 +204,7 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(find.text('2 项'), findsOneWidget);
-    expect(find.text('1 项待处理'), findsOneWidget);
+    expect(find.text('待处理 1'), findsOneWidget);
   });
 
   testWidgets('a stored sign-in is only cleared after confirmation', (

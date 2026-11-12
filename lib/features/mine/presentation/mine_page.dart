@@ -185,7 +185,7 @@ class MinePage extends ConsumerWidget {
                             if (counts != null && counts.kept > 0)
                               'saved': '${counts.kept} 项',
                             if (counts != null && counts.later > 0)
-                              'later': '${counts.later} 项待处理',
+                              'later': '待处理 ${counts.later}',
                           },
                           onOpen: (path) => context.go('/mine/$path'),
                         );

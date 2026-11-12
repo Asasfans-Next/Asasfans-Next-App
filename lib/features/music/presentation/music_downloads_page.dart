@@ -13,9 +13,10 @@ import 'music_widgets.dart';
 class MusicDownloadsPage extends ConsumerWidget {
   const MusicDownloadsPage({super.key});
 
+  // A no-break space, so the figure and its unit keep to one line.
   static String _size(int bytes) => bytes >= 1 << 30
-      ? '${(bytes / (1 << 30)).toStringAsFixed(1)} GB'
-      : '${(bytes / (1 << 20)).toStringAsFixed(bytes >= 100 << 20 ? 0 : 1)} MB';
+      ? '${(bytes / (1 << 30)).toStringAsFixed(1)}\u00a0GB'
+      : '${(bytes / (1 << 20)).toStringAsFixed(bytes >= 100 << 20 ? 0 : 1)}\u00a0MB';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
