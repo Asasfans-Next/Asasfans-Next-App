@@ -82,7 +82,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
               child: const Text('从空白开始'),
             ),
             AppButton(
-              selected: true,
+              primary: true,
               onPressed: () => Navigator.pop(context, true),
               child: const Text('把本机收藏带进这个账号'),
             ),

@@ -115,7 +115,7 @@ class MediaCover extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 11.5,
+                fontSize: 12,
                 height: 1.3,
                 fontWeight: FontWeight.w500,
                 fontFeatures: AppTheme.tabular,

@@ -107,7 +107,7 @@ class AppFilterPanel extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: AppButton(
-                    selected: true,
+                    primary: true,
                     onPressed: onApply,
                     child: const Text('应用筛选'),
                   ),

@@ -69,9 +69,16 @@ abstract final class AppTokens {
   /// Larger moves: a channel or a section arriving.
   static const emphasisMotion = Duration(milliseconds: 360);
 
+  /// The corner scale. Pressable controls are pills or circles (see
+  /// AppButton); these are for what holds content: [smallRadius] for
+  /// thumbnails, tags and tooltips, [controlRadius] for fields, menus and
+  /// small tiles, [cardRadius] for cards, [panelRadius] for sheets and
+  /// dialogs.
+  static const smallRadius = 8.0;
+  static const controlRadius = 12.0;
   static const cardRadius = 16.0;
-  static const inputRadius = 12.0;
   static const panelRadius = 28.0;
+  static const inputRadius = controlRadius;
 
   /// A content card's lift: a hairline does the separating, the shadow only
   /// suggests the card is above the page. Dark pages rely on the hairline.

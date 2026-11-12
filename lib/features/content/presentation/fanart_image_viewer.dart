@@ -424,7 +424,9 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
                         height: side + 4,
                         padding: const EdgeInsets.all(2),
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(
+                            AppTokens.smallRadius,
+                          ),
                           border: Border.all(
                             color: selected ? Colors.white : Colors.transparent,
                             width: 2,

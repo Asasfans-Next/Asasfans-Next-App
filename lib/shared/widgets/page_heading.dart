@@ -120,7 +120,7 @@ class SectionHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final link = theme.textTheme.labelLarge?.copyWith(
-      fontSize: 13.5,
+      fontSize: 14,
       color: theme.colorScheme.primary,
     );
     return ConstrainedBox(
@@ -156,7 +156,10 @@ class SectionHeading extends StatelessWidget {
             AppButton.icon(
               tooltip: action,
               onPressed: onAction,
-              icon: Icon(Icons.chevron_right_rounded, color: theme.colorScheme.primary),
+              icon: Icon(
+                Icons.chevron_right_rounded,
+                color: theme.colorScheme.primary,
+              ),
             )
           else if (action != null && onAction != null)
             AppButton(

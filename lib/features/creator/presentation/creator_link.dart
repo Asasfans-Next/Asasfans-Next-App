@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/domain/bilibili_id.dart';
+import '../../../app/theme/app_tokens.dart';
 
 /// Creator profiles live on Bilibili; the app hands them off like videos.
 Future<void> openCreatorPage(BuildContext context, String mid) async {
@@ -64,7 +65,7 @@ class _CreatorLinkState extends State<CreatorLink> {
         child: content,
       );
     }
-    final radius = BorderRadius.circular(8);
+    final radius = BorderRadius.circular(AppTokens.smallRadius);
     return Semantics(
       button: true,
       child: Tooltip(

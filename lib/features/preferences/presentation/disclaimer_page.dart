@@ -116,7 +116,9 @@ class _DisclaimerPageState extends ConsumerState<DisclaimerPage> {
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 ClipRRect(
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.circular(
+                                    AppTokens.smallRadius,
+                                  ),
                                   child: Image.asset(
                                     'assets/brand/asasfans.png',
                                     width: 44,
@@ -171,11 +173,7 @@ class _DisclaimerPageState extends ConsumerState<DisclaimerPage> {
                             FilledButton(
                               style: FilledButton.styleFrom(
                                 minimumSize: const Size.fromHeight(48),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(
-                                    AppTokens.inputRadius,
-                                  ),
-                                ),
+                                shape: const StadiumBorder(),
                               ),
                               onPressed: _remaining == 0 && state.canEdit
                                   ? ref

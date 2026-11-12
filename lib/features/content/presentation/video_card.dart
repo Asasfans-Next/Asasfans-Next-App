@@ -16,6 +16,7 @@ import '../../../shared/widgets/media_card_surface.dart';
 import '../../../core/domain/video_summary.dart';
 import '../../creator/presentation/creator_link.dart';
 import '../../handoff/presentation/watch_on_bilibili.dart';
+import '../../../app/theme/app_tokens.dart';
 
 class VideoCard extends ConsumerWidget {
   const VideoCard({
@@ -130,7 +131,7 @@ class VideoCard extends ConsumerWidget {
             ].join('，'),
             excludeSemantics: true,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppTokens.smallRadius),
               child: MediaCover(
                 image: video.coverUrl,
                 aspectRatio: 16 / 9,
@@ -273,7 +274,7 @@ class VideoRow extends ConsumerWidget {
       ruleSubject: RuleSubjects.video(video),
     );
     final cover = ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppTokens.smallRadius),
       child: MediaCover(
         image: video.coverUrl,
         aspectRatio: 16 / 9,

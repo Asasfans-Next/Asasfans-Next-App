@@ -66,12 +66,23 @@ class _ToolsSheetState extends ConsumerState<ToolsSheet> {
           child: TextField(
             maxLength: 100,
             textInputAction: TextInputAction.search,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               hintText: '搜索工具',
               filled: true,
               counterText: '',
               isDense: true,
-              prefixIcon: Icon(AppIcons.search),
+              prefixIcon: const Icon(AppIcons.search, size: 20),
+              // A pill, as every search field is.
+              border: const OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(999)),
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: const BorderRadius.all(Radius.circular(999)),
+                borderSide: BorderSide(
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
             ),
             onChanged: (value) => setState(() {
               _keyword = value;

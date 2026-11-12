@@ -386,7 +386,7 @@ class _RecentSection extends ConsumerWidget {
               return SizedBox(
                 width: _recentWidth,
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppTokens.smallRadius),
                   onTap: () => Navigator.of(context, rootNavigator: true).push(
                     MaterialPageRoute<void>(
                       builder: (_) => SavedContentPage(item: item),
@@ -396,7 +396,9 @@ class _RecentSection extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(
+                          AppTokens.smallRadius,
+                        ),
                         child: image == null
                             ? AspectRatio(
                                 aspectRatio: 1,
@@ -693,7 +695,11 @@ class AboutPage extends ConsumerWidget {
                 _Group(
                   title: '作者 · LEN5010',
                   children: rows(const [
-                    ('GitHub 主页', 'https://github.com/LEN5010', Icons.code_rounded),
+                    (
+                      'GitHub 主页',
+                      'https://github.com/LEN5010',
+                      Icons.code_rounded,
+                    ),
                     (
                       '哔哩哔哩主页',
                       'https://space.bilibili.com/107261543',
@@ -764,7 +770,7 @@ class _AppIdentity extends StatelessWidget {
       child: Row(
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppTokens.controlRadius),
             child: Image.asset(
               'assets/brand/asasfans.png',
               width: 56,

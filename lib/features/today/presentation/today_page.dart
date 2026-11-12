@@ -692,7 +692,7 @@ class _MusicDay extends ConsumerWidget {
           final columns = constraints.maxWidth >= 700 ? 2 : 1;
           final shown = tracks.take(columns == 2 ? 4 : 3).toList();
           final button = AppButton.withIcon(
-            selected: true,
+            primary: true,
             onPressed: () => play(0),
             icon: const Icon(Icons.play_arrow_rounded),
             label: const Text('播放这天'),
@@ -758,7 +758,6 @@ class _MusicDay extends ConsumerWidget {
                         width: constraints.maxWidth / columns,
                         child: MusicSongTile(
                           track: track,
-                          card: false,
                           selected: track.id == currentId,
                           onPlay: () => play(index),
                         ),

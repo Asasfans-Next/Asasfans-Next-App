@@ -197,7 +197,7 @@ class _RuleEditorState extends State<_RuleEditor> {
           child: const Text('取消'),
         ),
         AppButton(
-          selected: true,
+          primary: true,
           onPressed: _busy ? null : _save,
           child: const Text('保存'),
         ),

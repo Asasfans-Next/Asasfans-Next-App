@@ -458,7 +458,9 @@ class _MonthHeader extends StatelessWidget {
             tooltip: expanded ? '收起月历' : '展开月历',
             onPressed: onToggle,
             icon: Icon(
-              expanded ? Icons.expand_less_rounded : Icons.calendar_view_month_rounded,
+              expanded
+                  ? Icons.expand_less_rounded
+                  : Icons.calendar_view_month_rounded,
             ),
           ),
       ],
@@ -676,7 +678,7 @@ class _MemberShare extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         color: selected ? tone.wash : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppTokens.smallRadius),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,

@@ -73,7 +73,7 @@ class CampaignStrip extends ConsumerWidget {
                   ),
                   const SizedBox(width: 8),
                   AppButton.withIcon(
-                    selected: true,
+                    primary: true,
                     onPressed: () {
                       controller.report('strip', item.id, 'click');
                       openOperation(context, ref, item.action!);
@@ -238,7 +238,9 @@ class AnnouncementList extends ConsumerWidget {
                       Padding(
                         padding: const EdgeInsets.only(left: 12),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(
+                            AppTokens.smallRadius,
+                          ),
                           child: SizedBox.square(
                             dimension: 64,
                             child: MediaCover(
@@ -402,7 +404,7 @@ class _AnnouncementDetail extends StatelessWidget {
                   if (onAction != null)
                     Expanded(
                       child: AppButton(
-                        selected: true,
+                        primary: true,
                         onPressed: onAction,
                         child: Text(item.buttonLabel),
                       ),

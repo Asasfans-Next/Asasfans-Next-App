@@ -204,7 +204,7 @@ class _ImportPreview extends StatelessWidget {
           child: const Text('取消'),
         ),
         AppButton(
-          selected: true,
+          primary: true,
           onPressed: () => Navigator.pop(context, true),
           child: const Text('确认合并'),
         ),

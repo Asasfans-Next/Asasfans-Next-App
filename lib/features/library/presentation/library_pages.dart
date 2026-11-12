@@ -19,6 +19,7 @@ import 'library_paged_list.dart';
 import 'content_actions.dart';
 import 'library_common.dart';
 import 'saved_content_page.dart';
+import '../../../app/theme/app_tokens.dart';
 
 class CollectionsPage extends ConsumerWidget {
   const CollectionsPage({super.key});
@@ -411,7 +412,7 @@ class LibraryRecordTile extends StatelessWidget {
                     : Icons.article_rounded,
               )
             : ClipRRect(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppTokens.smallRadius),
                 child: Image.network(
                   image.toString(),
                   fit: BoxFit.cover,
@@ -585,7 +586,7 @@ class _SubscriptionDialogState extends State<_SubscriptionDialog> {
         child: const Text('取消'),
       ),
       AppButton(
-        selected: true,
+        primary: true,
         onPressed: LocalSubscription.validMid(_mid.text.trim())
             ? () => Navigator.pop(
                 context,

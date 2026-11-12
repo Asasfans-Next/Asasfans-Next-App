@@ -61,7 +61,7 @@ class _RetryButtonState extends State<RetryButton> {
     final action = _waiting ? null : widget.onRetry;
     final text = Text(_waiting ? '稍后重试' : widget.label);
     return widget.filled
-        ? AppButton(selected: true, onPressed: action, child: text)
+        ? AppButton(primary: true, onPressed: action, child: text)
         : AppButton(onPressed: action, child: text);
   }
 }

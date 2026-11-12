@@ -455,7 +455,10 @@ class _AppShellState extends ConsumerState<AppShell>
                           ),
                         ),
                       ),
-                      ?railPlayer,
+                      if (railPlayer != null) ...[
+                        const SizedBox(height: 12),
+                        railPlayer,
+                      ],
                     ],
                   ),
                 )

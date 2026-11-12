@@ -115,7 +115,7 @@ abstract final class AppTheme {
         height: 1.3,
       ),
       titleMedium: base.textTheme.titleMedium!.copyWith(
-        fontSize: 15.5,
+        fontSize: 16,
         fontWeight: FontWeight.w600,
         height: 1.35,
       ),
@@ -155,7 +155,7 @@ abstract final class AppTheme {
       side: BorderSide(color: colors.outlineVariant.withValues(alpha: .7)),
     );
     final menuShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppTokens.controlRadius),
     );
     return base.copyWith(
       textTheme: text,
@@ -194,8 +194,8 @@ abstract final class AppTheme {
       listTileTheme: ListTileThemeData(
         iconColor: colors.onSurfaceVariant,
         textColor: colors.onSurface,
-        selectedColor: ink,
-        selectedTileColor: dianaPink,
+        selectedColor: colors.onPrimaryContainer,
+        selectedTileColor: colors.primaryContainer,
         minTileHeight: 56,
         minLeadingWidth: 24,
         horizontalTitleGap: 12,
@@ -220,19 +220,21 @@ abstract final class AppTheme {
         ),
       ),
       chipTheme: base.chipTheme.copyWith(
+        // Chips follow AppButton: grey while off, pink tint once chosen.
         backgroundColor: control,
-        selectedColor: dianaPink,
-        checkmarkColor: ink,
+        selectedColor: colors.primaryContainer,
+        checkmarkColor: colors.onPrimaryContainer,
+        secondaryLabelStyle: text.labelLarge?.copyWith(
+          color: colors.onPrimaryContainer,
+        ),
         side: BorderSide.none,
         shape: const StadiumBorder(),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: dianaPink,
-          foregroundColor: ink,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppTokens.inputRadius),
-          ),
+          backgroundColor: colors.primary,
+          foregroundColor: colors.onPrimary,
+          shape: const StadiumBorder(),
         ),
       ),
       switchTheme: SwitchThemeData(
@@ -303,7 +305,9 @@ abstract final class AppTheme {
           color: colors.onInverseSurface,
         ),
         actionTextColor: dark ? deepRose : dianaPink,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+        ),
       ),
       scrollbarTheme: ScrollbarThemeData(
         radius: const Radius.circular(4),

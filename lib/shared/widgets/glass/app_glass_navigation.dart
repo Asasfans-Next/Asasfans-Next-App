@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/app_tokens.dart';
 import '../../theme/app_icons.dart';
 import 'app_glass_scope.dart';
 import 'app_glass_style.dart';
@@ -215,11 +216,13 @@ class _AppGlassNavigationState extends State<AppGlassNavigation> {
                                 style: TextButton.styleFrom(
                                   padding: EdgeInsets.zero,
                                   shape: const StadiumBorder(),
+                                  // The pink tint every selected choice
+                                  // uses, as the liquid bar's indicator.
                                   backgroundColor: widget.selected == i
-                                      ? AppTheme.dianaPink
+                                      ? colors.primaryContainer
                                       : null,
                                   foregroundColor: widget.selected == i
-                                      ? AppTheme.ink
+                                      ? colors.onPrimaryContainer
                                       : AppGlassSurface.foregroundColor(
                                           colors.brightness,
                                         ),
@@ -361,29 +364,30 @@ class AppSidebar extends StatelessWidget {
     required bool active,
     required VoidCallback onPressed,
   }) {
-    final foreground = AppGlassSurface.foregroundColor(
-      Theme.of(context).brightness,
-    );
+    final colors = Theme.of(context).colorScheme;
+    final foreground = AppGlassSurface.foregroundColor(colors.brightness);
+    // Compact enough that the rail and the player folded under it fit a
+    // window about 600 tall without the rail scrolling.
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 2),
       child: Semantics(
         selected: active,
         child: TextButton(
           onPressed: onPressed,
           style: TextButton.styleFrom(
-            minimumSize: const Size(64, 58),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            minimumSize: const Size(64, 50),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(AppTokens.cardRadius),
             ),
-            backgroundColor: active ? AppTheme.dianaPink : null,
-            foregroundColor: active ? AppTheme.ink : foreground,
+            backgroundColor: active ? colors.primaryContainer : null,
+            foregroundColor: active ? colors.onPrimaryContainer : foreground,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 24),
-              const SizedBox(height: 3),
+              Icon(icon, size: AppGlassNavigation.iconSize),
+              const SizedBox(height: 2),
               Text(
                 label,
                 maxLines: 1,
@@ -406,7 +410,7 @@ class AppSidebar extends StatelessWidget {
     child: SizedBox(
       width: width,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 14, 6, 8),
+        padding: const EdgeInsets.fromLTRB(6, 12, 6, 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -415,7 +419,7 @@ class AppSidebar extends StatelessWidget {
               width: 32,
               height: 32,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             for (var i = 0; i < AppGlassNavigation.labels.length; i++)
               _item(
                 context,
@@ -425,7 +429,7 @@ class AppSidebar extends StatelessWidget {
                 onPressed: () => onSelect(i),
               ),
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
+              padding: const EdgeInsets.symmetric(vertical: 4),
               child: SizedBox(
                 width: 32,
                 child: Divider(

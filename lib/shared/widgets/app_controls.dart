@@ -6,15 +6,22 @@ import '../../app/theme/app_tokens.dart';
 import 'app_motion.dart';
 import 'glass/app_glass_scope.dart';
 
-/// Ordinary page actions. Material and geometry are independent: repeated
-/// controls never allocate glass layers, even when navigation uses glass.
+/// Ordinary page actions. Every control is a pill, or a circle when it is
+/// only an icon; containers (cards, menus, panels) keep rounded corners, so
+/// what can be pressed reads apart from what holds content. Four kinds:
+/// [primary] (solid deep rose, at most one per area), [selected] (a choice
+/// that is on: pink tint), [tonal] (a choice that is off, or a secondary
+/// action: grey tint) and plain (text or icon on the surface beneath).
+///
+/// Material and geometry are independent: repeated controls never allocate
+/// glass layers, even when navigation uses glass.
 class AppButton extends StatelessWidget {
   const AppButton({
     super.key,
     required this.onPressed,
     required this.child,
     this.selected = false,
-    this.radius = 10,
+    this.primary = false,
     this.tooltip,
     this.leading,
     this.filled = false,
@@ -27,12 +34,12 @@ class AppButton extends StatelessWidget {
     required Widget icon,
     required this.tooltip,
     this.selected = false,
-    this.radius = 10,
     this.filled = false,
+    this.tonal = false,
   }) : child = icon,
        leading = null,
        iconOnly = true,
-       tonal = false;
+       primary = false;
 
   const AppButton.withIcon({
     super.key,
@@ -40,7 +47,7 @@ class AppButton extends StatelessWidget {
     required Widget icon,
     required Widget label,
     this.selected = false,
-    this.radius = 10,
+    this.primary = false,
     this.tooltip,
     this.filled = false,
     this.tonal = false,
@@ -52,15 +59,18 @@ class AppButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final Widget child;
   final bool selected;
-  final double radius;
+
+  /// The one action an area leads with: solid deep rose (Diana pink in
+  /// dark mode).
+  final bool primary;
   final String? tooltip;
   final bool iconOnly;
 
-  /// Sits beside a search field: the field's fill, height and corners.
+  /// Sits beside a search field: the field's fill and height.
   final bool filled;
 
-  /// One of a set of options: a quiet fill while unselected, so the choices
-  /// read as buttons rather than loose words on the panel.
+  /// One of a set of options, or a secondary action: a quiet fill while
+  /// unselected, so it reads as a button rather than loose words.
   final bool tonal;
 
   @override
@@ -69,39 +79,48 @@ class AppButton extends StatelessWidget {
     final target = filled
         ? AppSegments.heightFor(context)
         : AppTokens.controlTarget(context);
+    final background = primary
+        ? colors.primary
+        : selected
+        ? colors.primaryContainer
+        : filled
+        ? Theme.of(context).inputDecorationTheme.fillColor
+        : tonal
+        ? colors.surfaceContainerHigh
+        : Colors.transparent;
     final button = TextButton(
       onPressed: onPressed,
       style: TextButton.styleFrom(
         minimumSize: Size(target, target),
-        // Desktop compact density would shrink the square below the field.
+        // Desktop compact density would shrink the circle below the field.
         fixedSize: filled && iconOnly ? Size.square(target) : null,
         visualDensity: filled ? VisualDensity.standard : null,
-        padding: EdgeInsets.symmetric(
-          horizontal: iconOnly ? 6 : 10,
-          vertical: 4,
-        ),
-        foregroundColor: selected
+        padding: iconOnly
+            ? const EdgeInsets.all(4)
+            // An avatar sits in the pill's rounded end; an icon a little in.
+            : EdgeInsetsDirectional.fromSTEB(
+                leading == null ? 14 : (leading is Icon ? 12 : 4),
+                4,
+                14,
+                4,
+              ),
+        foregroundColor: primary
+            ? colors.onPrimary
+            : selected
             ? colors.onPrimaryContainer
             : colors.onSurface,
-        backgroundColor: selected
-            ? colors.primaryContainer
-            : filled
-            ? Theme.of(context).inputDecorationTheme.fillColor
-            : tonal
-            ? colors.surfaceContainerHigh
-            : Colors.transparent,
+        backgroundColor: background,
         disabledForegroundColor: colors.onSurface.withValues(alpha: .38),
+        disabledBackgroundColor: background == Colors.transparent
+            ? Colors.transparent
+            : colors.onSurface.withValues(alpha: .08),
         // From the theme, so labels keep its typeface and fallbacks.
         textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-          fontSize: 13.5,
+          fontSize: 14,
           height: 1.3,
-          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          fontWeight: primary || selected ? FontWeight.w600 : FontWeight.w500,
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(
-            filled ? AppTokens.inputRadius : radius,
-          ),
-        ),
+        shape: iconOnly ? const CircleBorder() : const StadiumBorder(),
         // The theme's choice: padded (48 dp hit area around the 40 dp look)
         // on touch platforms, compact on pointer platforms, and compact where
         // a surrounding control is the touch surface (see ContentSearchControl).
@@ -117,8 +136,11 @@ class AppButton extends StatelessWidget {
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  leading!,
-                  const SizedBox(width: 8),
+                  IconTheme.merge(
+                    data: const IconThemeData(size: 18),
+                    child: leading!,
+                  ),
+                  const SizedBox(width: 6),
                   Flexible(child: child),
                 ],
               ),
@@ -223,7 +245,7 @@ class AppSegments<T> extends StatelessWidget {
             children: [
               Text(labelOf(selected)),
               const SizedBox(width: 8),
-              const Icon(Icons.expand_more_rounded),
+              const Icon(Icons.expand_more_rounded, size: 18),
             ],
           ),
         );
@@ -269,7 +291,7 @@ class AppSegments<T> extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: colors.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(height / 2),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(4),
@@ -290,7 +312,7 @@ class AppSegments<T> extends StatelessWidget {
                         color: dark
                             ? colors.surfaceContainerHighest
                             : colors.surfaceContainerLowest,
-                        borderRadius: BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(height / 2 - 4),
                         boxShadow: dark
                             ? null
                             : const [
@@ -322,9 +344,7 @@ class AppSegments<T> extends StatelessWidget {
                         padding: EdgeInsets.zero,
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
+                        shape: const StadiumBorder(),
                       ),
                       child: AnimatedDefaultTextStyle(
                         duration: duration,
@@ -376,17 +396,23 @@ class AppCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final Color? color;
 
+  /// The card's surface, hairline and lift, for a sliver list drawn as
+  /// one card (DecoratedSliver) as well as for the card itself.
+  static BoxDecoration decorationOf(BuildContext context, {Color? color}) {
+    final colors = Theme.of(context).colorScheme;
+    return BoxDecoration(
+      color: color ?? colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(AppTokens.cardRadius),
+      border: Border.all(color: colors.outlineVariant.withValues(alpha: .7)),
+      boxShadow: AppTokens.cardShadow(colors.brightness),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final radius = BorderRadius.circular(AppTokens.cardRadius);
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: color ?? colors.surfaceContainerLow,
-        borderRadius: radius,
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: .7)),
-        boxShadow: AppTokens.cardShadow(colors.brightness),
-      ),
+      decoration: decorationOf(context, color: color),
       child: Material(
         type: MaterialType.transparency,
         borderRadius: radius,

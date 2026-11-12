@@ -258,7 +258,7 @@ class _OperationsHostState extends ConsumerState<OperationsHost> {
             child: const Text('稍后'),
           ),
           AppButton(
-            selected: true,
+            primary: true,
             onPressed: () async {
               controller.report('update', policy.platform, 'click');
               if (await _download() && dialog.mounted) {
@@ -360,7 +360,9 @@ class _OperationsHostState extends ConsumerState<OperationsHost> {
                         children: [
                           Center(
                             child: ClipRRect(
-                              borderRadius: BorderRadius.circular(16),
+                              borderRadius: BorderRadius.circular(
+                                AppTokens.cardRadius,
+                              ),
                               child: Image.asset(
                                 'assets/brand/asasfans.png',
                                 width: 64,
@@ -376,7 +378,7 @@ class _OperationsHostState extends ConsumerState<OperationsHost> {
                           _UpdateDetails(policy: policy),
                           AppButton(
                             onPressed: _download,
-                            selected: true,
+                            primary: true,
                             child: const Text('前往下载'),
                           ),
                           AppButton(
@@ -541,7 +543,7 @@ class _SplashView extends StatelessWidget {
                             children: [
                               if (onOpen != null)
                                 AppButton.withIcon(
-                                  selected: true,
+                                  primary: true,
                                   onPressed: onOpen,
                                   icon: const Icon(Icons.arrow_forward_rounded),
                                   label: Text(item.buttonLabel),

@@ -407,7 +407,9 @@ class _FilterRow extends StatelessWidget {
             MenuItemButton(
               onPressed: () => onChanged(query.copyWith(order: entry.key)),
               leadingIcon: Icon(
-                query.order == entry.key ? Icons.check_rounded : Icons.sort_rounded,
+                query.order == entry.key
+                    ? Icons.check_rounded
+                    : Icons.sort_rounded,
               ),
               child: Text(entry.value),
             ),

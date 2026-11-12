@@ -102,15 +102,16 @@ class _SearchInputState extends State<_SearchInput> {
       // fill spans it on every density and lines up with the square buttons.
       isDense: false,
       contentPadding: const EdgeInsets.symmetric(vertical: 8),
+      // A pill, as every control beside it is.
       border: const OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(12)),
+        borderRadius: BorderRadius.all(Radius.circular(999)),
         borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(12)),
+        borderRadius: const BorderRadius.all(Radius.circular(999)),
         borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
       ),
-      prefixIconConstraints: const BoxConstraints.tightFor(width: 36),
+      prefixIconConstraints: const BoxConstraints.tightFor(width: 44),
       prefixIcon: const Icon(AppIcons.search, size: 20),
       suffixIconConstraints: const BoxConstraints(),
       suffixIcon: _controller.text.isEmpty
@@ -181,7 +182,7 @@ class _SearchDialogState extends State<_SearchDialog> {
           child: const Text('清除'),
         ),
       AppButton(
-        selected: true,
+        primary: true,
         onPressed: () => Navigator.pop(context, _controller.text.trim()),
         child: const Text('搜索'),
       ),

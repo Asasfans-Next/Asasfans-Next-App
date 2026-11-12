@@ -89,7 +89,7 @@ class _ReleaseDialog extends ConsumerWidget {
           child: const Text('发布页面'),
         ),
         AppButton(
-          selected: true,
+          primary: true,
           onPressed: () =>
               _open(context, ref, downloadPage(defaultTargetPlatform)),
           child: const Text('前往下载'),

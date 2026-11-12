@@ -14,6 +14,7 @@ import '../../library/domain/library_models.dart';
 import '../../library/presentation/library_common.dart';
 import '../data/collection_repository.dart';
 import '../domain/fanart_collection.dart';
+import '../../../app/theme/app_tokens.dart';
 
 class FanartCollectionPage extends ConsumerStatefulWidget {
   const FanartCollectionPage({required this.collectionId, super.key});
@@ -367,13 +368,17 @@ class _CollectionCardState extends ConsumerState<_CollectionCard> {
                     button: true,
                     label: '第 ${index + 1} 张',
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(
+                        AppTokens.smallRadius,
+                      ),
                       onTap: () => setState(() => _selected = index),
                       child: Container(
                         width: 56,
                         padding: const EdgeInsets.all(3),
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(
+                            AppTokens.smallRadius,
+                          ),
                           border: Border.all(
                             color: index == _selected
                                 ? colors.primary

@@ -405,9 +405,7 @@ class _ActionBar extends StatelessWidget {
               style: FilledButton.styleFrom(
                 minimumSize: Size(0, height),
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppTokens.inputRadius),
-                ),
+                shape: const StadiumBorder(),
               ),
               onPressed: onSource,
               icon: const Icon(Icons.open_in_new_rounded, size: 18),
@@ -437,8 +435,8 @@ class _FloatingBar extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
-        // Concentric with the buttons inside it.
-        borderRadius: BorderRadius.circular(AppTokens.inputRadius + padding),
+        // Concentric with the pill buttons inside it: a pill itself.
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(color: colors.outlineVariant.withValues(alpha: .7)),
         boxShadow: AppTokens.cardShadow(colors.brightness),
       ),
@@ -554,7 +552,9 @@ class _ImageGrid extends StatelessWidget {
                   button: true,
                   label: '第 ${index + 1} 张图片',
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(
+                      AppTokens.controlRadius,
+                    ),
                     child: Stack(
                       fit: StackFit.expand,
                       children: [

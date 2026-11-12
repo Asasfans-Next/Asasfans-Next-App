@@ -81,7 +81,9 @@ class ChannelTabs<T> extends StatelessWidget {
                       // The selected channel is the page's title.
                       header: value == selected,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(
+                          AppTokens.smallRadius,
+                        ),
                         // The selected tab stays a focus stop; activating it
                         // again changes nothing.
                         onTap: () {

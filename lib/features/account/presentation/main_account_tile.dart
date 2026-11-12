@@ -27,7 +27,7 @@ class MainAccountCard extends ConsumerWidget {
         : sync?.error ?? user.email;
     final login = user == null && !account.loading;
     final button = AppButton(
-      selected: true,
+      primary: true,
       onPressed: open,
       child: const Text('登录 / 注册'),
     );

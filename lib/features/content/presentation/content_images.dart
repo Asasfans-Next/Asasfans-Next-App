@@ -9,6 +9,7 @@ import '../application/content_providers.dart';
 import 'fanart_image_viewer.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../shared/widgets/member_tone.dart';
+import '../../../app/theme/app_tokens.dart';
 
 class ContentAvatar extends StatelessWidget {
   const ContentAvatar({
@@ -85,7 +86,7 @@ Future<bool> confirmMoreMembers(BuildContext context) async {
           child: const Text('取消'),
         ),
         AppButton(
-          selected: true,
+          primary: true,
           onPressed: () => Navigator.pop(context, true),
           child: const Text('我已了解，继续'),
         ),
@@ -127,42 +128,34 @@ class MemberChoiceButton extends ConsumerWidget {
         : ref.watch(memberAvatarsProvider);
     Uri? pictureOf(String member) => image ?? avatars[member];
     final ring = Theme.of(context).colorScheme.surface;
-    return AppButton(
+    return AppButton.withIcon(
       tooltip: label,
       selected: selected,
       tonal: true,
       onPressed: onPressed,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: size + size / 2 * (members.length - 1),
-            height: size,
-            child: Stack(
-              children: [
-                for (final (i, member) in members.indexed)
-                  Positioned(
-                    left: size / 2 * i,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: i == 0
-                            ? null
-                            : Border.all(color: ring, width: 1.5),
-                      ),
-                      child: ContentAvatar(
-                        name: member,
-                        image: pictureOf(member),
-                        size: size,
-                      ),
-                    ),
+      label: Text(label),
+      icon: SizedBox(
+        width: size + size / 2 * (members.length - 1),
+        height: size,
+        child: Stack(
+          children: [
+            for (final (i, member) in members.indexed)
+              Positioned(
+                left: size / 2 * i,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: i == 0 ? null : Border.all(color: ring, width: 1.5),
                   ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(label),
-        ],
+                  child: ContentAvatar(
+                    name: member,
+                    image: pictureOf(member),
+                    size: size,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -229,7 +222,7 @@ class ContentImageGallery extends StatelessWidget {
         label: '查看图片 ${index + 1}，共 ${images.length} 张',
         child: Material(
           color: Theme.of(context).colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppTokens.smallRadius),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => Navigator.of(context, rootNavigator: true).push(

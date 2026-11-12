@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/auto_fill_viewport.dart';
@@ -48,9 +47,7 @@ class RandomFanartButton extends StatelessWidget {
     final style = FilledButton.styleFrom(
       minimumSize: Size(height, height),
       padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 14),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTokens.inputRadius),
-      ),
+      shape: compact ? const CircleBorder() : const StadiumBorder(),
     );
     void open() => openRandomFanart(context, query: query);
     if (compact) {

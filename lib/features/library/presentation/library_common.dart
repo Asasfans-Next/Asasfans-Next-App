@@ -126,7 +126,7 @@ class _LibraryNameDialogState extends State<_LibraryNameDialog> {
         child: const Text('取消'),
       ),
       AppButton(
-        selected: true,
+        primary: true,
         onPressed: _controller.text.trim().isEmpty
             ? null
             : () => Navigator.pop(context, _controller.text.trim()),
@@ -152,7 +152,7 @@ Future<bool> confirmLibraryAction(
             child: const Text('取消'),
           ),
           AppButton(
-            selected: true,
+            primary: true,
             onPressed: () => Navigator.pop(context, true),
             child: const Text('确认'),
           ),

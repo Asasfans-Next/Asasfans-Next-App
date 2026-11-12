@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../shared/widgets/app_controls.dart';
 
 import '../../../app/theme/app_theme.dart';
-import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/auto_fill_viewport.dart';
 import '../application/library_pager.dart';
 import 'library_common.dart';
@@ -69,10 +68,7 @@ class _LibraryPagedListState<T> extends State<LibraryPagedList<T>> {
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
                   sliver: DecoratedSliver(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(AppTokens.cardRadius),
-                    ),
+                    decoration: AppCard.decorationOf(context),
                     sliver: SliverList.builder(
                       itemCount: state.items.length,
                       itemBuilder: (context, index) {

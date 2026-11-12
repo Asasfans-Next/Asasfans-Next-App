@@ -225,7 +225,7 @@ class _ArrivalState extends State<_Arrival>
           color: tint.withValues(
             alpha: Curves.easeOut.transform(_tint.value) * .9,
           ),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppTokens.smallRadius),
         ),
         child: child,
       ),

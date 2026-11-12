@@ -182,7 +182,7 @@ class FeedMessage extends StatelessWidget {
           ] else if (onAction != null && actionLabel != null) ...[
             const SizedBox(height: 16),
             AppButton(
-              selected: true,
+              primary: true,
               onPressed: onAction,
               child: Text(actionLabel!),
             ),
@@ -240,7 +240,7 @@ class FeedAllHiddenMessage extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           AppButton(
-            selected: true,
+            primary: true,
             onPressed: () => context.go('/mine/rules'),
             child: const Text('查看内容规则'),
           ),
@@ -271,7 +271,7 @@ class FeedStaleNotice extends StatelessWidget {
         liveRegion: true,
         child: Material(
           color: theme.colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppTokens.controlRadius),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
             child: Row(

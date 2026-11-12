@@ -60,7 +60,7 @@ class CalendarReminderSettings extends ConsumerWidget {
                       child: const Text('系统设置'),
                     ),
                   AppButton(
-                    selected: true,
+                    primary: true,
                     onPressed: state.busy ? null : controller.requestPermission,
                     child: const Text('开启'),
                   ),

@@ -55,7 +55,7 @@ class SupportPage extends ConsumerWidget {
                       onPressed: () => _open(context, ref, support.feedback),
                       icon: const Icon(Icons.feedback_rounded),
                       label: const Text('提交反馈'),
-                      selected: true,
+                      primary: true,
                     ),
                     if (support.contact != null)
                       AppButton.withIcon(

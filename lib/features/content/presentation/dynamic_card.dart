@@ -17,6 +17,7 @@ import '../../rules/application/feed_visibility.dart';
 import '../domain/dynamic_repository.dart';
 import 'content_images.dart';
 import 'dynamic_rich_text.dart';
+import '../../../app/theme/app_tokens.dart';
 
 String dynamicTypeLabel(DynamicType type) => switch (type) {
   DynamicType.text => '文字',
@@ -103,7 +104,7 @@ class DynamicCard extends ConsumerWidget {
               DecoratedBox(
                 decoration: BoxDecoration(
                   color: theme.colorScheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppTokens.smallRadius),
                   border: Border(
                     left: BorderSide(
                       color: theme.colorScheme.secondary,
@@ -309,7 +310,9 @@ class DynamicCard extends ConsumerWidget {
                   SizedBox(
                     width: 96,
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(
+                        AppTokens.smallRadius,
+                      ),
                       child: MediaCover(
                         image: cover,
                         aspectRatio: 16 / 10,
@@ -357,7 +360,6 @@ class DynamicStats extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final style = theme.textTheme.bodySmall?.copyWith(
-      fontSize: 12.5,
       fontFeatures: AppTheme.tabular,
     );
     final color = theme.colorScheme.onSurfaceVariant;
@@ -638,7 +640,7 @@ class _MediaCard extends StatelessWidget {
         color: reserve
             ? theme.colorScheme.tertiaryContainer
             : theme.colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTokens.controlRadius),
         border: reserve
             ? Border.all(
                 color: theme.colorScheme.tertiary.withValues(alpha: .28),
@@ -676,7 +678,9 @@ class _MediaCard extends StatelessWidget {
             children: [
               if (media.url != null)
                 cover(
-                  radius: const BorderRadius.vertical(top: Radius.circular(12)),
+                  radius: const BorderRadius.vertical(
+                    top: Radius.circular(AppTokens.controlRadius),
+                  ),
                 ),
               Padding(
                 padding: const EdgeInsets.all(12),
