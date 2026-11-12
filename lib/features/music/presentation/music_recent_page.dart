@@ -143,6 +143,12 @@ class MusicRecentPage extends ConsumerWidget {
                             ),
                             AppButton.withIcon(
                               tonal: true,
+                              onPressed: () => play(shuffle: true),
+                              icon: const Icon(Icons.shuffle_rounded),
+                              label: const Text('随机播放'),
+                            ),
+                            AppButton.withIcon(
+                              tonal: true,
                               onPressed: clear,
                               icon: const Icon(Icons.delete_sweep_outlined),
                               label: const Text('清空'),
