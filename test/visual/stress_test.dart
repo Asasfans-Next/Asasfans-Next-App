@@ -87,12 +87,12 @@ void main() {
     'favorites-filled': '/music/favorites',
   };
   for (final page in filled.entries) {
-    for (final scale in [1.3, 2.0]) {
-      final view = const VisualView(
-        'stress-320',
-        Size(320, 640),
-        pixelRatio: 1,
-      ).scaled(scale);
+    for (final (name, size, scale) in const [
+      ('stress-320', Size(320, 640), 1.3),
+      ('stress-320', Size(320, 640), 2.0),
+      ('stress-600', Size(600, 900), 2.0),
+    ]) {
+      final view = VisualView(name, size, pixelRatio: 1).scaled(scale);
       testVisual('${page.key} ${view.name}', (tester) async {
         final container = await pumpVisualApp(
           tester,
