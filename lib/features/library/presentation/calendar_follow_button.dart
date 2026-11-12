@@ -57,6 +57,8 @@ class _CalendarFollowButtonState extends ConsumerState<CalendarFollowButton> {
                 await repository.unfollowCalendar(key);
               } else {
                 await repository.followCalendar(key, widget.event);
+                // Starred; a sheet closed meanwhile takes this button along.
+                if (!mounted) return;
                 final reminders = ref.read(calendarReminderControllerProvider);
                 if (reminders.preferences.enabled && !reminders.permission) {
                   await ref

@@ -248,12 +248,14 @@ class _LibraryHistoryPageState extends ConsumerState<LibraryHistoryPage> {
                           body: '不会删除收藏、稍后看或播放进度。',
                         ) &&
                         context.mounted) {
+                      // Read now: the page may be gone once the clear is.
+                      final handoff = ref.read(handoffCoordinatorProvider);
                       await libraryAction(
                         context,
                         () => repository.clearHistory(action: action),
                       );
                       // 继续挑选 is browsing history too; clearing it goes.
-                      ref.read(handoffCoordinatorProvider).forgetBrowsing();
+                      handoff.forgetBrowsing();
                     }
                   },
           ),
