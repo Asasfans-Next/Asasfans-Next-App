@@ -302,8 +302,9 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   Future<void> removeTrack(int at) async {
     if (at < 0 || at >= _tracks.length) return;
     final wasCurrent = at == _index;
-    // The song that takes over plays only if this one was playing.
-    final resume = playing;
+    // The song that takes over plays only if this one was playing, or
+    // was about to once loaded.
+    final resume = playing || (_loading && !_holdPlay);
     final order = playOrder;
     final position = order.indexOf(at);
     final successor = wasCurrent && order.length > 1
@@ -324,7 +325,14 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       _index--;
     } else if (wasCurrent) {
       _index = successor > at ? successor - 1 : successor;
-      await _load(resume: resume);
+      if (_resumeAt != null && !_loading) {
+        // Nothing is open (a queue put back from the last run, or one
+        // resting after the sleep timer): the next song waits the same way.
+        _resumeAt = Duration.zero;
+        mediaItem.add(_media(_tracks[_index]));
+      } else {
+        await _load(resume: resume);
+      }
     }
     _publishQueue();
   }

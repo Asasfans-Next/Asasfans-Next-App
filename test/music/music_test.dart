@@ -47,9 +47,17 @@ class _StreamsFixture extends MusicStreamRepository {
     prefetched = ids.toList();
   }
 
+  final resolved = <String>[];
+
   @override
-  Future<MusicStream?> resolve(String id) async =>
-      MusicStream(Uri.parse('https://example.com/$id.mp3'), 0, DateTime(2100));
+  Future<MusicStream?> resolve(String id) async {
+    resolved.add(id);
+    return MusicStream(
+      Uri.parse('https://example.com/$id.mp3'),
+      0,
+      DateTime(2100),
+    );
+  }
 }
 
 void main() {
@@ -207,6 +215,34 @@ void main() {
     await DefaultCacheManager().getFileFromCache('unused');
     await DefaultCacheManager().dispose();
     await Future<void>.delayed(Duration.zero);
+  });
+
+  test('removing the song of a queue put back from the last run opens '
+      'nothing', () async {
+    final streams = _StreamsFixture();
+    final handler = MusicAudioHandler(streams);
+    final songs = List.generate(
+      3,
+      (i) => MusicTrack(
+        id: '$i',
+        title: 'song $i',
+        members: const ['嘉然'],
+        date: DateTime(2026, 10, 15),
+        duration: const Duration(minutes: 3),
+        status: '完整',
+      ),
+    );
+    handler.restore(songs, index: 1, at: const Duration(seconds: 30));
+    await handler.removeTrack(1);
+    expect(handler.current, songs[2]);
+    expect(handler.position, Duration.zero);
+    expect(handler.playing, isFalse);
+    expect(handler.mediaItem.value?.id, '2');
+    // No player and no stream until 播放 is pressed.
+    expect(streams.resolved, isEmpty);
+    expect(handler.message, isNull);
+    handler.dispose();
+    streams.dio.close();
   });
 
   test('CSV preserves quoted values and admits only audio rows', () {
