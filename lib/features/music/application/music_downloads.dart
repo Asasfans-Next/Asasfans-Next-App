@@ -83,7 +83,7 @@ class MusicDownloads extends ChangeNotifier {
       var passed = 0;
       for (final (index, track) in todo.indexed) {
         _batchCurrent = track.id;
-        final (:message, :fatal) = await _save(track);
+        final (:message, :fatal) = await _save(track, abandoned: stopped);
         // What a cancelled run ended with is no longer news.
         if (stopped()) return null;
         if (fatal) return message;
@@ -118,11 +118,18 @@ class MusicDownloads extends ChangeNotifier {
 
   /// Why [track] was not saved, and whether that would stop any other song
   /// from saving too. A save of it already under way is waited for, so one
-  /// cancelled a moment ago is not taken for done.
-  Future<({String? message, bool fatal})> _save(MusicTrack track) async {
+  /// cancelled a moment ago is not taken for done; if meanwhile the caller
+  /// was [abandoned], or this was disposed, nothing more is asked for.
+  Future<({String? message, bool fatal})> _save(
+    MusicTrack track, {
+    bool Function()? abandoned,
+  }) async {
     final id = track.id;
     for (var earlier = _saving[id]; earlier != null; earlier = _saving[id]) {
       await earlier;
+    }
+    if (_disposed || (abandoned?.call() ?? false)) {
+      return (message: null, fatal: false);
     }
     final run = _saveNow(track);
     _saving[id] = run;

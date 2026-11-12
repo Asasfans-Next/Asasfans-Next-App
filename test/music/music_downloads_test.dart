@@ -74,8 +74,10 @@ class _Streams extends MusicStreamRepository {
   final Set<String> missing;
   Completer<void>? gate;
   var offline = false;
+  final asked = <String>[];
   @override
   Future<MusicStream?> resolve(String id) async {
+    asked.add(id);
     await gate?.future;
     if (offline) {
       throw DioException.connectionError(
@@ -196,4 +198,23 @@ void main() {
       expect(store.saved, ['1', '2']);
     },
   );
+
+  test('cancelled while waiting for the song before it, a run asks for '
+      'nothing more', () async {
+    final store = _Store();
+    final streams = _Streams()..gate = Completer<void>();
+    final downloads = MusicDownloads(store, streams);
+    addTearDown(downloads.dispose);
+    final first = downloads.downloadAll([_song('1')]);
+    await pumpEventQueue();
+    downloads.cancelAll();
+    final second = downloads.downloadAll([_song('1')]);
+    await pumpEventQueue();
+    downloads.cancelAll();
+    streams.gate!.complete();
+    expect(await first, isNull);
+    expect(await second, isNull);
+    expect(streams.asked, ['1']);
+    expect(store.saved, isEmpty);
+  });
 }
