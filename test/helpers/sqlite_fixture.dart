@@ -54,6 +54,7 @@ Database historicalDatabase(int version) {
       (10, calendarSchemaV10),
       (11, musicSchemaV11),
       (12, librarySchemaV12),
+      (13, musicSchemaV13),
     ]) {
       if (version < step.$1) break;
       for (final statement in step.$2) {

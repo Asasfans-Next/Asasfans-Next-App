@@ -86,15 +86,22 @@ Future<String?> requestLibraryName(
   BuildContext context, {
   String initial = '',
   String title = '新建收藏夹',
+  int maxLength = 64,
 }) => showDialog<String>(
   context: context,
-  builder: (_) => _LibraryNameDialog(initial: initial, title: title),
+  builder: (_) =>
+      _LibraryNameDialog(initial: initial, title: title, maxLength: maxLength),
 );
 
 class _LibraryNameDialog extends StatefulWidget {
-  const _LibraryNameDialog({required this.initial, required this.title});
+  const _LibraryNameDialog({
+    required this.initial,
+    required this.title,
+    required this.maxLength,
+  });
   final String initial;
   final String title;
+  final int maxLength;
   @override
   State<_LibraryNameDialog> createState() => _LibraryNameDialogState();
 }
@@ -113,7 +120,7 @@ class _LibraryNameDialogState extends State<_LibraryNameDialog> {
     content: TextField(
       controller: _controller,
       autofocus: true,
-      maxLength: 64,
+      maxLength: widget.maxLength,
       decoration: const InputDecoration(labelText: '名称'),
       onChanged: (_) => setState(() {}),
       onSubmitted: (value) {

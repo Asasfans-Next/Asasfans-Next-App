@@ -32,7 +32,7 @@ void main() {
       "INSERT INTO collection_folders VALUES('old','旧收藏夹',1)",
     );
     SqliteExecutor.initialize(old.database);
-    expect(old.database.userVersion, 12);
+    expect(old.database.userVersion, SqliteExecutor.schemaVersion);
     expect(
       old.database
           .select("SELECT owner FROM collection_folders WHERE id='old'")

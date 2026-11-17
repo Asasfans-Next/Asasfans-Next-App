@@ -1064,9 +1064,11 @@ class SqliteLibraryRepository implements LibraryRepository {
     LibraryCursor? cursor,
     int limit = 40,
   }) => _page(
-    query: 'music_favorites',
+    query: 'music_favorites:$owner',
     select: 'i.song_id,i.snapshot,i.added_at',
     from: 'music_favorites i',
+    where: 'i.owner=?',
+    parameters: [owner],
     order: ['-i.added_at', 'i.song_id'],
     decode: _musicFavorite,
     cursor: cursor,
@@ -1076,7 +1078,9 @@ class SqliteLibraryRepository implements LibraryRepository {
   @override
   Future<Set<String>> musicFavoriteIds() async => {
     for (final row in (await _batch([
-      const SqlStatement('SELECT song_id FROM music_favorites', [], true),
+      SqlStatement('SELECT song_id FROM music_favorites WHERE owner=?', [
+        owner,
+      ], true),
     ])).single)
       row['song_id'] as String,
   };
@@ -1085,39 +1089,245 @@ class SqliteLibraryRepository implements LibraryRepository {
   Future<List<MusicTrack>> musicFavorites({int limit = 200}) async {
     final rows = (await _batch([
       SqlStatement(
-        'SELECT song_id,snapshot,added_at FROM music_favorites ORDER BY added_at DESC,song_id LIMIT ?',
-        [limit],
+        'SELECT song_id,snapshot,added_at FROM music_favorites WHERE owner=? ORDER BY added_at DESC,song_id LIMIT ?',
+        [owner, limit],
         true,
       ),
     ])).single;
     return [for (final row in rows) _musicFavorite(row).track];
   }
 
-  static MusicFavorite _musicFavorite(SqlRow row) {
+  static MusicFavorite _musicFavorite(SqlRow row) => MusicFavorite(
+    track: _song(row),
+    addedAt: DateTime.fromMillisecondsSinceEpoch(
+      row['added_at'] as int,
+      isUtc: true,
+    ),
+  );
+
+  static MusicTrack _song(SqlRow row) {
     final track = LibraryCodec.decodeSong(row['snapshot'] as String);
     if (track.id != row['song_id']) {
       throw const StorageFailure(StorageFailureKind.invalidData);
     }
-    return MusicFavorite(
-      track: track,
-      addedAt: DateTime.fromMillisecondsSinceEpoch(
-        row['added_at'] as int,
-        isUtc: true,
-      ),
-    );
+    return track;
   }
+
+  /// Leaves the change to be synced, the latest one per key.
+  List<SqlStatement> _queueMusic(String key, String op) => [
+    if (owner != 'local')
+      SqlStatement(
+        'INSERT INTO cloud_outbox(owner,key,op,queued_at) VALUES(?,?,?,?) '
+        'ON CONFLICT(owner,key) DO UPDATE SET op=excluded.op,queued_at=MAX(cloud_outbox.queued_at+1,excluded.queued_at)',
+        [owner, key, op, _clock().microsecondsSinceEpoch],
+      ),
+  ];
 
   @override
   Future<void> setMusicFavorite(MusicTrack track, bool favorite) => _write([
     favorite
         ? SqlStatement(
-            'INSERT INTO music_favorites VALUES(?,?,?) ON CONFLICT DO NOTHING',
-            [track.id, LibraryCodec.encodeSong(track), _now],
+            'INSERT INTO music_favorites VALUES(?,?,?,?) ON CONFLICT DO NOTHING',
+            [owner, track.id, LibraryCodec.encodeSong(track), _now],
           )
-        : SqlStatement('DELETE FROM music_favorites WHERE song_id=?', [
-            track.id,
-          ]),
-  ]);
+        : SqlStatement(
+            'DELETE FROM music_favorites WHERE owner=? AND song_id=?',
+            [owner, track.id],
+          ),
+    ..._queueMusic('song:${track.id}', favorite ? 'add' : 'remove'),
+  ], collections: true);
+
+  @override
+  Future<List<MusicPlaylist>> musicPlaylists() async => [
+    for (final row in (await _batch([
+      SqlStatement(
+        '''SELECT p.id,p.name,
+        (SELECT COUNT(*) FROM music_playlist_songs s WHERE s.owner=p.owner AND s.playlist_id=p.id) AS count,
+        (SELECT snapshot FROM music_playlist_songs s WHERE s.owner=p.owner AND s.playlist_id=p.id ORDER BY position LIMIT 1) AS first
+        FROM music_playlists p WHERE p.owner=? ORDER BY p.created_at DESC,p.id''',
+        [owner],
+        true,
+      ),
+    ])).single)
+      MusicPlaylist(
+        id: row['id'] as String,
+        name: row['name'] as String,
+        count: row['count'] as int,
+        first: row['first'] == null
+            ? null
+            : LibraryCodec.decodeSong(row['first'] as String),
+      ),
+  ];
+
+  Future<List<SqlRow>> _playlistSongs(String id) async => (await _batch([
+    SqlStatement(
+      'SELECT song_id,snapshot FROM music_playlist_songs WHERE owner=? AND playlist_id=? ORDER BY position',
+      [owner, id],
+      true,
+    ),
+  ])).single;
+
+  @override
+  Future<List<MusicTrack>> musicPlaylistTracks(String id) async => [
+    for (final row in await _playlistSongs(id)) _song(row),
+  ];
+
+  @override
+  Future<Set<String>> musicPlaylistsWith(String songId) async => {
+    for (final row in (await _batch([
+      SqlStatement(
+        'SELECT playlist_id FROM music_playlist_songs WHERE owner=? AND song_id=?',
+        [owner, songId],
+        true,
+      ),
+    ])).single)
+      row['playlist_id'] as String,
+  };
+
+  static String _playlistName(String name) {
+    final value = name.trim();
+    if (value.isEmpty ||
+        value.length > MusicPlaylist.nameLimit ||
+        value.contains(RegExp(r'[\u0000-\u001f\u007f]'))) {
+      throw const StorageFailure(StorageFailureKind.invalidData);
+    }
+    return value;
+  }
+
+  /// A version 4 UUID: the id made here is the playlist's on every device.
+  static String _playlistId() {
+    final random = Random.secure();
+    final bytes = List.generate(16, (_) => random.nextInt(256));
+    bytes[6] = bytes[6] & 0x0f | 0x40;
+    bytes[8] = bytes[8] & 0x3f | 0x80;
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
+  /// The playlist's rows written anew from song [snapshots], in that order.
+  List<SqlStatement> _playlistRows(String id, Iterable<String> snapshots) => [
+    SqlStatement(
+      'DELETE FROM music_playlist_songs WHERE owner=? AND playlist_id=?',
+      [owner, id],
+    ),
+    for (final (position, snapshot) in snapshots.indexed)
+      SqlStatement(
+        'INSERT INTO music_playlist_songs(owner,playlist_id,position,song_id,snapshot) '
+        'SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM music_playlists WHERE owner=? AND id=?)',
+        [
+          owner,
+          id,
+          position,
+          LibraryCodec.decodeSong(snapshot).id,
+          snapshot,
+          owner,
+          id,
+        ],
+      ),
+  ];
+
+  List<SqlStatement> _playlistChanged(String id) => [
+    SqlStatement(
+      'UPDATE music_playlists SET updated_at=? WHERE owner=? AND id=?',
+      [_now, owner, id],
+    ),
+    ..._queueMusic('playlist:$id', 'add'),
+  ];
+
+  @override
+  Future<String> createMusicPlaylist(
+    String name, [
+    List<MusicTrack> tracks = const [],
+  ]) async {
+    final songs = {for (final track in tracks) track.id: track}.values;
+    final made =
+        (await _batch([
+              SqlStatement(
+                'SELECT COUNT(*) AS n FROM music_playlists WHERE owner=?',
+                [owner],
+                true,
+              ),
+            ])).single.single['n']
+            as int;
+    if (made >= MusicPlaylist.limit || songs.length > MusicPlaylist.songLimit) {
+      throw const StorageFailure(StorageFailureKind.capacity);
+    }
+    final id = _playlistId();
+    await _write([
+      SqlStatement(
+        'INSERT INTO music_playlists(owner,id,name,created_at,updated_at) VALUES(?,?,?,?,?)',
+        [owner, id, _playlistName(name), _now, _now],
+      ),
+      ..._playlistRows(id, songs.map(LibraryCodec.encodeSong)),
+      ..._queueMusic('playlist:$id', 'add'),
+    ], collections: true);
+    return id;
+  }
+
+  @override
+  Future<void> renameMusicPlaylist(String id, String name) => _write([
+    SqlStatement('UPDATE music_playlists SET name=? WHERE owner=? AND id=?', [
+      _playlistName(name),
+      owner,
+      id,
+    ]),
+    ..._playlistChanged(id),
+  ], collections: true);
+
+  @override
+  Future<void> deleteMusicPlaylist(String id) => _write([
+    SqlStatement('DELETE FROM music_playlists WHERE owner=? AND id=?', [
+      owner,
+      id,
+    ]),
+    ..._queueMusic('playlist:$id', 'remove'),
+  ], collections: true);
+
+  @override
+  Future<int> addToMusicPlaylist(String id, List<MusicTrack> tracks) async {
+    final rows = await _playlistSongs(id);
+    final held = {for (final row in rows) row['song_id'] as String};
+    final added = {
+      for (final track in tracks)
+        if (!held.contains(track.id)) track.id: track,
+    }.values;
+    if (added.isEmpty) return 0;
+    if (rows.length + added.length > MusicPlaylist.songLimit) {
+      throw const StorageFailure(StorageFailureKind.capacity);
+    }
+    await _write([
+      ..._playlistRows(id, [
+        for (final row in rows) row['snapshot'] as String,
+        ...added.map(LibraryCodec.encodeSong),
+      ]),
+      ..._playlistChanged(id),
+    ], collections: true);
+    return added.length;
+  }
+
+  @override
+  Future<void> removeFromMusicPlaylist(String id, String songId) => _write([
+    SqlStatement(
+      'DELETE FROM music_playlist_songs WHERE owner=? AND playlist_id=? AND song_id=?',
+      [owner, id, songId],
+    ),
+    ..._playlistChanged(id),
+  ], collections: true);
+
+  @override
+  Future<void> orderMusicPlaylist(String id, List<String> songIds) async {
+    final rows = {
+      for (final row in await _playlistSongs(id))
+        row['song_id'] as String: row['snapshot'] as String,
+    };
+    // A song the caller did not name keeps its place after the named ones.
+    final order = {...songIds.where(rows.containsKey), ...rows.keys};
+    await _write([
+      ..._playlistRows(id, order.map((song) => rows[song]!)),
+      ..._playlistChanged(id),
+    ], collections: true);
+  }
 }
 
 // Only send detached rows and static decoders, never the repository/Future

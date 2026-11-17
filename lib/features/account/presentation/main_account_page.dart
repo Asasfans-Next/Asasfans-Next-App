@@ -75,7 +75,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         context: context,
         barrierDismissible: false,
         builder: (context) => AlertDialog(
-          title: const Text('本机收藏'),
+          title: const Text('本机收藏和歌单'),
           actions: [
             AppButton(
               onPressed: () => Navigator.pop(context, false),
@@ -84,7 +84,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
             AppButton(
               primary: true,
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('把本机收藏带进这个账号'),
+              child: const Text('把它们带进这个账号'),
             ),
           ],
         ),
@@ -528,14 +528,14 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
     final (icon, status) = sync == null
         ? (null, null)
         : sync.busy
-        ? (Icons.sync_rounded, '正在同步收藏…')
+        ? (Icons.sync_rounded, '正在同步收藏和歌单…')
         : sync.error != null
         ? (Icons.error_rounded, sync.error)
         : sync.syncedAt == null
         ? (null, null)
         : sync.unknownCount > 0
         ? (Icons.cloud_queue_rounded, '${sync.unknownCount} 项收藏等待云端收录')
-        : (Icons.cloud_done_rounded, '收藏已同步');
+        : (Icons.cloud_done_rounded, '收藏和歌单已同步');
     final message = _changingEmail ? null : _message();
     return [
       Row(

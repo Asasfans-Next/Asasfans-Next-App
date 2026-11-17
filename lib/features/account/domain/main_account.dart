@@ -31,9 +31,16 @@ abstract interface class MainCredentialVault {
 }
 
 class MainAccountFailure implements Exception {
-  const MainAccountFailure(this.message, {this.expired = false});
+  const MainAccountFailure(
+    this.message, {
+    this.expired = false,
+    this.missing = false,
+  });
   final String message;
   final bool expired;
+
+  /// The account has no such thing: a 404.
+  final bool missing;
   @override
   String toString() => message;
 }

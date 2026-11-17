@@ -115,7 +115,7 @@ Future<SqlResults> _runIsolated(
 /// No importer exists: an unknown database identity is rejected, never reset.
 abstract final class SqliteExecutor {
   static const applicationId = 0x4153464E;
-  static const schemaVersion = 12;
+  static const schemaVersion = 13;
 
   static SqlResults openBatch(
     String path,
@@ -241,6 +241,12 @@ abstract final class SqliteExecutor {
             database.execute(statement);
           }
           database.userVersion = 12;
+        }
+        if (database.userVersion == 12) {
+          for (final statement in musicSchemaV13) {
+            database.execute(statement);
+          }
+          database.userVersion = 13;
         }
         database.execute('COMMIT');
       } catch (_) {

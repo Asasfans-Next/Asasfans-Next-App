@@ -3,7 +3,11 @@ import 'dart:convert';
 import 'package:asasfans_next/features/backup/data/backup_codec.dart';
 import 'package:asasfans_next/features/backup/data/sqlite_backup_repository.dart';
 import 'package:asasfans_next/features/backup/domain/personal_backup.dart';
+import 'package:asasfans_next/core/storage/local_database.dart';
+import 'package:asasfans_next/core/storage/storage_failure.dart';
+import 'package:asasfans_next/features/library/data/library_codec.dart';
 import 'package:asasfans_next/features/library/data/sqlite_library_repository.dart';
+import 'package:asasfans_next/features/library/domain/library_models.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -81,5 +85,98 @@ void main() {
       () => BackupCodec.decode(utf8.encode(jsonEncode(root))),
       throwsA(isA<BackupFailure>()),
     );
+  });
+
+  test('a v12 store keeps its songs, and gives a signed-in account '
+      'its copy', () async {
+    final old = MemoryLocalDatabase.at(12);
+    addTearDown(old.close);
+    old.database
+      ..execute('INSERT INTO music_favorites VALUES(?,?,?)', [
+        _song.id,
+        LibraryCodec.encodeSong(_song),
+        5,
+      ])
+      ..execute(
+        "INSERT INTO preferences VALUES('account.collections.initialized.a','true')",
+      );
+    SqliteExecutor.initialize(old.database);
+    expect(old.database.userVersion, SqliteExecutor.schemaVersion);
+    for (final owner in ['local', 'a']) {
+      final store = SqliteLibraryRepository(
+        old,
+        owner: owner,
+        backgroundDecoding: false,
+      );
+      expect((await store.musicFavoritePage()).items.single.track.id, _song.id);
+      await store.close();
+    }
+    expect(
+      old.database.select('SELECT owner,key,op FROM cloud_outbox').single,
+      {'owner': 'a', 'key': 'song:${_song.id}', 'op': 'add'},
+    );
+  });
+
+  test('a playlist holds each song once, in the order given', () async {
+    final db = MemoryLocalDatabase();
+    final store = library(db);
+    MusicTrack song(int n) => MusicTrack(
+      id: '$n',
+      date: DateTime(2026, 9, 17),
+      title: '歌$n',
+      members: const ['乃琳'],
+      duration: const Duration(minutes: 3),
+      status: '',
+    );
+    final id = await store.createMusicPlaylist(' 夜里听 ', [song(1), song(1)]);
+    expect(await store.addToMusicPlaylist(id, [song(1), song(2), song(3)]), 2);
+    expect(await store.musicPlaylistsWith('2'), {id});
+    await store.orderMusicPlaylist(id, ['3', '1']);
+    await store.removeFromMusicPlaylist(id, '1');
+    expect((await store.musicPlaylistTracks(id)).map((t) => t.id), ['3', '2']);
+    final listed = (await store.musicPlaylists()).single;
+    expect((listed.name, listed.count, listed.first?.id), ('夜里听', 2, '3'));
+
+    // A playlist's bounds.
+    await expectLater(
+      store.addToMusicPlaylist(id, [
+        for (var n = 10; n < 10 + MusicPlaylist.songLimit; n++) song(n),
+      ]),
+      throwsA(isA<StorageFailure>()),
+    );
+    await expectLater(
+      store.createMusicPlaylist('名' * (MusicPlaylist.nameLimit + 1)),
+      throwsA(isA<StorageFailure>()),
+    );
+    // Another owner sees none of it, and a guest queues nothing.
+    final other = SqliteLibraryRepository(
+      db,
+      owner: 'a',
+      backgroundDecoding: false,
+    );
+    expect(await other.musicPlaylists(), isEmpty);
+    expect(db.database.select('SELECT 1 FROM cloud_outbox'), isEmpty);
+
+    // Through a backup: a playlist new to the device arrives whole, one
+    // already there keeps its own songs.
+    final bytes = await SqliteBackupRepository(db, onCommitted: () {}).export();
+    final target = MemoryLocalDatabase();
+    final backup = SqliteBackupRepository(target, onCommitted: () {});
+    await backup.merge(await backup.inspect(bytes));
+    expect((await library(target).musicPlaylistTracks(id)).map((t) => t.id), [
+      '3',
+      '2',
+    ]);
+    await library(target).removeFromMusicPlaylist(id, '3');
+    await backup.merge(await backup.inspect(bytes));
+    expect((await library(target).musicPlaylistTracks(id)).single.id, '2');
+    expect(
+      BackupCodec.decode(downgradeBackup(bytes, 8)).tables['music_playlists'],
+      isEmpty,
+    );
+
+    await store.deleteMusicPlaylist(id);
+    expect(await store.musicPlaylists(), isEmpty);
+    expect(await store.musicPlaylistTracks(id), isEmpty);
   });
 }

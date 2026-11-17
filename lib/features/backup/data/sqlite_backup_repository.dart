@@ -5,6 +5,7 @@ import '../../../core/storage/local_database.dart';
 import '../domain/personal_backup.dart';
 import 'backup_codec.dart';
 import '../../library/data/cloud_collections.dart';
+import '../../library/data/cloud_music.dart';
 
 class SqliteBackupRepository implements BackupRepository {
   SqliteBackupRepository(
@@ -18,8 +19,17 @@ class SqliteBackupRepository implements BackupRepository {
   final void Function() onCommitted;
   final DateTime Function() _clock;
 
+  /// Tables kept per account; a backup carries and receives the current one's.
+  static const _owned = {
+    'collection_folders',
+    'collection_items',
+    'music_favorites',
+    'music_playlists',
+    'music_playlist_songs',
+  };
+
   (String, List<Object?>) _filter(String table) => switch (table) {
-    'collection_folders' || 'collection_items' => ('owner=?', [owner]),
+    _ when _owned.contains(table) => ('owner=?', [owner]),
     'content_refs' => (
       'EXISTS(SELECT 1 FROM collection_items i WHERE i.owner=? AND i.source=content_refs.source AND i.content_id=content_refs.content_id) '
           'OR EXISTS(SELECT 1 FROM watch_later i WHERE i.source=content_refs.source AND i.content_id=content_refs.content_id) '
@@ -98,7 +108,13 @@ class SqliteBackupRepository implements BackupRepository {
     if (backup is! ValidatedBackup) {
       throw const BackupFailure(BackupFailureKind.invalid);
     }
-    final commands = <SqlStatement>[];
+    final commands = <SqlStatement>[
+      // A playlist already on the device keeps its own songs.
+      SqlStatement(
+        'CREATE TEMP TABLE backup_playlists AS SELECT id FROM music_playlists WHERE owner=?',
+        [owner],
+      ),
+    ];
     // The fixed table order places content and folders before their relations.
     // No SQL identifiers or clauses are read from the file.
     for (final entry in BackupCodec.columns.entries) {
@@ -130,19 +146,28 @@ class SqliteBackupRepository implements BackupRepository {
           WHERE excluded.updated_at>playback_progress.updated_at''',
         _ => 'ON CONFLICT DO NOTHING',
       };
-      final owned =
-          entry.key == 'collection_folders' || entry.key == 'collection_items';
+      final owned = _owned.contains(entry.key);
       final columns = [if (owned) 'owner', ...entry.value];
+      final songs = entry.key == 'music_playlist_songs';
       for (final row in backup.tables[entry.key]!) {
         commands.add(
           SqlStatement(
-            'INSERT INTO ${entry.key}(${columns.join(',')}) VALUES(${columns.map((_) => '?').join(',')}) $conflict',
-            [if (owned) owner, ...entry.value.map((key) => row[key])],
+            'INSERT INTO ${entry.key}(${columns.join(',')}) SELECT ${columns.map((_) => '?').join(',')} '
+            'WHERE ${songs ? 'NOT EXISTS(SELECT 1 FROM backup_playlists WHERE id=?)' : '1'} $conflict',
+            [
+              if (owned) owner,
+              ...entry.value.map((key) => row[key]),
+              if (songs) row['playlist_id'],
+            ],
           ),
         );
       }
     }
-    if (owner != 'local') commands.add(CloudCollections.queueCurrent(owner));
+    commands.add(const SqlStatement('DROP TABLE backup_playlists'));
+    if (owner != 'local') {
+      commands.add(CloudCollections.queueCurrent(owner));
+      commands.addAll(CloudMusic.queueCurrent(owner));
+    }
     await _db.batch(commands, write: true);
     // Only a committed transaction wakes consumers; a failed import is atomic.
     onCommitted();

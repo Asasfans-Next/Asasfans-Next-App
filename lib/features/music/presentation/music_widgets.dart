@@ -25,6 +25,7 @@ import '../application/music_audio_handler.dart';
 import '../application/music_downloads.dart';
 import '../application/music_providers.dart';
 import '../domain/music_track.dart';
+import 'music_playlist_pages.dart';
 
 Future<void> openMusicSearch(
   BuildContext context,
@@ -1307,6 +1308,12 @@ class _SongMenu extends ConsumerWidget {
         onPressed: () =>
             unawaited(ref.read(musicAudioHandlerProvider).enqueue(track)),
         child: const Text('加入队列'),
+      ),
+      MenuItemButton(
+        leadingIcon: const Icon(Icons.library_add_rounded),
+        // Opens once the menu has closed: from the anchor's context.
+        onPressed: () => unawaited(showMusicPlaylistPicker(context, track)),
+        child: const Text('加入歌单'),
       ),
       MenuItemButton(
         leadingIcon: const Icon(Icons.today_rounded),

@@ -178,6 +178,8 @@ class _ImportPreview extends StatelessWidget {
                 'calendar_follows': '星标场次',
                 'calendar_member_follows': '成员关注',
                 'music_favorites': '收藏的歌',
+                'music_playlists': '歌单',
+                'music_playlist_songs': '歌单里的歌',
                 'preferences': '偏好设置',
                 'content_rules': '内容规则',
                 'rule_settings': '规则设置',

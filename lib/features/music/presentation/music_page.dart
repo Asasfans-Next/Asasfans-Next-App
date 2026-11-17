@@ -147,6 +147,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
       musicAudioHandlerProvider.select((h) => h.current?.id),
     );
     final kept = ref.watch(musicFavoriteIdsProvider).valueOrNull?.length;
+    final playlists = ref.watch(musicPlaylistsProvider).valueOrNull?.length;
     final downloaded = ref.watch(
       musicDownloadsProvider.select((d) => d.loaded ? d.items.length : null),
     );
@@ -187,6 +188,14 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                       kept == null ? null : '$kept 首',
                       '嘉然',
                       '/music/favorites',
+                    ),
+                    (
+                      Icons.library_music_rounded,
+                      '歌单',
+                      '歌单',
+                      playlists == null ? null : '$playlists 个',
+                      '心宜',
+                      '/music/playlists',
                     ),
                     (
                       Icons.history_rounded,
@@ -660,28 +669,34 @@ class _LibraryShortcuts extends StatelessWidget {
       builder: (context, constraints) {
         const gap = 10.0;
         final scale = MediaQuery.textScalerOf(context).scale(1);
-        final abreast =
-            constraints.maxWidth / entries.length >= 100 * scale + gap;
-        if (!abreast) {
-          return Column(
-            spacing: gap,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final entry in entries) tile(entry, compact: false),
-            ],
-          );
-        }
-        final compact =
-            constraints.maxWidth / entries.length < 168 * scale + gap;
-        return IntrinsicHeight(
-          child: Row(
-            spacing: gap,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final entry in entries)
-                Expanded(child: tile(entry, compact: compact)),
-            ],
-          ),
+        bool fits(int abreast) =>
+            constraints.maxWidth / abreast >= 100 * scale + gap;
+        // All in one row, or two rows of two on a phone, or one a row.
+        final abreast = fits(entries.length)
+            ? entries.length
+            : entries.length.isEven && fits(2)
+            ? 2
+            : 1;
+        final compact = constraints.maxWidth / abreast < 168 * scale + gap;
+        return Column(
+          spacing: gap,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var at = 0; at < entries.length; at += abreast)
+              if (abreast == 1)
+                tile(entries[at], compact: false)
+              else
+                IntrinsicHeight(
+                  child: Row(
+                    spacing: gap,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final entry in entries.skip(at).take(abreast))
+                        Expanded(child: tile(entry, compact: compact)),
+                    ],
+                  ),
+                ),
+          ],
         );
       },
     );

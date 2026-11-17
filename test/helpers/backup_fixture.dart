@@ -12,7 +12,8 @@ const _columnsByVersion = <int, Map<String, List<String>>>{
   5: BackupCodec.columnsV5,
   6: BackupCodec.columnsV6,
   7: BackupCodec.columnsV7,
-  8: BackupCodec.columns,
+  8: BackupCodec.columnsV8,
+  9: BackupCodec.columns,
 };
 
 /// Rewrites a current export as a file the given [version] could really have

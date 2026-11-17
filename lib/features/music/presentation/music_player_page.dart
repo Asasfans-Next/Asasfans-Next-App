@@ -11,6 +11,7 @@ import '../../../shared/widgets/app_controls.dart';
 import '../application/music_audio_handler.dart';
 import '../application/music_providers.dart';
 import '../domain/music_track.dart';
+import 'music_playlist_pages.dart';
 import 'music_widgets.dart';
 
 /// The full player: a large cover over a wash of the first singer's colour,
@@ -284,6 +285,7 @@ class _PlayerContent extends ConsumerWidget {
                 ),
               ),
             ),
+            MusicPlaylistButton(track: track),
             MusicDownloadButton(track: track),
             MusicFavoriteButton(track: track),
           ],

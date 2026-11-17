@@ -1,6 +1,7 @@
 import '../../../core/domain/content_identity.dart';
 import '../../../core/storage/local_database.dart';
 import '../domain/library_models.dart';
+import 'cloud_music.dart';
 import 'library_codec.dart';
 
 String? cloudKey(ContentIdentity identity) => switch (identity.source) {
@@ -59,6 +60,7 @@ class CloudCollections {
           [owner],
         ),
         queueCurrent(owner),
+        ...CloudMusic.copyLocal(owner),
       ],
       SqlStatement(
         "INSERT INTO preferences VALUES(?,'true') ON CONFLICT DO NOTHING",
@@ -78,7 +80,8 @@ class CloudCollections {
 
   Future<List<SqlRow>> pending({bool all = false}) async => (await db.batch([
     SqlStatement(
-      'SELECT key,op,queued_at FROM cloud_outbox WHERE owner=? ORDER BY queued_at,key ${all ? '' : 'LIMIT 200'}',
+      "SELECT key,op,queued_at FROM cloud_outbox WHERE owner=? AND key NOT LIKE 'song:%' AND key NOT LIKE 'playlist:%' "
+      "ORDER BY queued_at,key ${all ? '' : 'LIMIT 200'}",
       [owner],
       true,
     ),

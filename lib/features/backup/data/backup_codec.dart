@@ -28,7 +28,7 @@ class ValidatedBackup implements BackupImport {
 /// Neither raw database files nor cache / credential stores are exportable.
 abstract final class BackupCodec {
   /// Version written by [encode]. Older files stay readable; see [columns].
-  static const formatVersion = 8;
+  static const formatVersion = 9;
   static const maxBytes = 32 * 1024 * 1024;
   static const maxRows = 50000;
   static const _maxPlaybackMillis = 1000 * 60 * 60 * 24 * 30;
@@ -148,9 +148,16 @@ abstract final class BackupCodec {
   };
 
   /// Version 8 adds kept songs, with the song as the catalogue listed it.
-  static const columns = {
+  static const columnsV8 = {
     ...columnsV7,
     'music_favorites': ['song_id', 'snapshot', 'added_at'],
+  };
+
+  /// Version 9 adds playlists, each song in its place with its snapshot.
+  static const columns = {
+    ...columnsV8,
+    'music_playlists': ['id', 'name', 'created_at', 'updated_at'],
+    'music_playlist_songs': ['playlist_id', 'position', 'song_id', 'snapshot'],
   };
   static final preferenceKeys = {
     'appearance',
@@ -188,7 +195,8 @@ abstract final class BackupCodec {
                   LibraryCodec.decodeEvent(row['snapshot'] as String),
                 ),
               ),
-            if (entry.key == 'music_favorites')
+            if (entry.key == 'music_favorites' ||
+                entry.key == 'music_playlist_songs')
               'snapshot': jsonDecode(
                 LibraryCodec.encodeSong(
                   LibraryCodec.decodeSong(row['snapshot'] as String),
@@ -225,7 +233,7 @@ abstract final class BackupCodec {
       ]);
       if (root['format'] != 'asasfans.personal') throw _invalid;
       if (root['version'] is! int ||
-          !const [1, 2, 3, 4, 5, 6, 7, 8].contains(root['version'])) {
+          !const [1, 2, 3, 4, 5, 6, 7, 8, 9].contains(root['version'])) {
         throw const BackupFailure(BackupFailureKind.incompatible);
       }
       final atText = _text(root['exported_at'], 64);
@@ -240,6 +248,7 @@ abstract final class BackupCodec {
         5 => columnsV5,
         6 => columnsV6,
         7 => columnsV7,
+        8 => columnsV8,
         _ => columns,
       };
       final data = _object(root['data'], fields.keys.toList());
@@ -268,6 +277,8 @@ abstract final class BackupCodec {
       result.putIfAbsent('update_events', () => []);
       result.putIfAbsent('calendar_member_follows', () => []);
       result.putIfAbsent('music_favorites', () => []);
+      result.putIfAbsent('music_playlists', () => []);
+      result.putIfAbsent('music_playlist_songs', () => []);
       _relations(result);
       return ValidatedBackup._(
         BackupSummary(
@@ -307,7 +318,23 @@ abstract final class BackupCodec {
           (row['value'] != 'true' && row['value'] != 'false')) {
         throw _invalid;
       }
-    } else if (table == 'music_favorites') {
+    } else if (table == 'music_playlists') {
+      final name = _text(row['name'], MusicPlaylist.nameLimit);
+      if (!RegExp(
+            r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+          ).hasMatch(_text(row['id'], 36)) ||
+          name.trim() != name ||
+          name.isEmpty ||
+          name.contains(RegExp(r'[\u0000-\u001f\u007f]'))) {
+        throw _invalid;
+      }
+      _time(row['created_at']);
+      _time(row['updated_at']);
+    } else if (table == 'music_favorites' || table == 'music_playlist_songs') {
+      if (table == 'music_playlist_songs') {
+        _text(row['playlist_id'], 36);
+        _number(row['position']);
+      }
       final snapshot = _object(row['snapshot'], [
         'v',
         'id',
@@ -528,6 +555,8 @@ abstract final class BackupCodec {
       'calendar_follows': ['source', 'uid', 'recurrence_id'],
       'calendar_member_follows': ['member'],
       'music_favorites': ['song_id'],
+      'music_playlists': ['id'],
+      'music_playlist_songs': ['playlist_id', 'position'],
       'content_rules': ['id'],
       'rule_settings': ['key'],
       'subscription_reads': ['bvid'],
@@ -565,6 +594,18 @@ abstract final class BackupCodec {
     final channelNames = <String>{};
     for (final row in tables['saved_channels']!) {
       if (!channelNames.add(jsonEncode([row['feed'], row['name']]))) {
+        throw _invalid;
+      }
+    }
+    final playlists = {
+      for (final row in tables['music_playlists']!) row['id']: <Object?>{},
+    };
+    if (playlists.length > MusicPlaylist.limit) throw _invalid;
+    for (final row in tables['music_playlist_songs']!) {
+      final songs = playlists[row['playlist_id']];
+      if (songs == null ||
+          !songs.add(row['song_id']) ||
+          songs.length > MusicPlaylist.songLimit) {
         throw _invalid;
       }
     }
