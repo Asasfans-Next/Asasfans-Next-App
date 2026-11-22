@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/theme/app_tokens.dart';
+import '../theme/app_icons.dart';
 import 'app_controls.dart';
 import 'app_motion.dart';
 
@@ -69,7 +70,7 @@ class _QuerySummaryState extends State<QuerySummary> {
   @override
   Widget build(BuildContext context) => AnimatedSize(
     duration: appMotion(context, AppTokens.controlMotion),
-    curve: Curves.easeOutCubic,
+    curve: AppCurves.standard,
     alignment: Alignment.topCenter,
     child: widget.applied.isEmpty && widget.status == null
         ? const SizedBox(width: double.infinity)
@@ -121,7 +122,7 @@ class _QuerySummaryState extends State<QuerySummary> {
                           ),
                           const SizedBox(width: 4),
                           Icon(
-                            Icons.close_rounded,
+                            AppIcons.close,
                             size: 14,
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -192,7 +193,9 @@ class _ArrivalState extends State<_Arrival>
     super.didChangeDependencies();
     if (_pending) {
       _pending = false;
-      if (!MediaQuery.disableAnimationsOf(context)) _tint.reverse(from: 1);
+      if (appMotion(context, _Arrival.duration) > Duration.zero) {
+        _tint.reverse(from: 1);
+      }
     }
   }
 
@@ -203,7 +206,7 @@ class _ArrivalState extends State<_Arrival>
     // the chip fresh lets a running tint finish.
     if (widget.fresh &&
         !oldWidget.fresh &&
-        !MediaQuery.disableAnimationsOf(context)) {
+        appMotion(context, _Arrival.duration) > Duration.zero) {
       _tint.reverse(from: 1);
     }
   }
@@ -221,11 +224,11 @@ class _ArrivalState extends State<_Arrival>
       animation: _tint,
       child: widget.child,
       builder: (context, child) => DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: tint.withValues(
-            alpha: Curves.easeOut.transform(_tint.value) * .9,
+            alpha: AppCurves.standard.transform(_tint.value) * .9,
           ),
-          borderRadius: BorderRadius.circular(AppTokens.smallRadius),
+          shape: AppShape.small,
         ),
         child: child,
       ),
