@@ -8,6 +8,11 @@ abstract final class AppTheme {
   static const deepRose = Color(0xFF8A3E59);
   static const ink = Color(0xFF451E2C);
 
+  /// Wave 1 keeps `false` for baseline parity (`28/w800`, `19/w700`, Material
+  /// letterSpacing); Wave 1.9 flips this to `true` (`32/w700`, `20/w600`,
+  /// `letterSpacing: 0` across slots, body density preserved).
+  static const bool useD4Typography = false;
+
   /// Member colours, keyed by the calendar's member names.
   static const memberColors = <String, Color>{
     'A-SOUL': Color(0xFFFC966E),
@@ -47,11 +52,42 @@ abstract final class AppTheme {
   static final light = _build(Brightness.light);
   static final dark = _build(Brightness.dark);
 
-  static ThemeData _build(Brightness brightness) {
+  static ThemeData resolve(
+    Brightness brightness, {
+    bool boldText = false,
+    bool highContrast = false,
+    bool? d4Typography,
+  }) {
+    final d4 = d4Typography ?? useD4Typography;
+    if (!boldText && !highContrast && d4 == useD4Typography) {
+      return brightness == Brightness.dark ? dark : light;
+    }
+    return _build(
+      brightness,
+      boldText: boldText,
+      highContrast: highContrast,
+      d4Typography: d4,
+    );
+  }
+
+  static FontWeight _stepWeight(FontWeight weight, bool boldText) {
+    if (!boldText) return weight;
+    final stepped = ((weight.value ~/ 100) + 1).clamp(1, 9);
+    return FontWeight.values[stepped - 1];
+  }
+
+  static ThemeData _build(
+    Brightness brightness, {
+    bool boldText = false,
+    bool highContrast = false,
+    bool d4Typography = useD4Typography,
+  }) {
     final dark = brightness == Brightness.dark;
     final page = dark ? AppTokens.pageDark : AppTokens.pageLight;
     final content = dark ? AppTokens.contentDark : AppTokens.contentLight;
     final control = dark ? AppTokens.controlDark : AppTokens.controlLight;
+    final onSurface = dark ? AppTokens.textDark : AppTokens.textLight;
+    final outline = dark ? const Color(0xFF8E8796) : const Color(0xFF8A838F);
     final colors =
         ColorScheme.fromSeed(
           seedColor: dianaPink,
@@ -86,12 +122,14 @@ abstract final class AppTheme {
           surfaceContainerHighest: dark
               ? const Color(0xFF332F37)
               : const Color(0xFFE9E4E8),
-          onSurface: dark ? AppTokens.textDark : AppTokens.textLight,
-          onSurfaceVariant: dark
-              ? AppTokens.secondaryDark
-              : AppTokens.secondaryLight,
-          outline: dark ? const Color(0xFF8E8796) : const Color(0xFF8A838F),
-          outlineVariant: dark ? AppTokens.dividerDark : AppTokens.dividerLight,
+          onSurface: onSurface,
+          onSurfaceVariant: highContrast
+              ? onSurface
+              : (dark ? AppTokens.secondaryDark : AppTokens.secondaryLight),
+          outline: outline,
+          outlineVariant: highContrast
+              ? outline
+              : (dark ? AppTokens.dividerDark : AppTokens.dividerLight),
           surfaceTint: Colors.transparent,
           inverseSurface: dark
               ? const Color(0xFFEDEAF0)
@@ -99,64 +137,122 @@ abstract final class AppTheme {
           onInverseSurface: dark ? AppTokens.textLight : AppTokens.textDark,
         );
     final base = ThemeData(useMaterial3: true, colorScheme: colors);
+    final double? tracking = d4Typography ? 0 : null;
+    TextStyle? tuneExtra(TextStyle? style) {
+      if (style == null || (!d4Typography && !boldText)) return style;
+      return style.copyWith(
+        fontWeight: boldText
+            ? _stepWeight(style.fontWeight ?? FontWeight.w400, true)
+            : null,
+        letterSpacing: tracking,
+      );
+    }
+
     // Four levels, each with one job: a root page's own title
     // (headlineSmall), a section within a page (titleLarge), an item or
     // compact bar title (titleMedium/titleSmall), and the quiet line of
     // facts under it (bodySmall/label*).
     final text = base.textTheme.copyWith(
+      displayLarge: tuneExtra(base.textTheme.displayLarge),
+      displayMedium: tuneExtra(base.textTheme.displayMedium),
+      displaySmall: tuneExtra(base.textTheme.displaySmall),
+      headlineLarge: tuneExtra(base.textTheme.headlineLarge),
+      headlineMedium: tuneExtra(base.textTheme.headlineMedium),
       headlineSmall: base.textTheme.headlineSmall!.copyWith(
-        fontSize: 28,
-        fontWeight: FontWeight.w800,
+        fontSize: d4Typography ? 32 : 28,
+        fontWeight: _stepWeight(
+          d4Typography ? FontWeight.w700 : FontWeight.w800,
+          boldText,
+        ),
         height: 1.18,
+        letterSpacing: tracking,
       ),
       titleLarge: base.textTheme.titleLarge!.copyWith(
-        fontSize: 19,
-        fontWeight: FontWeight.w700,
+        fontSize: d4Typography ? 20 : 19,
+        fontWeight: _stepWeight(
+          d4Typography ? FontWeight.w600 : FontWeight.w700,
+          boldText,
+        ),
         height: 1.3,
+        letterSpacing: tracking,
       ),
       titleMedium: base.textTheme.titleMedium!.copyWith(
         fontSize: 16,
-        fontWeight: FontWeight.w600,
+        fontWeight: _stepWeight(FontWeight.w600, boldText),
         height: 1.35,
+        letterSpacing: tracking,
       ),
       titleSmall: base.textTheme.titleSmall!.copyWith(
         fontSize: 14,
-        fontWeight: FontWeight.w600,
+        fontWeight: _stepWeight(FontWeight.w600, boldText),
         height: 1.35,
+        letterSpacing: tracking,
       ),
-      bodyLarge: base.textTheme.bodyLarge!.copyWith(fontSize: 15, height: 1.5),
+      bodyLarge: base.textTheme.bodyLarge!.copyWith(
+        fontSize: 15,
+        fontWeight: boldText
+            ? _stepWeight(
+                base.textTheme.bodyLarge!.fontWeight ?? FontWeight.w400,
+                true,
+              )
+            : null,
+        height: 1.5,
+        letterSpacing: tracking,
+      ),
       bodyMedium: base.textTheme.bodyMedium!.copyWith(
         fontSize: 14,
+        fontWeight: boldText
+            ? _stepWeight(
+                base.textTheme.bodyMedium!.fontWeight ?? FontWeight.w400,
+                true,
+              )
+            : null,
         height: 1.45,
+        letterSpacing: tracking,
       ),
       bodySmall: base.textTheme.bodySmall!.copyWith(
         fontSize: 12,
+        fontWeight: boldText
+            ? _stepWeight(
+                base.textTheme.bodySmall!.fontWeight ?? FontWeight.w400,
+                true,
+              )
+            : null,
         height: 1.35,
         color: colors.onSurfaceVariant,
+        letterSpacing: tracking,
       ),
       labelLarge: base.textTheme.labelLarge!.copyWith(
         fontSize: 14,
-        fontWeight: FontWeight.w600,
+        fontWeight: _stepWeight(FontWeight.w600, boldText),
+        letterSpacing: tracking,
       ),
       labelMedium: base.textTheme.labelMedium!.copyWith(
         fontSize: 12,
-        fontWeight: FontWeight.w600,
+        fontWeight: _stepWeight(FontWeight.w600, boldText),
         height: 1.3,
+        letterSpacing: tracking,
       ),
       labelSmall: base.textTheme.labelSmall!.copyWith(
         fontSize: 11,
-        fontWeight: FontWeight.w600,
+        fontWeight: _stepWeight(FontWeight.w600, boldText),
         height: 1.3,
         color: colors.onSurfaceVariant,
+        letterSpacing: tracking,
       ),
     );
-    final cardShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppTokens.cardRadius),
-      side: BorderSide(color: colors.outlineVariant.withValues(alpha: .7)),
+    final contrastBorder = highContrast
+        ? BorderSide(color: colors.outline)
+        : BorderSide.none;
+    final cardShape = AppShape.border(
+      AppTokens.cardRadius,
+      side: BorderSide(
+        color: highContrast
+            ? colors.outline
+            : colors.outlineVariant.withValues(alpha: .7),
+      ),
     );
-    final menuShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppTokens.controlRadius),
-    );
+    final menuShape = AppShape.border(AppTokens.controlRadius);
     return base.copyWith(
       textTheme: text,
       scaffoldBackgroundColor: page,
@@ -203,20 +299,19 @@ abstract final class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: content,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTokens.panelRadius),
-        ),
+        shape: AppShape.border(AppTokens.panelRadius, side: contrastBorder),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: content,
         surfaceTintColor: Colors.transparent,
         modalBackgroundColor: content,
-        dragHandleColor: colors.outline.withValues(alpha: .45),
+        dragHandleColor: colors.outline.withValues(
+          alpha: highContrast ? 1 : .45,
+        ),
         dragHandleSize: const Size(36, 4),
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppTokens.panelRadius),
-          ),
+        shape: AppShape.verticalTop(
+          AppTokens.panelRadius,
+          side: contrastBorder,
         ),
       ),
       chipTheme: base.chipTheme.copyWith(
@@ -227,14 +322,14 @@ abstract final class AppTheme {
         secondaryLabelStyle: text.labelLarge?.copyWith(
           color: colors.onPrimaryContainer,
         ),
-        side: BorderSide.none,
-        shape: const StadiumBorder(),
+        side: contrastBorder,
+        shape: AppShape.pill,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: colors.primary,
           foregroundColor: colors.onPrimary,
-          shape: const StadiumBorder(),
+          shape: AppShape.pill,
         ),
       ),
       switchTheme: SwitchThemeData(
@@ -294,7 +389,7 @@ abstract final class AppTheme {
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: colors.inverseSurface.withValues(alpha: .94),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppTokens.smallRadius),
         ),
         textStyle: text.bodySmall?.copyWith(color: colors.onInverseSurface),
         waitDuration: const Duration(milliseconds: 500),
@@ -305,9 +400,7 @@ abstract final class AppTheme {
           color: colors.onInverseSurface,
         ),
         actionTextColor: dark ? deepRose : dianaPink,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTokens.controlRadius),
-        ),
+        shape: AppShape.border(AppTokens.controlRadius),
       ),
       scrollbarTheme: ScrollbarThemeData(
         radius: const Radius.circular(4),
@@ -326,8 +419,14 @@ abstract final class AppTheme {
         hintStyle: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppTokens.inputRadius),
-          borderSide: BorderSide.none,
+          borderSide: contrastBorder,
         ),
+        enabledBorder: highContrast
+            ? OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppTokens.inputRadius),
+                borderSide: BorderSide(color: colors.outline),
+              )
+            : null,
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppTokens.inputRadius),
           borderSide: BorderSide(color: colors.primary, width: 1.5),

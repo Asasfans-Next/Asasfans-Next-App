@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+export 'app_shape.dart';
+
 abstract final class AppTokens {
   // A warm, nearly neutral page; white content cards sit on it with a
   // hairline and a soft shadow. Pink is kept for selection and emphasis, so
@@ -18,13 +20,22 @@ abstract final class AppTokens {
   static const dividerDark = Color(0xFF322F36);
   static const selectedLight = Color(0xFFF5C7D6);
   static const selectedDark = Color(0xFF4A2938);
+
+  // Breakpoints (relational usage: `width < AppTokens.compact`,
+  // `width >= AppTokens.medium`, `width >= AppTokens.expanded`,
+  // `width >= AppTokens.large`):
+  static const double compact = 600.0;
+  static const double medium = 600.0;
+  static const double expanded = 840.0;
+  static const double large = 1200.0;
+
   // Compact controls in LoveIwara's proportions: 40 on touch widths, 34 on
   // wide desktop windows; wide rows keep their larger hit area by width.
   static const controlHeight = 40.0;
   static double controlTarget(BuildContext context) =>
       switch (Theme.of(context).platform) {
         TargetPlatform.android || TargetPlatform.iOS => 40,
-        _ => MediaQuery.sizeOf(context).width < 600 ? 40 : 34,
+        _ => MediaQuery.sizeOf(context).width < compact ? 40 : 34,
       };
 
   /// Whether this platform is operated by fingers. Visual size and hit area
@@ -41,7 +52,7 @@ abstract final class AppTokens {
 
   /// Page side margin: 16 on phones, the same as the feeds' grids, and 24
   /// once there is room.
-  static double gutter(double width) => width >= 600 ? 24 : 16;
+  static double gutter(double width) => width >= medium ? 24 : 16;
 
   /// The widest a root page's content grows; past it, the page keeps its
   /// start and leaves the rest of the window empty rather than centring.
@@ -50,6 +61,11 @@ abstract final class AppTokens {
   /// Space between sections of a page, and between items in a section.
   static const sectionGap = 32.0;
   static const itemGap = 12.0;
+
+  // Card and grouped-row spacing tokens:
+  static const double cardPadding = 16.0;
+  static const EdgeInsets rowInset = EdgeInsets.fromLTRB(16, 0, 12, 0);
+  static const double rowLeadingGap = 12.0;
 
   /// Artwork tiles keep one stable portrait box: the model carries no image
   /// dimensions, and a box that changed with each decode would move the grid.
@@ -73,12 +89,24 @@ abstract final class AppTokens {
   /// AppButton); these are for what holds content: [smallRadius] for
   /// thumbnails, tags and tooltips, [controlRadius] for fields, menus and
   /// small tiles, [cardRadius] for cards, [panelRadius] for sheets and
-  /// dialogs.
-  static const smallRadius = 8.0;
-  static const controlRadius = 12.0;
-  static const cardRadius = 16.0;
-  static const panelRadius = 28.0;
-  static const inputRadius = controlRadius;
+  /// dialogs. Wave 1 keeps 8 / 12 / 16 / 28 for baseline parity.
+  static const double smallRadius = 8.0;
+  static const double controlRadius = 12.0;
+  static const double cardRadius = 16.0;
+  static const double panelRadius = 28.0;
+  static const double inputRadius = controlRadius;
+
+  // Named special-case radii (replaces numeric literals):
+  static const double navIndicatorRadius = 18.0;
+  static const double playerArtworkRadius = 20.0;
+  static const double nestedThumbRadius = 6.0;
+  static const double pillRadius = 999.0;
+
+  /// Reported by [AppShell] so root-overlay [AppToastHost] clears the active
+  /// bottom dock / mini-player / wide player bar without coupling F4 and F6.
+  /// Reset to 0 in [AppShell.dispose].
+  static final ValueNotifier<double> bottomChromeObstruction =
+      ValueNotifier<double>(0);
 
   /// A content card's lift: a hairline does the separating, the shadow only
   /// suggests the card is above the page. Dark pages rely on the hairline.
