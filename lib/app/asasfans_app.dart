@@ -9,6 +9,7 @@ import '../core/platform/window_appearance.dart';
 import 'router/app_router.dart';
 import 'router/app_shell.dart';
 import 'glass_providers.dart';
+import '../shared/widgets/app_toast.dart';
 import '../shared/widgets/glass/app_glass_scope.dart';
 import '../shared/widgets/glass/glass_policy.dart';
 import 'theme/app_theme.dart';
@@ -76,7 +77,9 @@ class _AsasfansAppState extends ConsumerState<AsasfansApp> {
             policy: ReadingOrderTraversalPolicy(
               requestFocusCallback: revealFocusClear,
             ),
-            child: StartupDisclaimerGate(child: OperationsHost(child: child!)),
+            child: AppToastHost(
+              child: StartupDisclaimerGate(child: OperationsHost(child: child!)),
+            ),
           ),
         );
       },
