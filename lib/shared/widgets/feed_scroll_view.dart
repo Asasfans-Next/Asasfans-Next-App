@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/network/api_failure.dart';
 import '../../app/theme/app_tokens.dart';
+import '../theme/app_icons.dart';
 import 'app_controls.dart';
 import 'app_motion.dart';
 import 'retry_button.dart';
@@ -65,7 +66,7 @@ class _FeedScrollViewState extends State<FeedScrollView>
   @override
   Widget build(BuildContext context) {
     final padding = MediaQuery.paddingOf(context);
-    final reveal = _reveal.drive(CurveTween(curve: Curves.easeOutCubic));
+    final reveal = _reveal.drive(CurveTween(curve: AppCurves.standard));
     // Feeds pad their own rows by 16; this brings their start to the page
     // gutter every root page shares.
     final side = extraInset(MediaQuery.sizeOf(context).width);
@@ -140,14 +141,14 @@ class FeedMessage extends StatelessWidget {
     String clearLabel = '清除条件',
   }) => filtered
       ? FeedMessage(
-          icon: Icons.search_off_rounded,
+          icon: AppIcons.noResults,
           text: '没有符合条件的$noun',
           detail: '换个条件，或清除条件看全部$noun',
           actionLabel: clearLabel,
           onAction: onClear,
         )
       : FeedMessage(
-          icon: Icons.inbox_rounded,
+          icon: AppIcons.empty,
           text: '这里暂时还没有$noun',
           detail: '来源还没有返回内容，稍后可以再刷新',
           actionLabel: '刷新',
@@ -231,7 +232,7 @@ class FeedAllHiddenMessage extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const FeedMark(icon: Icons.filter_alt_off_rounded),
+          const FeedMark(icon: AppIcons.rulesFiltered),
           const SizedBox(height: 14),
           Text(
             '已加载的 $count 条内容都被你的规则屏蔽',
@@ -271,13 +272,13 @@ class FeedStaleNotice extends StatelessWidget {
         liveRegion: true,
         child: Material(
           color: theme.colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+          shape: AppShape.control,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
             child: Row(
               children: [
                 Icon(
-                  Icons.cloud_off_rounded,
+                  AppIcons.offline,
                   size: 18,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
