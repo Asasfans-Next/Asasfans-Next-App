@@ -3,7 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_routes.dart';
 import '../../../shared/widgets/media_image_policy.dart';
 import '../application/content_providers.dart';
 import 'fanart_image_viewer.dart';
@@ -68,32 +72,20 @@ class ContentAvatar extends StatelessWidget {
 /// content is an archive, and some of it may upset people.
 Future<bool> confirmMoreMembers(BuildContext context) async {
   if (_moreMembersAccepted) return true;
-  final accepted = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      icon: const Icon(Icons.info_rounded),
-      title: const Text('查看更多成员'),
-      content: const Text(
+  final accepted = await showAppConfirm(
+    context,
+    icon: AppIcons.info,
+    title: '查看更多成员',
+    message:
         '以下成员不属于 A-SOUL 现役成员，相关内容仅作为公开内容的存档展示，'
         '部分内容可能引起不适，请谨慎查看。\n\n'
         '免责声明：Asasfans Next 是非官方粉丝项目，与 A-SOUL 及相关公司无关。'
         '内容版权归原作者所有，展示不代表本应用立场；'
         '如有不当内容，请通过 GitHub Issues 反馈处理。',
-      ),
-      actions: [
-        AppButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('取消'),
-        ),
-        AppButton(
-          primary: true,
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('我已了解，继续'),
-        ),
-      ],
-    ),
+    confirmLabel: '我已了解，继续',
+    cancelLabel: '取消',
   );
-  if (accepted == true) _moreMembersAccepted = true;
+  if (accepted) _moreMembersAccepted = true;
   return _moreMembersAccepted;
 }
 
@@ -213,7 +205,7 @@ class ContentImageGallery extends StatelessWidget {
           errorBuilder: (_, _, _) => SizedBox(
             width: free ? singleBound / 2 : null,
             height: 100,
-            child: const Center(child: Icon(Icons.broken_image_rounded)),
+            child: const Center(child: Icon(AppIcons.imageError)),
           ),
         ),
       );
@@ -222,14 +214,13 @@ class ContentImageGallery extends StatelessWidget {
         label: '查看图片 ${index + 1}，共 ${images.length} 张',
         child: Material(
           color: Theme.of(context).colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(AppTokens.smallRadius),
+          shape: AppShape.small,
           clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => Navigator.of(context, rootNavigator: true).push(
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    FanartImageViewer(images: images, initial: index),
-              ),
+          child: AppPressable(
+            radius: AppTokens.smallRadius,
+            onTap: () => pushRootPage<void>(
+              context,
+              FanartImageViewer(images: images, initial: index),
             ),
             child: Stack(
               alignment: Alignment.center,
@@ -256,10 +247,9 @@ class ContentImageGallery extends StatelessWidget {
                       child: Center(
                         child: Text(
                           '+${images.length - 9}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 24,
-                          ),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.titleLarge?.copyWith(color: Colors.white),
                         ),
                       ),
                     ),
@@ -282,7 +272,9 @@ class ContentImageGallery extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: Colors.black54,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(
+                    AppTokens.nestedThumbRadius,
+                  ),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -291,7 +283,9 @@ class ContentImageGallery extends StatelessWidget {
                   ),
                   child: Text(
                     '${images.length} 张图片',
-                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: Colors.white),
                   ),
                 ),
               ),
@@ -348,7 +342,7 @@ class _Mark extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       color: Colors.black54,
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(AppTokens.nestedThumbRadius),
     ),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

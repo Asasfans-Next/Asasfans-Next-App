@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_failure.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../application/content_providers.dart';
 import '../domain/fanart_repository.dart';
 
@@ -13,16 +16,14 @@ class FanartFeedbackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AppButton.icon(
     tooltip: '反馈问题',
-    icon: const Icon(Icons.help_rounded, size: 18),
+    icon: const Icon(AppIcons.help, size: 18),
     onPressed: () async {
-      final submitted = await showDialog<bool>(
-        context: context,
+      final submitted = await showAppDialog<bool>(
+        context,
         builder: (_) => _FeedbackDialog(item: item),
       );
       if (submitted == true && context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('反馈已提交')));
+        showAppToast(context, '反馈已提交');
       }
     },
   );
@@ -72,7 +73,7 @@ class _FeedbackDialogState extends ConsumerState<_FeedbackDialog> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_submitting,
-    child: AlertDialog(
+    child: AppDialog(
       title: const Text('反馈问题'),
       scrollable: true,
       content: SizedBox(

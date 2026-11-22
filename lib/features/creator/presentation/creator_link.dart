@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
-import '../../../core/domain/bilibili_id.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../core/domain/bilibili_id.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_toast.dart';
 
 /// Creator profiles live on Bilibili; the app hands them off like videos.
 Future<void> openCreatorPage(BuildContext context, String mid) async {
@@ -12,9 +14,7 @@ Future<void> openCreatorPage(BuildContext context, String mid) async {
       .read(externalLinkServiceProvider)
       .open(Uri.https('space.bilibili.com', '/$mid'));
   if (!opened && context.mounted) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('无法打开链接')));
+    showAppToast(context, '无法打开链接');
   }
 }
 
@@ -43,7 +43,7 @@ class CreatorLink extends StatefulWidget {
 }
 
 class _CreatorLinkState extends State<CreatorLink> {
-  bool _hovered = false, _focused = false;
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
@@ -65,32 +65,16 @@ class _CreatorLinkState extends State<CreatorLink> {
         child: content,
       );
     }
-    final radius = BorderRadius.circular(AppTokens.smallRadius);
     return Semantics(
       button: true,
       child: Tooltip(
         message: '在 B 站打开 UP 主页',
-        waitDuration: const Duration(milliseconds: 600),
-        child: InkWell(
-          borderRadius: radius,
-          hoverColor: Colors.transparent,
-          focusColor: Colors.transparent,
+        child: AppPressable(
+          radius: AppTokens.smallRadius,
+          enableHoverPlate: false,
           onHover: (value) => setState(() => _hovered = value),
-          onFocusChange: (value) => setState(() => _focused = value),
           onTap: () => openCreatorPage(context, mid),
-          child: DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              borderRadius: radius,
-              border: _focused
-                  ? Border.all(
-                      color: Theme.of(context).colorScheme.primary,
-                      width: 2,
-                    )
-                  : null,
-            ),
-            child: content,
-          ),
+          child: content,
         ),
       ),
     );

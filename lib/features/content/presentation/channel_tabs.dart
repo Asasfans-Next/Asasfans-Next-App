@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_pressable.dart';
 
 /// Content channels as text tabs: the selected one is bold, and one short
 /// accent underline slides to it. They read as "which kind of content",
@@ -33,8 +34,7 @@ class ChannelTabs<T> extends StatelessWidget {
     final colors = theme.colorScheme;
     final scaler = MediaQuery.textScalerOf(context);
     final duration = appMotion(context, AppTokens.emphasisMotion);
-    final bold = theme.textTheme.titleMedium!.copyWith(
-      fontSize: 18,
+    final bold = theme.textTheme.titleLarge!.copyWith(
       height: 1.3,
       fontWeight: FontWeight.w700,
     );
@@ -80,10 +80,8 @@ class ChannelTabs<T> extends StatelessWidget {
                       inMutuallyExclusiveGroup: true,
                       // The selected channel is the page's title.
                       header: value == selected,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(
-                          AppTokens.smallRadius,
-                        ),
+                      child: AppPressable(
+                        radius: AppTokens.smallRadius,
                         // The selected tab stays a focus stop; activating it
                         // again changes nothing.
                         onTap: () {
@@ -128,9 +126,9 @@ class ChannelTabs<T> extends StatelessWidget {
                   height: 3,
                   child: IgnorePointer(
                     child: DecoratedBox(
-                      decoration: BoxDecoration(
+                      decoration: ShapeDecoration(
                         color: colors.secondary,
-                        borderRadius: BorderRadius.circular(2),
+                        shape: AppShape.pill,
                       ),
                     ),
                   ),

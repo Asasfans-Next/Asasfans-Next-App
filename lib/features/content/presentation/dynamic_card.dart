@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/domain/bilibili_id.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/media_card_surface.dart';
 import '../../../shared/widgets/media_cover.dart';
 import '../../../shared/widgets/member_tone.dart';
@@ -382,9 +384,9 @@ class DynamicStats extends StatelessWidget {
         spacing: 14,
         runSpacing: 4,
         children: [
-          stat(Icons.favorite_border_rounded, post.likeCount),
-          stat(Icons.chat_bubble_outline_rounded, post.commentCount),
-          if (forwards) stat(Icons.repeat_rounded, post.forwardCount),
+          stat(AppIcons.like, post.likeCount),
+          stat(AppIcons.comment, post.commentCount),
+          if (forwards) stat(AppIcons.repost, post.forwardCount),
         ],
       ),
     );
@@ -547,8 +549,9 @@ class _MediaCard extends StatelessWidget {
     final open = target == null || expired ? null : () => onOpen(target);
     Widget cover({required BorderRadius radius, double play = 24}) => ClipRRect(
       borderRadius: radius,
-      child: InkWell(
+      child: AppPressable(
         onTap: open,
+        shape: RoundedRectangleBorder(borderRadius: radius),
         child: Stack(
           alignment: Alignment.center,
           children: [
@@ -568,11 +571,7 @@ class _MediaCard extends StatelessWidget {
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(6),
-                    child: Icon(
-                      Icons.play_arrow_rounded,
-                      color: Colors.white,
-                      size: play,
-                    ),
+                    child: Icon(AppIcons.play, color: Colors.white, size: play),
                   ),
                 ),
                 tooltip: '去 B 站看',
@@ -660,7 +659,12 @@ class _MediaCard extends StatelessWidget {
                 children: [
                   SizedBox(
                     width: (constraints.maxWidth * .36).clamp(160.0, 240.0),
-                    child: cover(radius: BorderRadius.circular(6), play: 20),
+                    child: cover(
+                      radius: BorderRadius.circular(
+                        AppTokens.nestedThumbRadius,
+                      ),
+                      play: 20,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(

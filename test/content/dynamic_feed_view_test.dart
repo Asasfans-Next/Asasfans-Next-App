@@ -190,11 +190,11 @@ void main() {
       expect(find.byTooltip('向晚'), findsNothing);
       await tester.tap(find.widgetWithText(AppButton, '更多成员'));
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.text('查看更多成员'), findsOneWidget);
       expect(find.byTooltip('向晚'), findsNothing);
       await tester.tap(find.text('我已了解，继续'));
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('查看更多成员'), findsNothing);
       await tester.tap(find.byTooltip('向晚'));
       expect(repository.queries.last.memberId, isNull);
       await tester.ensureVisible(find.text('应用筛选'));

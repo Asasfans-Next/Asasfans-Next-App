@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_failure.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/retry_button.dart';
 import '../application/fanart_feed_controller.dart' show FeedStatus;
 
@@ -22,10 +23,7 @@ class FeedStatusFooter extends StatelessWidget {
     padding: const EdgeInsets.all(16),
     child: switch (status) {
       FeedStatus.appending || FeedStatus.loadingFirstPage => const Center(
-        child: SizedBox.square(
-          dimension: 22,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
+        child: AppLoading.inline(size: 22),
       ),
       // A failed refresh is said at the top of the list (FeedStaleNotice).
       FeedStatus.appendFailed || FeedStatus.stalled => Column(

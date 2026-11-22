@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/media_image_policy.dart';
 import '../domain/dynamic_repository.dart';
 
@@ -74,7 +75,7 @@ class DynamicRichText extends StatelessWidget {
                         fit: BoxFit.contain,
                         semanticLabel: label,
                         errorBuilder: (_, _, _) => asset == null
-                            ? const Icon(Icons.broken_image_rounded, size: 24)
+                            ? const Icon(AppIcons.imageError, size: 24)
                             : Image.asset(
                                 asset,
                                 width: 32,

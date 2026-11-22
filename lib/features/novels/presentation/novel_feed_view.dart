@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/widgets/auto_fill_viewport.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/feed_scroll_view.dart';
 import '../../../shared/widgets/media_card_surface.dart';
 import '../../../shared/widgets/media_image_policy.dart';
@@ -74,14 +76,13 @@ class _NovelFeedViewState extends ConsumerState<NovelFeedView>
         ? null
         : switch (state.status) {
             FeedStatus.failed => FeedMessage(
-              icon: Icons.cloud_off_rounded,
+              icon: AppIcons.offline,
               text: state.failure?.message ?? '内容加载失败',
               failure: state.failure,
               onRetry: _controller.refresh,
             ),
-            FeedStatus.idle || FeedStatus.loadingFirstPage => const Center(
-              child: CircularProgressIndicator(),
-            ),
+            FeedStatus.idle ||
+            FeedStatus.loadingFirstPage => const AppLoading(),
             FeedStatus.endOfList => FeedMessage.empty(
               noun: '小说',
               filtered: state.query != const NovelQuery(),
@@ -163,7 +164,7 @@ class _NovelFiltersState extends ConsumerState<_NovelFilters> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final wide = constraints.maxWidth >= 600;
+      final wide = constraints.maxWidth >= AppTokens.medium;
       final query = widget.query;
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -189,7 +190,7 @@ class _NovelFiltersState extends ConsumerState<_NovelFilters> {
                             widget.onChanged(query.copyWith(keyword: keyword)),
                         filter: AppButton.icon(
                           tooltip: '筛选与排序',
-                          icon: const Icon(Icons.tune_rounded),
+                          icon: const Icon(AppIcons.filter),
                           selected: query != const NovelQuery(),
                           onPressed: () async {
                             if (wide) {
@@ -217,7 +218,7 @@ class _NovelFiltersState extends ConsumerState<_NovelFilters> {
             // The inline panel grows open and folds away instead of jumping.
             AnimatedSize(
               duration: appMotion(context, AppTokens.controlMotion),
-              curve: Curves.easeOutCubic,
+              curve: AppCurves.standard,
               alignment: Alignment.topCenter,
               child: !(wide && _expanded)
                   ? const SizedBox(width: double.infinity)
@@ -597,9 +598,9 @@ class _HiddenText extends StatelessWidget {
                   widthFactor: width,
                   child: Container(
                     height: 8,
-                    decoration: BoxDecoration(
+                    decoration: ShapeDecoration(
                       color: colors.onSurfaceVariant.withValues(alpha: .14),
-                      borderRadius: BorderRadius.circular(4),
+                      shape: AppShape.pill,
                     ),
                   ),
                 ),
@@ -612,9 +613,9 @@ class _HiddenText extends StatelessWidget {
           bottom: 8,
           child: Center(
             child: DecoratedBox(
-              decoration: BoxDecoration(
+              decoration: ShapeDecoration(
                 color: colors.surface.withValues(alpha: .9),
-                borderRadius: BorderRadius.circular(999),
+                shape: AppShape.pill,
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(

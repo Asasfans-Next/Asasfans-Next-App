@@ -7,6 +7,7 @@ import 'package:asasfans_next/features/content/application/content_providers.dar
 import 'package:asasfans_next/features/content/data/dynamic_fanart_repository.dart';
 import 'package:asasfans_next/features/content/domain/fanart_repository.dart';
 import 'package:asasfans_next/features/content/presentation/fanart_card.dart';
+import 'package:asasfans_next/shared/widgets/app_dialog.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -145,7 +146,7 @@ void main() {
       expect(feedback.submissions, 1);
       feedback.pending.complete();
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(AppDialog), findsNothing);
       expect(find.text('反馈已提交'), findsOneWidget);
     },
   );

@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_states.dart';
 
 import '../../../shared/widgets/media_image_policy.dart';
 
@@ -85,11 +87,16 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
     if (next < 0 || next >= widget.images.length || !_controller.hasClients) {
       return;
     }
-    _controller.animateToPage(
-      next,
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
-    );
+    final duration = appMotion(context, AppTokens.controlMotion);
+    if (duration == Duration.zero) {
+      _controller.jumpToPage(next);
+    } else {
+      _controller.animateToPage(
+        next,
+        duration: duration,
+        curve: AppCurves.standard,
+      );
+    }
   }
 
   void _zoom(double factor, {Offset? focal}) {
@@ -145,12 +152,13 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
 
   void _show(int index) {
     if (!_controller.hasClients) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    final duration = appMotion(context, AppTokens.controlMotion);
+    if (duration == Duration.zero) {
       _controller.jumpToPage(index);
     } else {
       _controller.animateToPage(
         index,
-        duration: AppTokens.controlMotion,
+        duration: duration,
         curve: AppCurves.standard,
       );
     }
@@ -202,7 +210,7 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
               : LayoutBuilder(
                   builder: (context, constraints) {
                     _viewport = constraints.biggest;
-                    final wide = constraints.maxWidth >= 640;
+                    final wide = constraints.maxWidth >= AppTokens.medium;
                     return Stack(
                       children: [
                         PageView.builder(
@@ -252,7 +260,7 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
                             child: _overlay(
                               _RoundButton(
                                 tooltip: '上一张',
-                                icon: Icons.chevron_left_rounded,
+                                icon: AppIcons.previous,
                                 onPressed: _index == 0 ? null : () => _page(-1),
                               ),
                             ),
@@ -262,7 +270,7 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
                             child: _overlay(
                               _RoundButton(
                                 tooltip: '下一张',
-                                icon: Icons.chevron_right_rounded,
+                                icon: AppIcons.next,
                                 onPressed: _index == widget.images.length - 1
                                     ? null
                                     : () => _page(1),
@@ -313,7 +321,7 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
               children: [
                 _RoundButton(
                   tooltip: '关闭',
-                  icon: Icons.close_rounded,
+                  icon: AppIcons.close,
                   onPressed: () => Navigator.maybePop(context),
                 ),
                 const SizedBox(width: 8),
@@ -330,10 +338,8 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
                     child: Text(
                       count == 0 ? '图片' : '${_index + 1} / $count',
                       maxLines: 1,
-                      style: const TextStyle(
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
                         color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
                         fontFeatures: AppTheme.tabular,
                       ),
                     ),
@@ -344,26 +350,24 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
                   if (wide) ...[
                     _RoundButton(
                       tooltip: '缩小',
-                      icon: Icons.remove_rounded,
+                      icon: AppIcons.zoomOut,
                       onPressed: _zoomed ? () => _zoom(1 / 1.5) : null,
                     ),
                     _RoundButton(
                       tooltip: '放大',
-                      icon: Icons.add_rounded,
+                      icon: AppIcons.zoomIn,
                       onPressed: () => _zoom(1.5),
                     ),
                   ],
                   if (_zoomed)
                     _RoundButton(
                       tooltip: '重置缩放',
-                      icon: Icons.fit_screen_rounded,
+                      icon: AppIcons.resetZoom,
                       onPressed: _reset,
                     ),
                   _RoundButton(
                     tooltip: _reading ? '适应屏幕' : '长图阅读',
-                    icon: _reading
-                        ? Icons.photo_size_select_large_rounded
-                        : Icons.swap_vert_rounded,
+                    icon: _reading ? AppIcons.fitPage : AppIcons.longStrip,
                     onPressed: () {
                       _reset();
                       setState(() => _reading = !_reading);
@@ -372,7 +376,7 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
                   if (original != null)
                     _RoundButton(
                       tooltip: '在浏览器打开原图',
-                      icon: Icons.open_in_browser_rounded,
+                      icon: AppIcons.openOriginal,
                       onPressed: () => original(widget.images[_index]),
                     ),
                 ],
@@ -433,7 +437,9 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
                           ),
                         ),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(7),
+                          borderRadius: BorderRadius.circular(
+                            AppTokens.nestedThumbRadius,
+                          ),
                           child: Image(
                             image: MediaImagePolicy.preview(
                               widget.images[index],
@@ -477,13 +483,7 @@ class _FanartImageViewerState extends State<FanartImageViewer> {
     loadingBuilder: (_, child, progress) => progress == null
         ? child
         : const Center(
-            child: SizedBox.square(
-              dimension: 28,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Colors.white70,
-              ),
-            ),
+            child: AppLoading.inline(size: 28, color: Colors.white70),
           ),
   );
 }

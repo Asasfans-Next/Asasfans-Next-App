@@ -2,7 +2,12 @@ import 'dart:math' as math;
 
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_routes.dart';
+import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../rules/application/feed_visibility.dart';
@@ -59,11 +64,9 @@ void openFanart(
     query: query,
     anchorOf: anchor == null ? null : () => anchor,
   );
-  Navigator.of(context, rootNavigator: true).push(
-    MaterialPageRoute<void>(
-      builder: (_) =>
-          FanartDetailPage(item: item, origin: origin, heroTag: heroTag),
-    ),
+  pushRootPage<void>(
+    context,
+    FanartDetailPage(item: item, origin: origin, heroTag: heroTag),
   );
 }
 
@@ -96,25 +99,23 @@ class FanartDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final text = item.text.trim();
-    void openViewer(int index) =>
-        Navigator.of(context, rootNavigator: true).push(
-          MaterialPageRoute<void>(
-            builder: (_) => FanartImageViewer(
-              images: item.images,
-              initial: index,
-              onOpenOriginal: (uri) async {
-                final opened = await ref
-                    .read(externalLinkServiceProvider)
-                    .open(uri);
-                if (!opened && context.mounted) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(const SnackBar(content: Text('无法打开原图')));
-                }
-              },
-            ),
-          ),
-        );
+    void openViewer(int index) {
+      final linkService = ref.read(externalLinkServiceProvider);
+      pushRootPage<void>(
+        context,
+        FanartImageViewer(
+          images: item.images,
+          initial: index,
+          onOpenOriginal: (uri) async {
+            final opened = await linkService.open(uri);
+            if (!opened && context.mounted) {
+              showAppToast(context, '无法打开原图');
+            }
+          },
+        ),
+      );
+    }
+
     final actions = _ActionBar(
       item: item,
       onViewer: item.images.isEmpty ? null : () => openViewer(0),
@@ -167,7 +168,8 @@ class FanartDetailPage extends ConsumerWidget {
                 ),
               _Facts(item: item),
             ];
-            if (constraints.maxWidth >= 1000 && item.images.isNotEmpty) {
+            if (constraints.maxWidth >= AppTokens.large &&
+                item.images.isNotEmpty) {
               return _WideDetail(
                 item: item,
                 heroTag: heroTag,
@@ -189,7 +191,9 @@ class FanartDetailPage extends ConsumerWidget {
                 Align(
                   alignment: Alignment.topCenter,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 720),
+                    constraints: const BoxConstraints(
+                      maxWidth: AppTokens.readingWidth,
+                    ),
                     child: ListView(
                       padding: pageInsets(context, bottom: 24 + barSpace),
                       children: [
@@ -390,7 +394,7 @@ class _ActionBar extends StatelessWidget {
               child: AppButton.withIcon(
                 filled: true,
                 onPressed: onViewer,
-                icon: const Icon(Icons.photo_library_rounded),
+                icon: const Icon(AppIcons.gallery),
                 label: Text(
                   count > 1 ? '看原图 · $count 张' : '看原图',
                   maxLines: 1,
@@ -408,7 +412,7 @@ class _ActionBar extends StatelessWidget {
                 shape: const StadiumBorder(),
               ),
               onPressed: onSource,
-              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              icon: const Icon(AppIcons.externalLink, size: 18),
               label: Text(
                 item.identity.source == ContentSource.doubanTopic
                     ? '去豆瓣看原帖'
@@ -436,7 +440,7 @@ class _FloatingBar extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
         // Concentric with the pill buttons inside it: a pill itself.
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppTokens.pillRadius),
         border: Border.all(color: colors.outlineVariant.withValues(alpha: .7)),
         boxShadow: AppTokens.cardShadow(colors.brightness),
       ),
@@ -485,10 +489,7 @@ class _Letter extends StatelessWidget {
             ),
             SelectableText(
               text,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                fontSize: 17,
-                height: 1.85,
-              ),
+              style: theme.textTheme.bodyLarge?.copyWith(height: 1.85),
             ),
           ],
         ),
@@ -551,36 +552,31 @@ class _ImageGrid extends StatelessWidget {
                 child: Semantics(
                   button: true,
                   label: '第 ${index + 1} 张图片',
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(
-                      AppTokens.controlRadius,
-                    ),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Image(
-                          image: MediaImagePolicy.preview(
-                            item.images[index],
-                            logicalWidth: side,
-                            logicalHeight: side,
-                            devicePixelRatio: MediaQuery.devicePixelRatioOf(
-                              context,
-                            ),
-                          ),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => ColoredBox(
-                            color: theme.colorScheme.surfaceContainerHigh,
-                            child: Icon(
-                              Icons.broken_image_rounded,
-                              color: theme.colorScheme.outline,
-                            ),
+                  child: AppPressable(
+                    radius: AppTokens.controlRadius,
+                    onTap: () => onOpen(index),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(
+                        AppTokens.controlRadius,
+                      ),
+                      child: Image(
+                        image: MediaImagePolicy.preview(
+                          item.images[index],
+                          logicalWidth: side,
+                          logicalHeight: side,
+                          devicePixelRatio: MediaQuery.devicePixelRatioOf(
+                            context,
                           ),
                         ),
-                        Material(
-                          type: MaterialType.transparency,
-                          child: InkWell(onTap: () => onOpen(index)),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => ColoredBox(
+                          color: theme.colorScheme.surfaceContainerHigh,
+                          child: Icon(
+                            AppIcons.imageError,
+                            color: theme.colorScheme.outline,
+                          ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -788,10 +784,7 @@ class _DetailImageState extends State<_DetailImage> {
                   height: 160,
                   color: theme.colorScheme.surfaceContainerHighest,
                   alignment: Alignment.center,
-                  child: const SizedBox.square(
-                    dimension: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
+                  child: const AppLoading.inline(size: 22),
                 ),
         );
         if (capped) {
@@ -824,7 +817,7 @@ class _DetailImageState extends State<_DetailImage> {
                   child: AppButton.withIcon(
                     filled: true,
                     onPressed: widget.onTap,
-                    icon: const Icon(Icons.unfold_more_rounded, size: 18),
+                    icon: const Icon(AppIcons.expandImage, size: 18),
                     label: const Text('看完整长图'),
                   ),
                 ),
@@ -890,9 +883,9 @@ class _Facts extends StatelessWidget {
         ),
       plain(item.category.wire),
       if (item.viewCount != null)
-        plain('播放 ${item.viewCount}', icon: Icons.play_arrow_rounded),
+        plain('播放 ${item.viewCount}', icon: AppIcons.play),
       if (item.favoriteCount != null)
-        plain('收藏 ${item.favoriteCount}', icon: Icons.star_rounded),
+        plain('收藏 ${item.favoriteCount}', icon: AppIcons.collectCount),
     ];
     return Padding(
       padding: const EdgeInsets.only(top: 16),

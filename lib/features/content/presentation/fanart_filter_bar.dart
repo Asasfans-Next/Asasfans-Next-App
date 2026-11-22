@@ -2,6 +2,7 @@ import '../../../shared/widgets/app_panel.dart';
 
 import 'package:flutter/material.dart';
 
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/query_summary.dart';
 
@@ -158,7 +159,7 @@ class FanartFilterButton extends StatelessWidget {
       icon: Badge(
         isLabelVisible: count > 0,
         label: Text('$count'),
-        child: const Icon(Icons.tune_rounded),
+        child: const Icon(AppIcons.filter),
       ),
       onPressed:
           onPressed ??

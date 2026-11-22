@@ -8,9 +8,13 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../../../core/network/api_failure.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_panel.dart';
+import '../../../shared/widgets/app_routes.dart';
+import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../content/presentation/content_images.dart';
 import '../../preferences/application/preferences_controller.dart';
 import '../../preferences/domain/app_preferences.dart';
@@ -18,10 +22,8 @@ import '../../../shared/widgets/feed_scroll_view.dart';
 import '../application/novel_providers.dart';
 import '../domain/novel_repository.dart';
 
-void openNovel(BuildContext context, NovelSummary item) => Navigator.of(
-  context,
-  rootNavigator: true,
-).push(MaterialPageRoute<void>(builder: (_) => NovelReaderPage(item: item)));
+void openNovel(BuildContext context, NovelSummary item) =>
+    pushRootPage<void>(context, NovelReaderPage(item: item));
 
 String formatNovelCharCount(int count) {
   if (count < 10000) return '$count 字';
@@ -46,9 +48,7 @@ Future<void> openNovelSource(
 ) async {
   final opened = await ref.read(externalLinkServiceProvider).open(url);
   if (!opened && context.mounted) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('无法打开这个链接')));
+    showAppToast(context, '无法打开这个链接');
   }
 }
 
@@ -86,7 +86,7 @@ class NovelReaderPage extends ConsumerWidget {
         actions: [
           AppButton.icon(
             tooltip: '阅读设置',
-            icon: const Icon(Icons.format_size_rounded),
+            icon: const Icon(AppIcons.readingStyle),
             onPressed: () => showAppPanel<void>(
               context: context,
               maxWidth: 480,
@@ -97,7 +97,7 @@ class NovelReaderPage extends ConsumerWidget {
           if (source != null)
             AppButton.icon(
               tooltip: '打开豆瓣原帖',
-              icon: const Icon(Icons.open_in_new_rounded),
+              icon: const Icon(AppIcons.externalLink),
               onPressed: () => openNovelSource(context, ref, source),
             ),
         ],
@@ -111,11 +111,11 @@ class NovelReaderPage extends ConsumerWidget {
             textSize: settings.$1,
             lineHeight: settings.$2,
           ),
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const AppLoading(),
           error: (error, _) {
             final failure = error is ApiFailure ? error : null;
             return FeedMessage(
-              icon: Icons.cloud_off_rounded,
+              icon: AppIcons.offline,
               text: failure?.message ?? '内容加载失败',
               failure: failure,
               onRetry: () =>
@@ -214,7 +214,7 @@ class _NovelReader extends StatefulWidget {
 }
 
 class _NovelReaderState extends State<_NovelReader> {
-  static const _measure = 720.0;
+  static const _measure = AppTokens.readingWidth;
 
   /// How far down the work the reader is, 0 to 1; shown, never kept.
   final _progress = ValueNotifier(0.0);
@@ -341,7 +341,7 @@ class _NovelReaderState extends State<_NovelReader> {
       if (detail.warnings.isNotEmpty) ...[
         const SizedBox(height: 12),
         _Notice(
-          icon: Icons.warning_amber_rounded,
+          icon: AppIcons.warning,
           text: '内容提示：${detail.warnings.join('、')}',
         ),
       ],
@@ -357,7 +357,7 @@ class _NovelReaderState extends State<_NovelReader> {
     if (!detail.contentVisible) {
       return [
         _Notice(
-          icon: Icons.lock_rounded,
+          icon: AppIcons.restricted,
           text:
               '这是 R18 作品，应用内不显示正文。'
               '${detail.primaryKind == NovelPrimaryKind.main ? '正文发布在豆瓣原帖，也可以查看作者附带的外部链接。' : '可以前往作者留下的外部文档或豆瓣原帖阅读。'}',
@@ -371,10 +371,7 @@ class _NovelReaderState extends State<_NovelReader> {
     }
     return [
       if (detail.blocks.isEmpty)
-        const _Notice(
-          icon: Icons.notes_rounded,
-          text: '这篇作品没有可显示的正文，可以前往原帖查看。',
-        ),
+        const _Notice(icon: AppIcons.emptyBody, text: '这篇作品没有可显示的正文，可以前往原帖查看。'),
       if (links.isNotEmpty) ...[
         const SizedBox(height: 24),
         const Divider(),
@@ -460,10 +457,10 @@ class _BlockView extends StatelessWidget {
           ),
           child: Text(
             text,
-            style: body?.copyWith(
+            style: theme.textTheme.bodyMedium?.copyWith(
               fontFamily: 'monospace',
-              fontSize: 14,
               height: 1.5,
+              letterSpacing: .2,
             ),
           ),
         ),
@@ -526,8 +523,8 @@ class _LinkTile extends ConsumerWidget {
         children: [
           Icon(
             link.kind == NovelLinkKind.source
-                ? Icons.forum_rounded
-                : Icons.link_rounded,
+                ? AppIcons.topicSource
+                : AppIcons.link,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -544,7 +541,7 @@ class _LinkTile extends ConsumerWidget {
               ],
             ),
           ),
-          const Icon(Icons.open_in_new_rounded, size: 18),
+          const Icon(AppIcons.externalLink, size: 18),
         ],
       ),
     ),

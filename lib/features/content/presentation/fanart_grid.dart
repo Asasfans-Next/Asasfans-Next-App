@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/feed_scroll_view.dart';
 import '../../../shared/widgets/sliver_content_masonry.dart';
 import '../../library/application/content_snapshots.dart';
@@ -49,14 +51,13 @@ class FanartGrid extends StatelessWidget {
         ? null
         : switch (state.status) {
             FeedStatus.failed => FeedMessage(
-              icon: Icons.cloud_off_rounded,
+              icon: AppIcons.offline,
               text: state.failure?.message ?? '内容加载失败',
               failure: state.failure,
               onRetry: onRefresh,
             ),
-            FeedStatus.idle || FeedStatus.loadingFirstPage => const Center(
-              child: CircularProgressIndicator(),
-            ),
+            FeedStatus.idle ||
+            FeedStatus.loadingFirstPage => const AppLoading(),
             FeedStatus.endOfList || FeedStatus.stalled when hidden > 0 =>
               FeedAllHiddenMessage(count: hidden),
             FeedStatus.endOfList => FeedMessage.empty(

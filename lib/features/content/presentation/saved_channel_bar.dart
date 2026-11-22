@@ -1,8 +1,13 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
-import '../../../shared/widgets/app_controls.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_list.dart';
+import '../../../shared/widgets/app_menu.dart';
 import '../../library/presentation/library_common.dart';
 import '../application/content_providers.dart';
 import '../domain/saved_channel.dart';
@@ -28,13 +33,46 @@ class SavedChannelBar extends ConsumerWidget {
   final ChannelSpec Function() currentSpec;
   final void Function(ChannelSpec) onOpen;
 
-  Future<void> _save(BuildContext context, WidgetRef ref) async {
-    final name = await showDialog<String>(
-      context: context,
+  /// Builds an [AppMenuItem] for the saved-channels dialog, capturing the
+  /// repository up front so the callback never touches [WidgetRef] after the
+  /// menu closes.
+  static AppMenuItem menuEntry(
+    BuildContext context,
+    WidgetRef ref, {
+    required ChannelFeed feed,
+    required ChannelSpec Function() currentSpec,
+    required void Function(ChannelSpec) onOpen,
+  }) {
+    final repository = ref.read(savedChannelRepositoryProvider);
+    return AppMenuItem(
+      label: '保存频道',
+      icon: AppIcons.savedChannels,
+      onSelected: () {
+        if (!context.mounted) return;
+        unawaited(
+          _openWith(
+            context,
+            repository: repository,
+            feed: feed,
+            currentSpec: currentSpec,
+            onOpen: onOpen,
+          ),
+        );
+      },
+    );
+  }
+
+  static Future<void> _saveWith(
+    BuildContext context, {
+    required SavedChannelRepository repository,
+    required ChannelFeed feed,
+    required ChannelSpec Function() currentSpec,
+  }) async {
+    final name = await showAppDialog<String>(
+      context,
       builder: (_) => const _NameDialog(),
     );
     if (name == null || !context.mounted) return;
-    final repository = ref.read(savedChannelRepositoryProvider);
     final spec = currentSpec();
     await libraryAction(context, () => repository.save(name, feed, spec));
   }
@@ -47,62 +85,86 @@ class SavedChannelBar extends ConsumerWidget {
             await _open(context, ref);
             if (context.mounted) MenuController.maybeOf(context)?.close();
           },
-          leadingIcon: const Icon(Icons.bookmarks_rounded),
+          leadingIcon: const Icon(AppIcons.savedChannels),
           child: const Text('保存频道'),
         )
       : AppButton.icon(
           tooltip: '保存频道',
-          icon: const Icon(Icons.bookmarks_rounded),
+          icon: const Icon(AppIcons.savedChannels),
           onPressed: () => _open(context, ref),
         );
 
-  Future<void> _open(BuildContext context, WidgetRef ref) async {
-    final choice = await showDialog<(SavedChannel?, bool)>(
-      context: context,
+  Future<void> _open(BuildContext context, WidgetRef ref) => _openWith(
+    context,
+    repository: ref.read(savedChannelRepositoryProvider),
+    feed: feed,
+    currentSpec: currentSpec,
+    onOpen: onOpen,
+  );
+
+  static Future<void> _openWith(
+    BuildContext context, {
+    required SavedChannelRepository repository,
+    required ChannelFeed feed,
+    required ChannelSpec Function() currentSpec,
+    required void Function(ChannelSpec) onOpen,
+  }) async {
+    final choice = await showAppDialog<(SavedChannel?, bool)>(
+      context,
       builder: (dialogContext) => Consumer(
         builder: (context, ref, _) {
           final channels = ref.watch(savedChannelsProvider(feed));
-          return SimpleDialog(
+          return AppDialog(
+            scrollable: true,
+            contentPadding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
             title: Row(
               children: [
                 const Expanded(child: Text('保存频道')),
                 AppButton.icon(
                   tooltip: '关闭频道',
                   onPressed: () => Navigator.pop(dialogContext),
-                  icon: const Icon(Icons.close_rounded),
+                  icon: const Icon(AppIcons.close),
                 ),
               ],
             ),
-            children: [
-              ListTile(
-                leading: const Icon(Icons.bookmark_add_rounded),
-                title: const Text('保存当前筛选'),
-                onTap: () => Navigator.pop(dialogContext, (null, false)),
+            content: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppRow(
+                    leading: const Icon(AppIcons.saveItem),
+                    title: const Text('保存当前筛选'),
+                    onTap: () => Navigator.pop(dialogContext, (null, false)),
+                  ),
+                  if (channels.isLoading) const LinearProgressIndicator(),
+                  if (channels.hasError)
+                    AppRow(
+                      title: Text(libraryError(channels.error!)),
+                      trailing: AppButton.icon(
+                        tooltip: '重试频道',
+                        icon: const Icon(AppIcons.refresh),
+                        onPressed: () =>
+                            ref.invalidate(savedChannelsProvider(feed)),
+                      ),
+                    ),
+                  for (final channel
+                      in channels.valueOrNull ?? const <SavedChannel>[])
+                    AppRow(
+                      title: Text(channel.name),
+                      onTap: () =>
+                          Navigator.pop(dialogContext, (channel, false)),
+                      trailing: AppButton.icon(
+                        tooltip: '删除频道「${channel.name}」',
+                        icon: const Icon(AppIcons.delete),
+                        onPressed: () =>
+                            Navigator.pop(dialogContext, (channel, true)),
+                      ),
+                    ),
+                ],
               ),
-              if (channels.isLoading) const LinearProgressIndicator(),
-              if (channels.hasError)
-                ListTile(
-                  title: Text(libraryError(channels.error!)),
-                  trailing: AppButton.icon(
-                    tooltip: '重试频道',
-                    icon: const Icon(Icons.refresh_rounded),
-                    onPressed: () =>
-                        ref.invalidate(savedChannelsProvider(feed)),
-                  ),
-                ),
-              for (final channel
-                  in channels.valueOrNull ?? const <SavedChannel>[])
-                ListTile(
-                  title: Text(channel.name),
-                  onTap: () => Navigator.pop(dialogContext, (channel, false)),
-                  trailing: AppButton.icon(
-                    tooltip: '删除频道「${channel.name}」',
-                    icon: const Icon(Icons.delete_rounded),
-                    onPressed: () =>
-                        Navigator.pop(dialogContext, (channel, true)),
-                  ),
-                ),
-            ],
+            ),
           );
         },
       ),
@@ -110,7 +172,12 @@ class SavedChannelBar extends ConsumerWidget {
     if (choice == null || !context.mounted) return;
     final channel = choice.$1;
     if (channel == null) {
-      await _save(context, ref);
+      await _saveWith(
+        context,
+        repository: repository,
+        feed: feed,
+        currentSpec: currentSpec,
+      );
       return;
     }
     if (!choice.$2) {
@@ -123,10 +190,7 @@ class SavedChannelBar extends ConsumerWidget {
           body: '只删除这个查询条件，不影响内容、收藏或规则。',
         ) &&
         context.mounted) {
-      await libraryAction(
-        context,
-        () => ref.read(savedChannelRepositoryProvider).remove(channel.id),
-      );
+      await libraryAction(context, () => repository.remove(channel.id));
     }
   }
 }
@@ -146,7 +210,7 @@ class _NameDialogState extends State<_NameDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => AppDialog(
     title: const Text('保存当前筛选'),
     content: TextField(
       controller: _controller,

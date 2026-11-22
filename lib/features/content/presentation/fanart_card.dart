@@ -220,7 +220,6 @@ class FanartCard extends StatelessWidget {
                         color: colors.onSurfaceVariant,
                       )
                     : theme.textTheme.bodyMedium?.copyWith(
-                        fontSize: 14,
                         height: 1.4,
                         fontWeight: FontWeight.w500,
                       ),

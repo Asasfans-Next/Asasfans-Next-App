@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_routes.dart';
 import '../../../shared/widgets/auto_fill_viewport.dart';
 import '../../../shared/widgets/feed_scroll_view.dart';
 import '../../handoff/domain/return_context.dart';
@@ -22,9 +24,7 @@ void openRandomFanart(
   BuildContext context, {
   FanartQuery query = const FanartQuery(),
 }) {
-  Navigator.of(context, rootNavigator: true).push(
-    MaterialPageRoute<void>(builder: (_) => RandomFanartPage(query: query)),
-  );
+  pushRootPage<void>(context, RandomFanartPage(query: query));
 }
 
 /// The way into the random feed, filled in the accent: it is the fanart
@@ -58,14 +58,14 @@ class RandomFanartButton extends StatelessWidget {
             fixedSize: WidgetStatePropertyAll(Size.square(height)),
           ),
           onPressed: open,
-          child: const Icon(Icons.shuffle_rounded, size: 20),
+          child: const Icon(AppIcons.shuffle, size: 20),
         ),
       );
     }
     return FilledButton.icon(
       style: style,
       onPressed: open,
-      icon: const Icon(Icons.shuffle_rounded, size: 18),
+      icon: const Icon(AppIcons.shuffle, size: 18),
       label: Text(label, maxLines: 1),
     );
   }
@@ -135,7 +135,7 @@ class _RandomFanartPageState extends ConsumerState<RandomFanartPage> {
             AppButton.icon(
               tooltip: '换一批',
               onPressed: state.isBusy ? null : _redraw,
-              icon: const Icon(Icons.shuffle_rounded),
+              icon: const Icon(AppIcons.shuffle),
             ),
           ],
         ),

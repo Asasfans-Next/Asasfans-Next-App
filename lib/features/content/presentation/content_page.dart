@@ -9,9 +9,11 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/feed_offset_memory.dart';
 
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_page_bar.dart';
-import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../app/theme/app_tokens.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -255,26 +257,26 @@ class _FanartMoreActions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final feed = ref.read(fanartFeedControllerProvider(channel));
-    return MenuAnchor(
-      menuChildren: [
-        SavedChannelBar(
-          menuItem: true,
+    final isBusy = feed.state.isBusy;
+    return AppMenu(
+      tooltip: '更多内容操作',
+      filled: true,
+      icon: AppIcons.more,
+      items: [
+        SavedChannelBar.menuEntry(
+          context,
+          ref,
           feed: ChannelFeed.fanart,
           currentSpec: () => ChannelSpec.ofFanart(feed.state.query),
           onOpen: (spec) => feed.applyQuery(spec.toFanart()),
         ),
-        MenuItemButton(
-          onPressed: feed.state.isBusy ? null : feed.refresh,
-          leadingIcon: const Icon(Icons.refresh_rounded),
-          child: const Text('刷新'),
+        AppMenuItem(
+          label: '刷新',
+          icon: AppIcons.refresh,
+          enabled: !isBusy,
+          onSelected: isBusy ? null : feed.refresh,
         ),
       ],
-      builder: (context, menu, _) => AppButton.icon(
-        tooltip: '更多内容操作',
-        filled: true,
-        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-        icon: const Icon(Icons.more_horiz_rounded),
-      ),
     );
   }
 }
@@ -459,9 +461,7 @@ class _FanartFeedState extends ConsumerState<_FanartFeed>
       order: _visible,
     );
     if (result == AnchorRestore.offsetOnly && mounted) {
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(const SnackBar(content: Text('原位置已不在列表中，已回到相近位置')));
+      showAppToast(context, '原位置已不在列表中，已回到相近位置');
     }
   }
 
@@ -492,7 +492,7 @@ class _FanartFeedState extends ConsumerState<_FanartFeed>
       // Search sits at the head of the feed, as in dynamics and novels.
       final filters = LayoutBuilder(
         builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 600;
+          final wide = constraints.maxWidth >= AppTokens.medium;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -522,7 +522,7 @@ class _FanartFeedState extends ConsumerState<_FanartFeed>
                         Expanded(
                           child: ContentSearchControl(
                             value: state.query.keyword,
-                            // Room for the random button on a phone.
+                            // Local narrow-phone threshold to keep room for the random button.
                             hint: MediaQuery.sizeOf(context).width < 480
                                 ? '搜索二创'
                                 : '搜索二创正文或作者',
@@ -545,6 +545,7 @@ class _FanartFeedState extends ConsumerState<_FanartFeed>
                         ),
                         RandomFanartButton(
                           query: state.query,
+                          // Local extra-narrow threshold to collapse the random button to icon-only.
                           compact: MediaQuery.sizeOf(context).width < 360,
                         ),
                         _FanartMoreActions(channel: widget.channel),
@@ -555,7 +556,7 @@ class _FanartFeedState extends ConsumerState<_FanartFeed>
               ),
               AnimatedSize(
                 duration: appMotion(context, AppTokens.controlMotion),
-                curve: Curves.easeOutCubic,
+                curve: AppCurves.standard,
                 alignment: Alignment.topCenter,
                 child: !(wide && _filtersExpanded)
                     ? const SizedBox(width: double.infinity)

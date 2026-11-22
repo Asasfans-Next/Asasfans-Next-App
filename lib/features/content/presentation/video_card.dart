@@ -65,7 +65,6 @@ class VideoCard extends ConsumerWidget {
       ruleSubject: RuleSubjects.video(video),
     );
     final quiet = theme.textTheme.bodySmall?.copyWith(
-      fontSize: 12,
       height: 1.35,
       fontFeatures: AppTheme.tabular,
     );
@@ -151,7 +150,6 @@ class VideoCard extends ConsumerWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 14,
                   height: 1.4,
                   fontWeight: FontWeight.w500,
                 ),
@@ -233,7 +231,6 @@ class VideoMeta extends ConsumerWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          fontSize: 12,
           height: 1.35,
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
@@ -292,7 +289,6 @@ class VideoRow extends ConsumerWidget {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.bodyMedium?.copyWith(
-            fontSize: 14,
             height: 1.4,
             fontWeight: FontWeight.w500,
           ),

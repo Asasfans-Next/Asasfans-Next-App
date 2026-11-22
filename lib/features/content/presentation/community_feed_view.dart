@@ -7,7 +7,10 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/feed_offset_memory.dart';
 
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_menu.dart';
+import '../../../shared/widgets/app_states.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/widgets/auto_fill_viewport.dart';
@@ -223,14 +226,13 @@ class _CommunityFeedViewState extends ConsumerState<CommunityFeedView>
         ? null
         : switch (state.status) {
             FeedStatus.failed => FeedMessage(
-              icon: Icons.cloud_off_rounded,
+              icon: AppIcons.offline,
               text: state.failure?.message ?? '内容加载失败',
               failure: state.failure,
               onRetry: _controller.refresh,
             ),
-            FeedStatus.idle || FeedStatus.loadingFirstPage => const Center(
-              child: CircularProgressIndicator(),
-            ),
+            FeedStatus.idle ||
+            FeedStatus.loadingFirstPage => const AppLoading(),
             FeedStatus.endOfList || FeedStatus.stalled when hidden > 0 =>
               FeedAllHiddenMessage(count: hidden),
             FeedStatus.endOfList => FeedMessage.empty(
@@ -401,47 +403,41 @@ class _FilterRow extends StatelessWidget {
           ),
         ),
       ),
-      MenuAnchor(
-        menuChildren: [
+      AppMenu(
+        items: [
           for (final entry in _orders.entries)
-            MenuItemButton(
-              onPressed: () => onChanged(query.copyWith(order: entry.key)),
-              leadingIcon: Icon(
-                query.order == entry.key
-                    ? Icons.check_rounded
-                    : Icons.sort_rounded,
-              ),
-              child: Text(entry.value),
+            AppMenuItem(
+              label: entry.value,
+              icon: AppIcons.sort,
+              selected: query.order == entry.key,
+              onSelected: () => onChanged(query.copyWith(order: entry.key)),
             ),
-          const Divider(),
+          const AppMenuDivider(),
           for (final entry in _windows.entries)
-            MenuItemButton(
-              onPressed: () => onChanged(
+            AppMenuItem(
+              label: entry.value,
+              icon: AppIcons.dateRange,
+              selected: (query.withinDays ?? 0) == entry.key,
+              onSelected: () => onChanged(
                 entry.key == 0
                     ? query.copyWith(clearDays: true)
                     : query.copyWith(withinDays: entry.key),
               ),
-              leadingIcon: Icon(
-                (query.withinDays ?? 0) == entry.key
-                    ? Icons.check_rounded
-                    : Icons.date_range_rounded,
-              ),
-              child: Text(entry.value),
             ),
         ],
-        builder: (context, menu, _) => AppButton.icon(
+        builder: (context, toggle, _) => AppButton.icon(
           tooltip: '筛选与排序',
           selected:
               query.order != CommunityVideoOrder.newest ||
               query.withinDays != null,
-          icon: const Icon(Icons.tune_rounded),
-          onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+          icon: const Icon(AppIcons.filter),
+          onPressed: toggle,
         ),
       ),
       AppButton.icon(
         tooltip: '刷新',
         onPressed: onRefresh,
-        icon: const Icon(Icons.refresh_rounded),
+        icon: const Icon(AppIcons.refresh),
       ),
     ],
   );
