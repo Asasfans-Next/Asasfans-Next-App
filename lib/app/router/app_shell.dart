@@ -18,6 +18,7 @@ import '../../shared/widgets/app_backdrop.dart';
 import '../../shared/widgets/app_haptics.dart';
 import '../../shared/widgets/app_motion.dart';
 import '../../shared/widgets/app_pressable.dart';
+import '../../shared/widgets/app_toast.dart';
 import '../../shared/widgets/glass/app_glass_navigation.dart';
 import '../../shared/widgets/glass/app_scroll_edge.dart';
 import '../theme/app_tokens.dart';
@@ -486,9 +487,7 @@ class _AppShellState extends ConsumerState<AppShell>
       (_, _) {
         final message = ref.read(musicAudioHandlerProvider).message;
         if (message == null) return;
-        ScaffoldMessenger.maybeOf(context)
-          ?..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(message)));
+        showAppToast(context, message);
       },
     );
     final routeIsCurrent = ModalRoute.of(context)?.isCurrent ?? true;
