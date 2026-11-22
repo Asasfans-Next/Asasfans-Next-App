@@ -1,4 +1,5 @@
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 
 import 'package:flutter/material.dart';
@@ -35,7 +36,7 @@ class _UpdatesPageState extends ConsumerState<UpdatesPage> {
           AppButton.icon(
             tooltip: '全部标记已读',
             onPressed: state.items.isEmpty ? null : controller.markAllRead,
-            icon: const Icon(Icons.done_all_rounded),
+            icon: const Icon(AppIcons.markAllRead),
           ),
         ],
       ),
@@ -94,24 +95,26 @@ class UpdateStatusBanner extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
           color: scheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(AppTokens.cardRadius),
+          shape: AppShape.card,
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.info_rounded, size: 18, color: scheme.onSurfaceVariant),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                failure.message,
-                style: Theme.of(context).textTheme.bodySmall,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(AppIcons.info, size: 18, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  failure.message,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

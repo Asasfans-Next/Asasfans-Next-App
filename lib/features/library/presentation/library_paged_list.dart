@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_states.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../shared/widgets/auto_fill_viewport.dart';
@@ -120,7 +122,7 @@ class _LibraryPagedListState<T> extends State<LibraryPagedList<T>> {
                   padding: EdgeInsets.fromLTRB(24, 20, 24, 20 + padding.bottom),
                   child: Center(
                     child: state.loading
-                        ? const CircularProgressIndicator()
+                        ? const AppLoading()
                         : state.failure != null
                         ? Column(
                             mainAxisSize: MainAxisSize.min,
@@ -135,7 +137,7 @@ class _LibraryPagedListState<T> extends State<LibraryPagedList<T>> {
                           )
                         : state.items.isEmpty
                         ? FeedMessage(
-                            icon: Icons.inbox_rounded,
+                            icon: AppIcons.empty,
                             text: widget.empty,
                             detail: widget.emptyHint,
                           )

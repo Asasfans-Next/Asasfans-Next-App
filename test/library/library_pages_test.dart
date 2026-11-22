@@ -15,6 +15,7 @@ import 'package:asasfans_next/features/library/presentation/content_actions.dart
 import 'package:asasfans_next/features/library/presentation/library_pages.dart';
 import 'package:asasfans_next/features/library/presentation/saved_content_page.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
+import 'package:asasfans_next/shared/widgets/app_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -115,7 +116,7 @@ void main() {
       );
       await tester.tap(
         find.descendant(
-          of: find.widgetWithText(ListTile, '稍后看'),
+          of: find.widgetWithText(AppRow, '稍后看'),
           matching: find.byType(Switch),
         ),
       );
@@ -131,7 +132,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.widgetWithText(CheckboxListTile, '精选'), findsOneWidget);
       final subscribe = find.descendant(
-        of: find.widgetWithText(ListTile, '订阅 作者'),
+        of: find.widgetWithText(AppRow, '订阅 作者'),
         matching: find.byType(Switch),
       );
       await tester.ensureVisible(subscribe);

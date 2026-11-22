@@ -1,6 +1,9 @@
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_panel.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../../rules/application/feed_visibility.dart';
 import '../../rules/application/rules_providers.dart';
 import '../../rules/domain/content_rules.dart';
@@ -36,7 +39,7 @@ class ContentActionsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AppButton.icon(
     tooltip: '收藏与稍后看',
-    icon: const Icon(Icons.bookmark_add_rounded),
+    icon: const Icon(AppIcons.saveItem),
     onPressed: () =>
         showContentActions(context, item, ruleSubject: ruleSubject),
   );
@@ -116,7 +119,7 @@ class _ContentActionsSheetState extends ConsumerState<ContentActionsSheet> {
                       child: Row(
                         children: [
                           Icon(
-                            Icons.check_circle_rounded,
+                            AppIcons.confirmed,
                             size: 18,
                             color: Theme.of(context).colorScheme.primary,
                           ),
@@ -139,9 +142,9 @@ class _ContentActionsSheetState extends ConsumerState<ContentActionsSheet> {
                 empty: '还没有收藏夹',
                 header: Column(
                   children: [
-                    ListTile(
+                    AppRow(
                       title: const Text('稍后看'),
-                      leading: const Icon(Icons.watch_later_rounded),
+                      leading: const Icon(AppIcons.watchLater),
                       trailing: AppSwitch(
                         label: '稍后看',
                         value: state.later,
@@ -155,29 +158,26 @@ class _ContentActionsSheetState extends ConsumerState<ContentActionsSheet> {
                     ),
                     if (widget.item.creator case final creator?)
                       subscriptions.when(
-                        loading: () => const ListTile(
+                        loading: () => const AppRow(
                           title: Text('订阅'),
-                          trailing: SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
+                          trailing: AppLoading.inline(size: 20),
                         ),
-                        error: (error, _) => ListTile(
+                        error: (error, _) => AppRow(
                           title: Text(libraryError(error)),
                           trailing: AppButton.icon(
                             tooltip: '重试订阅',
                             onPressed: () =>
                                 ref.invalidate(subscriptionProvider),
-                            icon: const Icon(Icons.refresh_rounded),
+                            icon: const Icon(AppIcons.refresh),
                           ),
                         ),
-                        data: (subscribed) => ListTile(
+                        data: (subscribed) => AppRow(
                           title: Text(
                             creator.name.isEmpty
                                 ? '订阅 UP ${creator.mid}'
                                 : '订阅 ${creator.name}',
                           ),
-                          leading: const Icon(Icons.person_add_alt_rounded),
+                          leading: const Icon(AppIcons.subscribe),
                           trailing: AppSwitch(
                             label: '本地订阅',
                             value: subscribed,
@@ -191,8 +191,8 @@ class _ContentActionsSheetState extends ConsumerState<ContentActionsSheet> {
                           ),
                         ),
                       ),
-                    ListTile(
-                      leading: const Icon(Icons.link_rounded),
+                    AppRow(
+                      leading: const Icon(AppIcons.link),
                       title: const Text('复制原帖链接'),
                       enabled: !_busy,
                       onTap: () => _act(
@@ -202,8 +202,8 @@ class _ContentActionsSheetState extends ConsumerState<ContentActionsSheet> {
                         done: '已复制链接',
                       ),
                     ),
-                    ListTile(
-                      leading: const Icon(Icons.block_rounded),
+                    AppRow(
+                      leading: const Icon(AppIcons.block),
                       title: const Text('屏蔽'),
                       enabled: !_busy,
                       onTap: () async {
@@ -220,8 +220,8 @@ class _ContentActionsSheetState extends ConsumerState<ContentActionsSheet> {
                       },
                     ),
                     const Divider(),
-                    ListTile(
-                      leading: const Icon(Icons.create_new_folder_rounded),
+                    AppRow(
+                      leading: const Icon(AppIcons.newFolder),
                       title: const Text('新建收藏夹'),
                       enabled: !disabled,
                       onTap: () async {

@@ -6,6 +6,7 @@ import 'package:asasfans_next/features/backup/data/backup_files.dart';
 import 'package:asasfans_next/features/backup/domain/personal_backup.dart';
 import 'package:asasfans_next/features/backup/presentation/backup_page.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
+import 'package:asasfans_next/shared/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -175,7 +176,7 @@ void main() {
     await tester.pumpWidget(_host(_Repository(), _Files(), scale: 2));
     await tester.tap(find.text('导入备份'));
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(AppDialog), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

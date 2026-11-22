@@ -1,4 +1,10 @@
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_list.dart';
+import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_routes.dart';
+import '../../../shared/widgets/app_toast.dart';
 
 import 'package:flutter/material.dart';
 
@@ -25,6 +31,7 @@ class CollectionsPage extends ConsumerWidget {
   const CollectionsPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final pageContext = context;
     final folders = ref.watch(libraryFoldersProvider);
     final repository = ref.read(libraryRepositoryProvider);
     return Scaffold(
@@ -34,7 +41,7 @@ class CollectionsPage extends ConsumerWidget {
         actions: [
           AppButton.icon(
             tooltip: '新建收藏夹',
-            icon: const Icon(Icons.create_new_folder_rounded),
+            icon: const Icon(AppIcons.newFolder),
             onPressed: () async {
               final name = await requestLibraryName(context);
               if (name != null && context.mounted) {
@@ -53,44 +60,52 @@ class CollectionsPage extends ConsumerWidget {
           empty: '还没有收藏夹',
           emptyHint: '在作品或视频上长按，选择“收藏”',
           itemBuilder: (context, folder) {
-            return ListTile(
-              leading: const Icon(Icons.folder_rounded),
+            return AppRow(
+              leading: const Icon(AppIcons.saved),
               title: Text(folder.name),
               subtitle: Text('${folder.count} 项'),
               onTap: () => context.push('/mine/saved/${folder.id}'),
+              showChevron: folder.isDefault,
               trailing: folder.isDefault
-                  ? const Icon(Icons.chevron_right_rounded)
-                  : PopupMenuButton<String>(
+                  ? null
+                  : AppMenu(
                       tooltip: '管理收藏夹',
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'rename', child: Text('重命名')),
-                        PopupMenuItem(value: 'delete', child: Text('删除收藏夹')),
-                      ],
-                      onSelected: (action) async {
-                        if (action == 'rename') {
-                          final name = await requestLibraryName(
-                            context,
-                            initial: folder.name,
-                            title: '重命名',
-                          );
-                          if (name != null && context.mounted) {
-                            await libraryAction(
-                              context,
-                              () => repository.renameFolder(folder.id, name),
+                      items: [
+                        AppMenuItem(
+                          label: '重命名',
+                          onSelected: () async {
+                            if (!pageContext.mounted) return;
+                            final name = await requestLibraryName(
+                              pageContext,
+                              initial: folder.name,
+                              title: '重命名',
                             );
-                          }
-                        } else if (await confirmLibraryAction(
-                              context,
-                              '删除「${folder.name}」？',
-                              body: '仅移除此收藏夹，不影响其他收藏夹、稍后看与历史记录。',
-                            ) &&
-                            context.mounted) {
-                          await libraryAction(
-                            context,
-                            () => repository.deleteFolder(folder.id),
-                          );
-                        }
-                      },
+                            if (name != null && pageContext.mounted) {
+                              await libraryAction(
+                                pageContext,
+                                () => repository.renameFolder(folder.id, name),
+                              );
+                            }
+                          },
+                        ),
+                        AppMenuItem(
+                          label: '删除收藏夹',
+                          onSelected: () async {
+                            if (!pageContext.mounted) return;
+                            if (await confirmLibraryAction(
+                                  pageContext,
+                                  '删除「${folder.name}」？',
+                                  body: '仅移除此收藏夹，不影响其他收藏夹、稍后看与历史记录。',
+                                ) &&
+                                pageContext.mounted) {
+                              await libraryAction(
+                                pageContext,
+                                () => repository.deleteFolder(folder.id),
+                              );
+                            }
+                          },
+                        ),
+                      ],
                     ),
             );
           },
@@ -163,7 +178,7 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
           if (!_pendingOnly && (done ?? 0) > 0)
             AppButton.icon(
               tooltip: '清除已处理',
-              icon: const Icon(Icons.playlist_remove_rounded),
+              icon: const Icon(AppIcons.clearHandled),
               onPressed: () async {
                 if (await confirmLibraryAction(
                       context,
@@ -238,7 +253,7 @@ class _LibraryHistoryPageState extends ConsumerState<LibraryHistoryPage> {
         actions: [
           AppButton.icon(
             tooltip: '清空当前历史',
-            icon: const Icon(Icons.delete_sweep_rounded),
+            icon: const Icon(AppIcons.clearAll),
             onPressed: records.items.isEmpty || records.loading
                 ? null
                 : () async {
@@ -332,6 +347,7 @@ class LibraryRecordList extends StatelessWidget {
   final void Function(LibraryRecord)? onDone;
   @override
   Widget build(BuildContext context) {
+    final listContext = context;
     return LibraryPagedList(
       state: state,
       pager: pager,
@@ -348,26 +364,27 @@ class LibraryRecordList extends StatelessWidget {
       itemBuilder: (context, entry) => LibraryRecordTile(
         entry: entry,
         detail: today == null ? null : _clock(entry.at.toLocal()),
-        trailing: PopupMenuButton<String>(
+        trailing: AppMenu(
           tooltip: '管理内容',
-          itemBuilder: (_) => [
-            const PopupMenuItem(value: 'save', child: Text('收藏与稍后看')),
+          items: [
+            AppMenuItem(
+              label: '收藏与稍后看',
+              onSelected: () {
+                if (listContext.mounted) {
+                  showContentActions(listContext, entry.item);
+                }
+              },
+            ),
             if (onDone != null)
-              PopupMenuItem(
-                value: 'done',
-                child: Text(entry.done ? '恢复待处理' : '标为已处理'),
+              AppMenuItem(
+                label: entry.done ? '恢复待处理' : '标为已处理',
+                onSelected: () => onDone!(entry),
               ),
-            PopupMenuItem(value: 'remove', child: Text(removeLabel)),
+            AppMenuItem(
+              label: removeLabel,
+              onSelected: () => onRemove(entry),
+            ),
           ],
-          onSelected: (value) {
-            if (value == 'save') {
-              showContentActions(context, entry.item);
-            } else if (value == 'done') {
-              onDone?.call(entry);
-            } else {
-              onRemove(entry);
-            }
-          },
         ),
       ),
     );
@@ -401,24 +418,24 @@ class LibraryRecordTile extends StatelessWidget {
     final tight =
         MediaQuery.sizeOf(context).width <
         MediaQuery.textScalerOf(context).scale(240);
-    return ListTile(
+    return AppRow(
+      leadingWidth: tight ? 40 : 68,
       leading: SizedBox(
         width: tight ? 40 : 68,
         height: tight ? 40 : 48,
         child: image == null
             ? Icon(
                 item.kind == LibraryMediaKind.video
-                    ? Icons.play_circle_rounded
-                    : Icons.article_rounded,
+                    ? AppIcons.video
+                    : AppIcons.article,
               )
-            : ClipRRect(
-                borderRadius: BorderRadius.circular(AppTokens.smallRadius),
-                child: Image.network(
+            : AppShape.clip(
+                AppTokens.smallRadius,
+                Image.network(
                   image.toString(),
                   fit: BoxFit.cover,
                   cacheWidth: 200,
-                  errorBuilder: (_, _, _) =>
-                      const Icon(Icons.broken_image_rounded),
+                  errorBuilder: (_, _, _) => const Icon(AppIcons.imageError),
                 ),
               ),
       ),
@@ -441,9 +458,7 @@ class LibraryRecordTile extends StatelessWidget {
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
-      onTap: () => Navigator.of(context, rootNavigator: true).push(
-        MaterialPageRoute<void>(builder: (_) => SavedContentPage(item: item)),
-      ),
+      onTap: () => pushRootPage<void>(context, SavedContentPage(item: item)),
       trailing: trailing,
     );
   }
@@ -462,10 +477,10 @@ class SubscriptionsPage extends ConsumerWidget {
         actions: [
           AppButton.icon(
             tooltip: '添加 UP',
-            icon: const Icon(Icons.person_add_alt_rounded),
+            icon: const Icon(AppIcons.subscribe),
             onPressed: () async {
-              final creator = await showDialog<LocalSubscription>(
-                context: context,
+              final creator = await showAppDialog<LocalSubscription>(
+                context,
                 builder: (_) => const _SubscriptionDialog(),
               );
               if (creator != null && context.mounted) {
@@ -484,7 +499,8 @@ class SubscriptionsPage extends ConsumerWidget {
           pager: ref.read(localSubscriptionsProvider.notifier),
           empty: '还没有订阅',
           itemBuilder: (context, creator) {
-            return ListTile(
+            return AppRow(
+              leadingWidth: 40,
               leading: CircleAvatar(
                 foregroundImage: creator.avatar == null
                     ? null
@@ -495,7 +511,7 @@ class SubscriptionsPage extends ConsumerWidget {
                 onForegroundImageError: creator.avatar == null
                     ? null
                     : (_, _) {},
-                child: const Icon(Icons.person_rounded),
+                child: const Icon(AppIcons.user),
               ),
               title: Text(
                 creator.name.isEmpty ? 'UP ${creator.mid}' : creator.name,
@@ -506,21 +522,20 @@ class SubscriptionsPage extends ConsumerWidget {
                 children: [
                   AppButton.icon(
                     tooltip: '在 B 站打开 UP 主页',
-                    icon: const Icon(Icons.open_in_new_rounded),
+                    icon: const Icon(AppIcons.externalLink),
                     onPressed: () async {
+                      final showToast = captureAppToast(context);
                       final opened = await ref
                           .read(externalLinkServiceProvider)
                           .open(creator.sourceUrl);
-                      if (!opened && context.mounted) {
-                        ScaffoldMessenger.of(
-                          context,
-                        ).showSnackBar(const SnackBar(content: Text('无法打开链接')));
+                      if (!opened) {
+                        showToast('无法打开链接');
                       }
                     },
                   ),
                   AppButton.icon(
                     tooltip: '取消订阅',
-                    icon: const Icon(Icons.person_remove_rounded),
+                    icon: const Icon(AppIcons.unsubscribe),
                     onPressed: () async {
                       if (await confirmLibraryAction(context, '取消订阅此 UP？') &&
                           context.mounted) {
@@ -558,7 +573,7 @@ class _SubscriptionDialogState extends State<_SubscriptionDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => AppDialog(
     title: const Text('添加 UP'),
     content: SingleChildScrollView(
       child: Column(

@@ -1,3 +1,5 @@
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 
 import 'package:flutter/material.dart';
@@ -81,8 +83,8 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       final backup = await repository.inspect(bytes);
       if (!mounted) return '';
       setState(() => _previewing = true);
-      final confirmed = await showDialog<bool>(
-        context: context,
+      final confirmed = await showAppDialog<bool>(
+        context,
         builder: (context) => _ImportPreview(summary: backup.summary),
       );
       if (!mounted) return '';
@@ -114,7 +116,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                       padding: const EdgeInsets.all(12),
                       child: Builder(
                         builder: (anchor) => AppButton.withIcon(
-                          icon: const Icon(Icons.file_upload_rounded),
+                          icon: const Icon(AppIcons.exportData),
                           label: const Text('导出备份'),
                           onPressed: _busy ? null : () => _export(anchor),
                         ),
@@ -123,7 +125,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                       child: AppButton.withIcon(
-                        icon: const Icon(Icons.file_download_rounded),
+                        icon: const Icon(AppIcons.importData),
                         label: const Text('导入备份'),
                         onPressed: _busy ? null : _import,
                       ),
@@ -157,7 +159,7 @@ class _ImportPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final time = summary.exportedAt.toLocal();
-    return AlertDialog(
+    return AppDialog(
       title: const Text('合并此备份？'),
       content: SizedBox(
         width: 360,

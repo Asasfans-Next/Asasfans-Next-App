@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/domain/content_identity.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../domain/return_context.dart';
 
 enum AnchorRestore {
@@ -217,6 +218,4 @@ Future<void> waitForFirstPage(Listenable feed, bool Function() loading) async {
 /// A return that could not find its item says so instead of silently
 /// landing somewhere else.
 void showAnchorFallbackNotice(BuildContext context) =>
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(const SnackBar(content: Text('原位置已不在列表中，已回到相近位置')));
+    showAppToast(context, '原位置已不在列表中，已回到相近位置');

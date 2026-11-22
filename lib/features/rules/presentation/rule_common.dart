@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../library/presentation/library_common.dart';
 import '../domain/content_rules.dart';
 import '../domain/rules_repository.dart';
@@ -13,10 +15,10 @@ String ruleKindLabel(RuleKind kind) => switch (kind) {
   RuleKind.tag => '精确 Tag',
 };
 IconData ruleIcon(RuleKind kind) => switch (kind) {
-  RuleKind.content => Icons.hide_source_rounded,
-  RuleKind.creator => Icons.person_off_rounded,
-  RuleKind.word => Icons.text_fields_rounded,
-  RuleKind.tag => Icons.tag_rounded,
+  RuleKind.content => AppIcons.blockContent,
+  RuleKind.creator => AppIcons.blockCreator,
+  RuleKind.word => AppIcons.keywordRule,
+  RuleKind.tag => AppIcons.tag,
 };
 String ruleScopeLabel(String scope) => switch (scope) {
   'bilibiliVideo' => 'B 站视频',
@@ -32,27 +34,17 @@ void showRuleUndo(
   RuleChange change, {
   String label = '规则已保存',
 }) {
-  final messenger = ScaffoldMessenger.of(context);
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(label),
-      action: SnackBarAction(
-        label: '撤销',
-        onPressed: () async {
-          try {
-            final undone = await repository.undo(change);
-            if (messenger.mounted) {
-              messenger.showSnackBar(
-                SnackBar(content: Text(undone ? '已撤销' : '规则已变更，未撤销')),
-              );
-            }
-          } catch (error) {
-            if (messenger.mounted) {
-              messenger.showSnackBar(SnackBar(content: Text(ruleError(error))));
-            }
-          }
-        },
-      ),
-    ),
+  final showToast = captureAppToast(context);
+  showToast(
+    label,
+    actionLabel: '撤销',
+    onAction: () async {
+      try {
+        final undone = await repository.undo(change);
+        showToast(undone ? '已撤销' : '规则已变更，未撤销');
+      } catch (error) {
+        showToast(ruleError(error));
+      }
+    },
   );
 }

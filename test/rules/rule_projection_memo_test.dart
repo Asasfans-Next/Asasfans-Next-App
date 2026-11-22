@@ -8,6 +8,7 @@ import 'package:asasfans_next/features/rules/application/rules_providers.dart';
 import 'package:asasfans_next/features/rules/data/sqlite_rules_repository.dart';
 import 'package:asasfans_next/features/rules/domain/content_rules.dart';
 import 'package:asasfans_next/features/rules/presentation/rule_filter_scope.dart';
+import 'package:asasfans_next/shared/widgets/app_states.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -143,7 +144,7 @@ void main() {
     unawaited(container.read(rulesControllerProvider.notifier).reload());
     await tester.pump();
     expect(container.read(rulesControllerProvider).loading, isTrue);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(AppLoading), findsNothing);
     expect(scroll.offset, 600);
 
     rules.gate!.complete();
