@@ -9,6 +9,7 @@ import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:dio/dio.dart';
 import 'package:asasfans_next/features/music/presentation/music_widgets.dart';
+import 'package:asasfans_next/shared/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -242,7 +243,7 @@ void main() {
         ),
       ),
     );
-    final handle = find.byIcon(Icons.drag_handle_rounded).first;
+    final handle = find.byIcon(AppIcons.dragHandle).first;
     final row = tester.getSize(
       find.ancestor(of: handle, matching: find.byType(Material)).first,
     );

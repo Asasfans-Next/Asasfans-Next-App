@@ -5,8 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_tokens.dart';
 import '../../../core/network/api_failure.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../../content/application/content_providers.dart';
 import '../../content/domain/dynamic_repository.dart';
 import '../../content/presentation/dynamic_card.dart';
@@ -39,7 +42,7 @@ class _OnThisDaySectionState extends ConsumerState<OnThisDaySection> {
       (_scroll.offset + direction * _scroll.position.viewportDimension * .88)
           .clamp(0, _scroll.position.maxScrollExtent),
       duration: appMotion(context, AppTokens.controlMotion),
-      curve: Curves.easeOutCubic,
+      curve: AppCurves.standard,
     );
   }
 
@@ -47,7 +50,8 @@ class _OnThisDaySectionState extends ConsumerState<OnThisDaySection> {
   Widget build(BuildContext context) {
     final posts = ref.watch(onThisDayProvider);
     final sort = ref.watch(onThisDaySortProvider);
-    final arrows = MediaQuery.sizeOf(context).width >= 760;
+    final sortNotifier = ref.read(onThisDaySortProvider.notifier);
+    final arrows = MediaQuery.sizeOf(context).width >= AppTokens.expanded;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -69,33 +73,28 @@ class _OnThisDaySectionState extends ConsumerState<OnThisDaySection> {
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                     ),
-                    MenuAnchor(
-                      menuChildren: [
+                    AppMenu(
+                      items: [
                         for (final value in OnThisDaySort.values)
-                          MenuItemButton(
-                            onPressed: () =>
-                                ref.read(onThisDaySortProvider.notifier).state =
-                                    value,
-                            leadingIcon: value == sort
-                                ? const Icon(Icons.check_rounded)
-                                : null,
-                            child: Text(switch (value) {
+                          AppMenuItem(
+                            label: switch (value) {
                               OnThisDaySort.hot => '综合热度',
                               OnThisDaySort.likes => '点赞',
                               OnThisDaySort.comments => '评论',
-                            }),
+                            },
+                            selected: value == sort,
+                            onSelected: () => sortNotifier.state = value,
                           ),
                       ],
-                      builder: (context, menu, _) => AppButton.withIcon(
+                      builder: (context, toggle, _) => AppButton.withIcon(
                         tooltip: '历史排序',
-                        icon: const Icon(Icons.expand_more_rounded),
+                        icon: const Icon(AppIcons.expand),
                         label: Text(switch (sort) {
                           OnThisDaySort.hot => '综合',
                           OnThisDaySort.likes => '点赞',
                           OnThisDaySort.comments => '评论',
                         }),
-                        onPressed: () =>
-                            menu.isOpen ? menu.close() : menu.open(),
+                        onPressed: toggle,
                       ),
                     ),
                   ],
@@ -105,12 +104,12 @@ class _OnThisDaySectionState extends ConsumerState<OnThisDaySection> {
                 AppButton.icon(
                   tooltip: '上一张历史',
                   onPressed: () => _move(-1),
-                  icon: const Icon(Icons.chevron_left_rounded),
+                  icon: const Icon(AppIcons.previous),
                 ),
                 AppButton.icon(
                   tooltip: '下一张历史',
                   onPressed: () => _move(1),
-                  icon: const Icon(Icons.chevron_right_rounded),
+                  icon: const Icon(AppIcons.next),
                 ),
               ],
             ],
@@ -120,10 +119,7 @@ class _OnThisDaySectionState extends ConsumerState<OnThisDaySection> {
         AppFadeSwitcher(
           phase: asyncPhase(posts),
           child: posts.when(
-            loading: () => const SizedBox(
-              height: 64,
-              child: Center(child: CircularProgressIndicator()),
-            ),
+            loading: () => const SizedBox(height: 64, child: AppLoading()),
             error: (error, _) => Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Column(
@@ -164,7 +160,7 @@ class _OnThisDaySectionState extends ConsumerState<OnThisDaySection> {
                             constraints.maxWidth - widget.inset.horizontal;
                         // Narrow shelves show one card and a peek of the
                         // next, snapping card by card.
-                        final snap = room < 600;
+                        final snap = room < AppTokens.compact;
                         final width = snap ? room * .86 : math.min(300.0, room);
                         // The endpoint supplies at most eight history items,
                         // so equal heights may measure every card.

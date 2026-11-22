@@ -29,7 +29,9 @@ import '../helpers/library_fixture.dart';
 import '../helpers/preferences_fixture.dart';
 import 'package:asasfans_next/features/preferences/application/preferences_controller.dart';
 import 'package:asasfans_next/app/theme/app_theme.dart';
+import 'package:asasfans_next/shared/theme/app_icons.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
+import 'package:asasfans_next/shared/widgets/app_menu.dart';
 
 final _track = MusicTrack(
   id: '123',
@@ -149,7 +151,7 @@ void main() {
     // The only song, with no repeat: nothing comes next.
     AppButton next() => tester.widget<AppButton>(
       find.ancestor(
-        of: find.byIcon(Icons.skip_next_rounded),
+        of: find.byIcon(AppIcons.skipNext),
         matching: find.byType(AppButton),
       ),
     );
@@ -184,7 +186,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('删除下载'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(AppButton, '删除'));
+    await tester.tap(find.text('删除'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(downloads.of(_track.id), isNull);
@@ -374,7 +376,7 @@ void main() {
     expect(handler.skips, ['next', 'previous']);
     // A focused control keeps Space for itself.
     Focus.of(
-      tester.element(find.byIcon(Icons.keyboard_arrow_down_rounded)),
+      tester.element(find.byIcon(AppIcons.dismissPlayer)),
     ).requestFocus();
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
@@ -750,18 +752,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.longPress(find.byType(MusicSongTile));
     await tester.pumpAndSettle();
+    final menu = tester.widget<AppMenuSurface>(find.byType(AppMenuSurface));
     for (final label in ['播放这天', '复制这天的歌单']) {
-      expect(
-        tester
-            .widget<MenuItemButton>(
-              find.ancestor(
-                of: find.text(label),
-                matching: find.byType(MenuItemButton),
-              ),
-            )
-            .onPressed,
-        isNull,
+      expect(find.text(label), findsOneWidget);
+      final item = menu.items.whereType<AppMenuItem>().singleWhere(
+        (entry) => entry.label == label,
       );
+      expect(item.enabled, isFalse);
+      expect(item.onSelected, isNull);
     }
   });
 }

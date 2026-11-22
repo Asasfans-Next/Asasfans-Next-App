@@ -9,7 +9,12 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_menu.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/glass/app_glass_navigation.dart';
 import '../../../shared/widgets/glass/app_glass_surface.dart';
 import '../../preferences/application/preferences_controller.dart';
@@ -200,17 +205,9 @@ class MusicPlayButton extends StatelessWidget {
           ),
           child: Center(
             child: handler.loading
-                ? SizedBox.square(
-                    dimension: size * .4,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: colors.onPrimary,
-                    ),
-                  )
+                ? AppLoading.inline(size: size * .4, color: colors.onPrimary)
                 : Icon(
-                    handler.playing
-                        ? Icons.pause_rounded
-                        : Icons.play_arrow_rounded,
+                    handler.playing ? AppIcons.pause : AppIcons.play,
                     size: size * .58,
                     semanticLabel: handler.playing ? '暂停' : '播放',
                   ),
@@ -234,7 +231,7 @@ class MusicShuffleButton extends StatelessWidget {
           ? AudioServiceShuffleMode.none
           : AudioServiceShuffleMode.all,
     ),
-    icon: const Icon(Icons.shuffle_rounded),
+    icon: const Icon(AppIcons.shuffle),
   );
 }
 
@@ -258,40 +255,37 @@ class MusicSleepButton extends StatelessWidget {
         : left == null
         ? null
         : '${math.max(1, (left.inSeconds / 60).ceil())} ${compact ? '分' : '分钟'}';
-    return MenuAnchor(
-      menuChildren: [
+    return AppMenu(
+      items: [
         for (final minutes in const [15, 30, 60, 90])
-          MenuItemButton(
-            onPressed: () => handler.setSleepTimer(Duration(minutes: minutes)),
-            child: Text('$minutes 分钟后停止'),
+          AppMenuItem(
+            label: '$minutes 分钟后停止',
+            onSelected: () => handler.setSleepTimer(Duration(minutes: minutes)),
           ),
-        MenuItemButton(
-          onPressed: () => handler.setSleepTimer(null, afterSong: true),
-          child: const Text('播完这首停止'),
+        AppMenuItem(
+          label: '播完这首停止',
+          onSelected: () => handler.setSleepTimer(null, afterSong: true),
         ),
         if (label != null)
-          MenuItemButton(
-            onPressed: () => handler.setSleepTimer(null),
-            child: const Text('关闭定时'),
+          AppMenuItem(
+            label: '关闭定时',
+            onSelected: () => handler.setSleepTimer(null),
           ),
       ],
-      builder: (context, menu, _) {
-        void toggle() => menu.isOpen ? menu.close() : menu.open();
-        return label == null
-            ? AppButton.icon(
-                tooltip: '定时停止',
-                onPressed: toggle,
-                icon: const Icon(Icons.bedtime_rounded),
-              )
-            : AppButton.withIcon(
-                onPressed: toggle,
-                icon: const Icon(Icons.bedtime_rounded),
-                label: Text(
-                  label,
-                  style: const TextStyle(fontFeatures: AppTheme.tabular),
-                ),
-              );
-      },
+      builder: (context, toggle, _) => label == null
+          ? AppButton.icon(
+              tooltip: '定时停止',
+              onPressed: toggle,
+              icon: const Icon(AppIcons.sleepTimer),
+            )
+          : AppButton.withIcon(
+              onPressed: toggle,
+              icon: const Icon(AppIcons.sleepTimer),
+              label: Text(
+                label,
+                style: const TextStyle(fontFeatures: AppTheme.tabular),
+              ),
+            ),
     );
   }
 }
@@ -314,8 +308,8 @@ class MusicRepeatButton extends StatelessWidget {
     }),
     icon: Icon(
       handler.repeat == AudioServiceRepeatMode.one
-          ? Icons.repeat_one_rounded
-          : Icons.repeat_rounded,
+          ? AppIcons.repeatOne
+          : AppIcons.repeat,
     ),
   );
 }
@@ -399,8 +393,10 @@ class MusicMiniPlayer extends ConsumerWidget {
         child: MusicPlayerSurface(
           members: track.members,
           radius: 22,
-          child: InkWell(
+          child: AppPressable(
             onTap: open,
+            radius: 22,
+            pressScale: 0.985,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -415,16 +411,16 @@ class MusicMiniPlayer extends ConsumerWidget {
                       AppButton.icon(
                         tooltip: '下一首',
                         onPressed: handler.hasNext ? handler.skipToNext : null,
-                        icon: const Icon(Icons.skip_next_rounded, size: 26),
+                        icon: const Icon(AppIcons.skipNext, size: 26),
                       ),
                     ],
                   ),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: LinearProgressIndicator(
+                  child: AppShape.clip(
+                    AppTokens.pillRadius,
+                    LinearProgressIndicator(
                       value: duration == 0
                           ? 0
                           : (handler.position.inMilliseconds / duration).clamp(
@@ -470,9 +466,9 @@ class MusicPlayerBar extends ConsumerWidget {
               width: side,
               child: Tooltip(
                 message: '打开播放页',
-                child: InkWell(
+                child: AppPressable(
                   onTap: open,
-                  borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+                  radius: AppTokens.controlRadius,
                   child: Padding(
                     padding: const EdgeInsets.all(4),
                     child: MusicNowPlaying(track: track, cover: 48),
@@ -495,13 +491,13 @@ class MusicPlayerBar extends ConsumerWidget {
                       AppButton.icon(
                         tooltip: '上一首',
                         onPressed: handler.skipToPrevious,
-                        icon: const Icon(Icons.skip_previous_rounded, size: 24),
+                        icon: const Icon(AppIcons.skipPrevious, size: 24),
                       ),
                       MusicPlayButton(handler: handler, size: 36),
                       AppButton.icon(
                         tooltip: '下一首',
                         onPressed: handler.hasNext ? handler.skipToNext : null,
-                        icon: const Icon(Icons.skip_next_rounded, size: 24),
+                        icon: const Icon(AppIcons.skipNext, size: 24),
                       ),
                       MusicRepeatButton(handler: handler),
                     ],
@@ -523,7 +519,7 @@ class MusicPlayerBar extends ConsumerWidget {
                   AppButton.icon(
                     tooltip: '播放队列',
                     onPressed: open,
-                    icon: const Icon(Icons.queue_music_rounded),
+                    icon: const Icon(AppIcons.queue),
                   ),
                 ],
               ),
@@ -564,9 +560,9 @@ class MusicDockPlayer extends ConsumerWidget {
         children: [
           Tooltip(
             message: '${track.title} · ${track.singers}',
-            child: InkWell(
+            child: AppPressable(
               onTap: () => unawaited(context.push('/music/player')),
-              borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+              radius: AppTokens.controlRadius,
               child: Padding(
                 padding: const EdgeInsets.all(4),
                 child: Column(
@@ -575,9 +571,9 @@ class MusicDockPlayer extends ConsumerWidget {
                     const SizedBox(height: 6),
                     SizedBox(
                       width: 48,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(2),
-                        child: LinearProgressIndicator(
+                      child: AppShape.clip(
+                        AppTokens.pillRadius,
+                        LinearProgressIndicator(
                           value: duration == 0
                               ? 0
                               : (handler.position.inMilliseconds / duration)
@@ -644,9 +640,7 @@ class _MusicVolumeControlState extends ConsumerState<MusicVolumeControl> {
     if (!saved) {
       final failure = ref.read(preferencesControllerProvider).failure;
       if (failure != null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(failure.message)));
+        showAppToast(context, failure.message);
       }
     }
   }
@@ -660,9 +654,7 @@ class _MusicVolumeControlState extends ConsumerState<MusicVolumeControl> {
       children: [
         Row(
           children: [
-            Icon(
-              volume == 0 ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-            ),
+            Icon(volume == 0 ? AppIcons.muted : AppIcons.volume),
             const SizedBox(width: 12),
             const Expanded(child: Text('音量')),
             Text(

@@ -6,8 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/time/calendar_time.dart';
 import '../../../core/time/local_date_provider.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../application/music_providers.dart';
 import '../../../shared/widgets/member_tone.dart';
 import 'music_widgets.dart';
@@ -30,36 +34,26 @@ class MusicRecentPage extends ConsumerWidget {
           .playTracks(tracks, start: start, shuffle: shuffle),
     );
     Future<void> clear() async {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('清空最近播放？'),
-          content: const Text('只清除这台设备上的记录，收藏和下载不受影响。'),
-          actions: [
-            AppButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            AppButton(
-              primary: true,
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('清空'),
-            ),
-          ],
-        ),
+      final recentStore = ref.read(musicRecentProvider);
+      final toast = captureAppToast(context);
+      final confirmed = await showAppConfirm(
+        context,
+        title: '清空最近播放？',
+        message: '只清除这台设备上的记录，收藏和下载不受影响。',
+        confirmLabel: '清空',
+        destructive: true,
       );
-      if (confirmed != true || !context.mounted) return;
-      final messenger = ScaffoldMessenger.maybeOf(context);
+      if (!confirmed) return;
       try {
-        await ref.read(musicRecentProvider).clear();
+        await recentStore.clear();
       } on Object {
-        messenger?.showSnackBar(const SnackBar(content: Text('最近播放清空失败')));
+        toast('最近播放清空失败');
       }
     }
 
     Widget content(BuildContext context) {
       if (!recent.loaded) {
-        return const Center(child: CircularProgressIndicator());
+        return const AppLoading();
       }
       if (tracks.isEmpty) {
         return Center(
@@ -91,7 +85,7 @@ class MusicRecentPage extends ConsumerWidget {
                 child: Row(
                   children: [
                     const ToneBadge(
-                      icon: Icons.history_rounded,
+                      icon: AppIcons.history,
                       member: '乃琳',
                       size: 56,
                     ),
@@ -115,19 +109,19 @@ class MusicRecentPage extends ConsumerWidget {
                               AppButton.withIcon(
                                 primary: true,
                                 onPressed: () => play(shuffle: false),
-                                icon: const Icon(Icons.play_arrow_rounded),
+                                icon: const Icon(AppIcons.play),
                                 label: const Text('播放全部'),
                               ),
                               AppButton.withIcon(
                                 tonal: true,
                                 onPressed: () => play(shuffle: true),
-                                icon: const Icon(Icons.shuffle_rounded),
+                                icon: const Icon(AppIcons.shuffle),
                                 label: const Text('随机播放'),
                               ),
                               AppButton.withIcon(
                                 tonal: true,
                                 onPressed: clear,
-                                icon: const Icon(Icons.delete_sweep_rounded),
+                                icon: const Icon(AppIcons.clearAll),
                                 label: const Text('清空'),
                               ),
                             ],

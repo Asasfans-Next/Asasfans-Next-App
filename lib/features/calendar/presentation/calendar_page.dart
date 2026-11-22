@@ -6,10 +6,14 @@ import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../../../app/theme/app_theme.dart';
 
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/page_heading.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/horizontal_choices.dart';
 import '../../../shared/widgets/query_summary.dart';
 
@@ -81,9 +85,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
       await ref.read(refreshCalendarProvider)(month);
     } on ApiFailure catch (failure) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(failure.message)));
+        showAppToast(context, failure.message);
       }
     } finally {
       if (mounted) setState(() => _refreshing = false);
@@ -182,12 +184,12 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
         AppButton.icon(
           tooltip: '回到今天',
           onPressed: _today,
-          icon: const Icon(Icons.today_rounded),
+          icon: const Icon(AppIcons.jumpToday),
         ),
         AppButton.icon(
           tooltip: '刷新',
           onPressed: _refreshing ? null : () => _refresh(month),
-          icon: const Icon(Icons.refresh_rounded),
+          icon: const Icon(AppIcons.refresh),
         ),
       ],
     );
@@ -197,7 +199,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
       backgroundColor: Colors.transparent,
       body: LayoutBuilder(
         builder: (context, constraints) {
-          if (constraints.maxWidth >= 880) {
+          if (constraints.maxWidth >= AppTokens.expanded) {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -353,7 +355,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
                       selected: _filtersOpen || filtered,
                       onPressed: () =>
                           setState(() => _filtersOpen = !_filtersOpen),
-                      icon: const Icon(Icons.tune_rounded, size: 18),
+                      icon: const Icon(AppIcons.filter, size: 18),
                       label: Text(
                         filtered
                             ? '筛选 ${(_following ? 1 : 0) + (_filter != CalendarFilter.all ? 1 : 0) + _members.length}'
@@ -365,7 +367,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
               ),
               AnimatedSize(
                 duration: appMotion(context, AppTokens.controlMotion),
-                curve: Curves.easeOutCubic,
+                curve: AppCurves.standard,
                 alignment: Alignment.topCenter,
                 child: _filtersOpen
                     ? Padding(
@@ -434,7 +436,7 @@ class _MonthHeader extends StatelessWidget {
       children: [
         AppButton.icon(
           tooltip: '上个月',
-          icon: const Icon(Icons.chevron_left_rounded),
+          icon: const Icon(AppIcons.previous),
           onPressed: () => onChange(-1),
         ),
         Expanded(
@@ -450,18 +452,14 @@ class _MonthHeader extends StatelessWidget {
         ),
         AppButton.icon(
           tooltip: '下个月',
-          icon: const Icon(Icons.chevron_right_rounded),
+          icon: const Icon(AppIcons.next),
           onPressed: () => onChange(1),
         ),
         if (collapsible)
           AppButton.icon(
             tooltip: expanded ? '收起月历' : '展开月历',
             onPressed: onToggle,
-            icon: Icon(
-              expanded
-                  ? Icons.expand_less_rounded
-                  : Icons.calendar_view_month_rounded,
-            ),
+            icon: Icon(expanded ? AppIcons.collapse : AppIcons.monthView),
           ),
       ],
     ),
@@ -489,13 +487,13 @@ class _CalendarFilters extends StatelessWidget {
   Widget build(BuildContext context) {
     final types = [
       AppChoice(
-        label: const Text('只看关注', style: _chipText),
+        label: const Text('只看关注'),
         selected: following,
         onSelected: onFollowing,
       ),
       for (final value in CalendarFilter.values)
         AppChoice(
-          label: Text(value.label, style: _chipText),
+          label: Text(value.label),
           selected: value == filter,
           onSelected: (_) => onFilter(value),
         ),
@@ -507,7 +505,7 @@ class _CalendarFilters extends StatelessWidget {
             backgroundColor: AppTheme.memberColors[name],
             radius: 5,
           ),
-          label: Text(name, style: _chipText),
+          label: Text(name),
           selected: members.contains(name),
           onSelected: (_) => onMember(name),
         ),
@@ -521,17 +519,12 @@ class _CalendarFilters extends StatelessWidget {
           const SizedBox(height: 4),
           HorizontalChoices(children: roles),
           if (following || filter != CalendarFilter.all || members.isNotEmpty)
-            AppButton(
-              onPressed: onReset,
-              child: const Text('重置筛选', style: _chipText),
-            ),
+            AppButton(onPressed: onReset, child: const Text('重置筛选')),
         ],
       ),
     );
   }
 }
-
-const _chipText = TextStyle(fontSize: 13);
 
 /// The month at a glance beside its grid: how many events it holds, of
 /// which kind, and how many each member has, as a bar in her colour. The
@@ -622,9 +615,7 @@ class _MonthOverview extends StatelessWidget {
             child: AppButton.withIcon(
               selected: following,
               onPressed: () => onFollowing(!following),
-              icon: Icon(
-                following ? Icons.star_rounded : Icons.star_outline_rounded,
-              ),
+              icon: Icon(following ? AppIcons.followOn : AppIcons.follow),
               label: const Text('只看关注'),
             ),
           ),
@@ -680,8 +671,10 @@ class _MemberShare extends StatelessWidget {
         color: selected ? tone.wash : Colors.transparent,
         borderRadius: BorderRadius.circular(AppTokens.smallRadius),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: AppPressable(
           onTap: onTap,
+          radius: AppTokens.smallRadius,
+          pressScale: 0.985,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 40),
             child: Padding(
@@ -703,9 +696,9 @@ class _MemberShare extends StatelessWidget {
                     ),
                   ),
                   Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
-                      child: SizedBox(
+                    child: AppShape.clip(
+                      AppTokens.pillRadius,
+                      SizedBox(
                         height: 6,
                         child: ColoredBox(
                           color: theme.colorScheme.surfaceContainerHigh,
@@ -928,10 +921,8 @@ class _Agenda extends StatelessWidget {
       ),
       const SizedBox(height: 8),
       snapshot.when(
-        loading: () => const Padding(
-          padding: EdgeInsets.all(32),
-          child: Center(child: CircularProgressIndicator()),
-        ),
+        loading: () =>
+            const Padding(padding: EdgeInsets.all(32), child: AppLoading()),
         error: (error, _) => Column(
           children: [
             Text(error is ApiFailure ? error.message : '日历加载失败'),
@@ -964,7 +955,7 @@ class _Agenda extends StatelessWidget {
                       child: Column(
                         children: [
                           Icon(
-                            Icons.event_available_rounded,
+                            AppIcons.calendarFollows,
                             size: 28,
                             color: Theme.of(context).colorScheme.outline,
                           ),
@@ -1137,7 +1128,7 @@ class _DaySongs extends ConsumerWidget {
                 tonal: true,
                 onPressed: () =>
                     ref.read(musicAudioHandlerProvider).playTracks(songs),
-                icon: const Icon(Icons.play_arrow_rounded),
+                icon: const Icon(AppIcons.play),
                 label: const Text('播放这天'),
               ),
             ],

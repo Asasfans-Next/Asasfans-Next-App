@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../library/application/library_providers.dart';
 import '../../library/domain/library_models.dart';
 import '../../library/presentation/library_common.dart';
@@ -63,9 +65,7 @@ class MusicFavoritesPage extends ConsumerWidget {
         final kept = await repository.musicFavorites(limit: count ?? 0);
         final problem = await downloads.downloadAll(kept);
         if (problem != null && context.mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(problem)));
+          showAppToast(context, problem);
         }
       });
     }
@@ -88,7 +88,7 @@ class MusicFavoritesPage extends ConsumerWidget {
                   child: Row(
                     children: [
                       const ToneBadge(
-                        icon: Icons.favorite_rounded,
+                        icon: AppIcons.favoriteOn,
                         member: '嘉然',
                         size: 56,
                       ),
@@ -113,14 +113,14 @@ class MusicFavoritesPage extends ConsumerWidget {
                                   primary: true,
                                   onPressed: () =>
                                       unawaited(playAll(shuffle: false)),
-                                  icon: const Icon(Icons.play_arrow_rounded),
+                                  icon: const Icon(AppIcons.play),
                                   label: const Text('播放全部'),
                                 ),
                                 AppButton.withIcon(
                                   tonal: true,
                                   onPressed: () =>
                                       unawaited(playAll(shuffle: true)),
-                                  icon: const Icon(Icons.shuffle_rounded),
+                                  icon: const Icon(AppIcons.shuffle),
                                   label: const Text('随机播放'),
                                 ),
                                 if (batch case (:final done, :final total))
@@ -129,21 +129,21 @@ class MusicFavoritesPage extends ConsumerWidget {
                                     onPressed: ref
                                         .read(musicDownloadsProvider)
                                         .cancelAll,
-                                    icon: const Icon(Icons.close_rounded),
+                                    icon: const Icon(AppIcons.close),
                                     label: Text('取消下载 $done/$total'),
                                   )
                                 else if (allSaved)
                                   const AppButton.withIcon(
                                     tonal: true,
                                     onPressed: null,
-                                    icon: Icon(Icons.download_done_rounded),
+                                    icon: Icon(AppIcons.downloaded),
                                     label: Text('已全部下载'),
                                   )
                                 else
                                   AppButton.withIcon(
                                     tonal: true,
                                     onPressed: () => unawaited(downloadAll()),
-                                    icon: const Icon(Icons.download_rounded),
+                                    icon: const Icon(AppIcons.download),
                                     label: const Text('下载全部'),
                                   ),
                               ],

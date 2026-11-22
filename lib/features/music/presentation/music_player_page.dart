@@ -7,7 +7,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_panel.dart';
 import '../application/music_audio_handler.dart';
 import '../application/music_providers.dart';
 import '../domain/music_track.dart';
@@ -88,7 +91,7 @@ class MusicPlayerPage extends ConsumerWidget {
         leading: AppButton.icon(
           tooltip: '收起播放页',
           onPressed: () => Navigator.maybePop(context),
-          icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 28),
+          icon: const Icon(AppIcons.dismissPlayer, size: 28),
         ),
         actions: [
           // Off the player itself, whose height is spoken for.
@@ -99,25 +102,22 @@ class MusicPlayerPage extends ConsumerWidget {
           if (track != null &&
               MediaQuery.sizeOf(context).width -
                       MediaQuery.paddingOf(context).horizontal <
-                  900)
+                  AppTokens.expanded)
             AppButton.icon(
               tooltip: '播放队列',
-              onPressed: () => showModalBottomSheet<void>(
-                context: context,
-                isScrollControlled: true,
+              onPressed: () => showAppSheet<void>(
+                context,
+                detents: const [0.72],
                 showDragHandle: true,
-                builder: (context) => SizedBox(
-                  height: MediaQuery.sizeOf(context).height * .72,
-                  child: SafeArea(
-                    child: Consumer(
-                      builder: (context, ref, _) => _QueuePanel(
-                        handler: ref.watch(musicAudioHandlerProvider),
-                      ),
+                builder: (context) => SafeArea(
+                  child: Consumer(
+                    builder: (context, ref, _) => _QueuePanel(
+                      handler: ref.watch(musicAudioHandlerProvider),
                     ),
                   ),
                 ),
               ),
-              icon: const Icon(Icons.queue_music_rounded),
+              icon: const Icon(AppIcons.queue),
             ),
           const SizedBox(width: 8),
         ],
@@ -139,7 +139,8 @@ class MusicPlayerPage extends ConsumerWidget {
             : SafeArea(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final wide = constraints.maxWidth >= 900;
+                    final wide = constraints.maxWidth >= AppTokens.expanded;
+                    // Tighter side padding on narrow phone widths (< 360).
                     final gutter = constraints.maxWidth < 360 ? 16.0 : 24.0;
                     final player = LayoutBuilder(
                       builder: (context, bounds) => Center(
@@ -195,10 +196,7 @@ class _QueuePanel extends StatelessWidget {
             Expanded(
               child: Text(
                 '播放队列 · ${handler.tracks.length}',
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
             AppButton.withIcon(
@@ -208,13 +206,13 @@ class _QueuePanel extends StatelessWidget {
                       // An empty queue puts the player away with it: the
                       // sheet the queue is in, if any, then the page.
                       final navigator = Navigator.of(context);
-                      if (ModalRoute.of(context) is ModalBottomSheetRoute) {
+                      if (ModalRoute.of(context) is PopupRoute) {
                         navigator.pop();
                       }
                       unawaited(navigator.maybePop());
                       unawaited(handler.clear());
                     },
-              icon: const Icon(Icons.clear_all_rounded),
+              icon: const Icon(AppIcons.clearQueue),
               label: const Text('清空'),
             ),
           ],
@@ -254,7 +252,9 @@ class _PlayerContent extends ConsumerWidget {
               alignment: Alignment.center,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(
+                    AppTokens.playerArtworkRadius,
+                  ),
                   boxShadow: const [
                     BoxShadow(
                       color: Color(0x33000000),
@@ -266,7 +266,7 @@ class _PlayerContent extends ConsumerWidget {
                 child: MusicCover(
                   members: track.members,
                   size: size,
-                  radius: 20,
+                  radius: AppTokens.playerArtworkRadius,
                 ),
               ),
             );
@@ -312,13 +312,13 @@ class _PlayerContent extends ConsumerWidget {
             AppButton.icon(
               tooltip: '上一首',
               onPressed: handler.skipToPrevious,
-              icon: const Icon(Icons.skip_previous_rounded, size: 36),
+              icon: const Icon(AppIcons.skipPrevious, size: 36),
             ),
             MusicPlayButton(handler: handler, size: 48),
             AppButton.icon(
               tooltip: '下一首',
               onPressed: handler.hasNext ? handler.skipToNext : null,
-              icon: const Icon(Icons.skip_next_rounded, size: 36),
+              icon: const Icon(AppIcons.skipNext, size: 36),
             ),
             MusicRepeatButton(handler: handler),
           ],
@@ -334,7 +334,7 @@ class _PlayerContent extends ConsumerWidget {
                 tonal: true,
                 onPressed: () =>
                     openMusicSearch(context, ref, track, replay: false),
-                icon: const Icon(Icons.search_rounded),
+                icon: const Icon(AppIcons.search),
                 label: const Text('搜切片'),
               ),
             ),
@@ -343,7 +343,7 @@ class _PlayerContent extends ConsumerWidget {
                 tonal: true,
                 onPressed: () =>
                     openMusicSearch(context, ref, track, replay: true),
-                icon: const Icon(Icons.video_library_rounded),
+                icon: const Icon(AppIcons.recordings),
                 label: const Text('搜录播'),
               ),
             ),
@@ -377,11 +377,11 @@ class _VersionsButton extends ConsumerWidget {
         ? AppButton.icon(
             tooltip: '唱过 $count 次',
             onPressed: open,
-            icon: const Icon(Icons.history_rounded),
+            icon: const Icon(AppIcons.history),
           )
         : AppButton.withIcon(
             onPressed: open,
-            icon: const Icon(Icons.history_rounded, size: 18),
+            icon: const Icon(AppIcons.history, size: 18),
             label: Text('唱过 $count 次'),
           );
   }

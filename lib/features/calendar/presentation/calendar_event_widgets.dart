@@ -13,7 +13,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../../../shared/widgets/keyword_marks.dart';
 import '../../../core/time/calendar_time.dart';
@@ -172,7 +174,6 @@ class CalendarAgendaRow extends ConsumerWidget {
     );
     final lifted = highlight && !muted && !over;
     final timeStyle = theme.textTheme.titleMedium?.copyWith(
-      fontSize: 16,
       fontWeight: FontWeight.w700,
       fontFeatures: AppTheme.tabular,
       color: muted || over ? colors.onSurfaceVariant : null,
@@ -315,8 +316,10 @@ class CalendarAgendaRow extends ConsumerWidget {
           // Inside a card's padding, so the corners follow the card's.
           borderRadius: BorderRadius.circular(AppTokens.smallRadius),
           clipBehavior: Clip.antiAlias,
-          child: InkWell(
+          child: AppPressable(
             onTap: () => showCalendarEvent(context, event),
+            radius: AppTokens.smallRadius,
+            pressScale: 0.985,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 56),
               child: Padding(
@@ -382,7 +385,6 @@ class CalendarDayCell extends ConsumerWidget {
     final count = events.length;
     final duration = appMotion(context, AppTokens.controlMotion);
     final number = theme.textTheme.bodyMedium?.copyWith(
-      fontSize: 14,
       height: 1.35,
       fontWeight: isSelected || isToday ? FontWeight.w700 : FontWeight.w500,
       fontFeatures: AppTheme.tabular,
@@ -398,9 +400,9 @@ class CalendarDayCell extends ConsumerWidget {
       label:
           '${day.year} 年 ${CalendarAgenda.date(day)}，$count 项安排${hasFollow ? '，有关注场次' : ''}',
       excludeSemantics: true,
-      child: InkWell(
+      child: AppPressable(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+        radius: AppTokens.controlRadius,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -449,7 +451,7 @@ class CalendarDayCell extends ConsumerWidget {
                         right: -3,
                         top: -2,
                         child: Icon(
-                          Icons.star_rounded,
+                          AppIcons.followOn,
                           size: 12,
                           color: colors.primary,
                         ),
@@ -639,10 +641,7 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
               AppButton.icon(
                 tooltip: _copied ? '已复制' : '复制日程',
                 onPressed: _copy,
-                icon: Icon(
-                  _copied ? Icons.check_rounded : Icons.copy_rounded,
-                  size: 20,
-                ),
+                icon: Icon(_copied ? AppIcons.check : AppIcons.copy, size: 20),
               ),
               CalendarFollowButton(
                 event: event,
@@ -688,17 +687,17 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
                   ),
                 if (_reminderText(ref, event) case final reminder?)
                   _DetailLine(
-                    icon: Icons.notifications_rounded,
+                    icon: AppIcons.reminder,
                     label: '提醒',
                     value: reminder,
                   ),
                 _DetailLine(
-                  icon: Icons.schedule_rounded,
+                  icon: AppIcons.scheduleTime,
                   label: event.allDay ? '日期' : '时间',
                   value: CalendarAgenda.range(event),
                 ),
                 _DetailLine(
-                  icon: Icons.event_available_rounded,
+                  icon: AppIcons.calendarFollows,
                   label: '状态',
                   value: switch (event.status) {
                     EventStatus.confirmed => '已确认',
@@ -708,13 +707,13 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
                 ),
                 if (event.location.isNotEmpty)
                   _DetailLine(
-                    icon: Icons.place_rounded,
+                    icon: AppIcons.location,
                     label: '地点',
                     value: event.location,
                   ),
                 if (event.categories.isNotEmpty)
                   _DetailLine(
-                    icon: Icons.label_rounded,
+                    icon: AppIcons.category,
                     label: '分类',
                     value: event.categories.join(' · '),
                   ),
@@ -777,7 +776,7 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
                                 AppButton.withIcon(
                                   tonal: true,
                                   icon: const Icon(
-                                    Icons.video_library_rounded,
+                                    AppIcons.recordings,
                                     size: 18,
                                   ),
                                   label: const Text('搜录播'),
@@ -791,7 +790,7 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
                                 AppButton.withIcon(
                                   primary: true,
                                   icon: const Icon(
-                                    Icons.open_in_new_rounded,
+                                    AppIcons.externalLink,
                                     size: 18,
                                   ),
                                   label: const Text('打开原站'),
@@ -866,7 +865,7 @@ class _StreamSongs extends ConsumerWidget {
             AppButton.withIcon(
               tonal: true,
               onPressed: () => play(0),
-              icon: const Icon(Icons.play_arrow_rounded),
+              icon: const Icon(AppIcons.play),
               label: const Text('播放这场'),
             ),
           ],

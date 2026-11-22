@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_list.dart';
 import '../application/calendar_reminders.dart';
 import 'calendar_event_widgets.dart';
 
@@ -17,8 +19,8 @@ class CalendarReminderSettings extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(
-          leading: const Icon(Icons.notifications_rounded),
+        AppRow(
+          leading: const Icon(AppIcons.reminder),
           title: const Text('开播提醒'),
           onTap: editable
               ? () => controller.setPreferences(
@@ -34,7 +36,7 @@ class CalendarReminderSettings extends ConsumerWidget {
           ),
         ),
         if (state.preferences.enabled) ...[
-          const ListTile(title: Text('提前多久')),
+          const AppRow(title: Text('提前多久')),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: AppSegments<int>(
@@ -47,7 +49,7 @@ class CalendarReminderSettings extends ConsumerWidget {
             ),
           ),
           if (state.ready && (!state.permission || !state.exactPermission))
-            ListTile(
+            AppRow(
               title: Text(!state.permission ? '通知未开启' : '精确定时权限未开启'),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -69,7 +71,7 @@ class CalendarReminderSettings extends ConsumerWidget {
             ),
         ],
         if (state.failure != null)
-          ListTile(
+          AppRow(
             title: Text(
               state.failure!,
               style: TextStyle(color: Theme.of(context).colorScheme.error),

@@ -219,7 +219,7 @@ void main() {
     // Room for both: side by side.
     expect(
       tester.getCenter(find.text('打开原站')).dy,
-      tester.getCenter(find.text('搜录播')).dy,
+      closeTo(tester.getCenter(find.text('搜录播')).dy, 0.01),
     );
 
     // One still to come has nothing to search for yet.
