@@ -15,6 +15,12 @@ class AppGlassSurface extends StatefulWidget {
     required this.child,
     this.radius = 24,
     this.wash,
+    this.shape,
+    this.solidShape,
+    this.settings,
+    this.solidColor,
+    this.solidBorderColor,
+    this.foreground,
   });
 
   final Widget child;
@@ -23,6 +29,19 @@ class AppGlassSurface extends StatefulWidget {
   /// Colour laid over the surface beneath its content, such as the playing
   /// song's. A new wash fades in over the old one.
   final Gradient? wash;
+
+  /// Optional liquid geometry override (e.g. [LiquidOval] or stadium pill).
+  /// Defaults to `LiquidRoundedSuperellipse(borderRadius: radius)`.
+  final LiquidShape? shape;
+
+  /// Optional solid-fallback border geometry (e.g. [CircleBorder] or [StadiumBorder]).
+  final OutlinedBorder? solidShape;
+
+  /// Optional glass settings override (such as deep-rose tinted primary CTA).
+  final LiquidGlassSettings? settings;
+  final Color? solidColor;
+  final Color? solidBorderColor;
+  final Color? foreground;
 
   static Color surfaceColor(Brightness brightness) =>
       brightness == Brightness.dark ? const Color(0xFF222225) : Colors.white;
@@ -45,7 +64,9 @@ class _AppGlassSurfaceState extends State<AppGlassSurface> {
     builder: (context) {
       final liquid = AppGlassScope.of(context).usesLiquid;
       final brightness = Theme.of(context).brightness;
-      final foreground = AppGlassSurface.foregroundColor(brightness);
+      final highContrast = MediaQuery.highContrastOf(context);
+      final foreground =
+          widget.foreground ?? AppGlassSurface.foregroundColor(brightness);
       final keyed = KeyedSubtree(
         key: contentKey,
         child: DefaultTextStyle.merge(
@@ -69,34 +90,60 @@ class _AppGlassSurfaceState extends State<AppGlassSurface> {
             );
       if (liquid) {
         final content = washed(null);
+        final shadows = AppGlassStyle.shadows(brightness);
+        final decoration = widget.solidShape != null
+            ? ShapeDecoration(shape: widget.solidShape!, shadows: shadows)
+            : BoxDecoration(
+                borderRadius: BorderRadius.circular(widget.radius),
+                boxShadow: shadows,
+              );
         return DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(widget.radius),
-            boxShadow: AppGlassStyle.shadows(brightness),
-          ),
+          decoration: decoration,
           child: AdaptiveGlass(
             quality: AppGlassStyle.qualityOf(context),
-            shape: LiquidRoundedSuperellipse(borderRadius: widget.radius),
-            settings: AppGlassStyle.settings(brightness),
+            shape:
+                widget.shape ??
+                LiquidRoundedSuperellipse(borderRadius: widget.radius),
+            settings: widget.settings ?? AppGlassStyle.settings(brightness),
             clipExpansion: const EdgeInsets.all(16),
             child: content,
           ),
         );
       }
       // Clear mode is an ordinary solid control that still reads as floating.
+      final borderColor =
+          widget.solidBorderColor ??
+          (highContrast
+              ? Theme.of(context).colorScheme.outline
+              : (brightness == Brightness.dark
+                    ? const Color(0xFF4A4750)
+                    : const Color(0xFFDCD9E0)));
+      final borderWidth = highContrast ? 1.5 : 1.0;
+      if (widget.solidShape != null) {
+        final content = InheritedGlassSurfaceStyle(
+          surfaceStyle: GlassSurfaceStyle.solid,
+          child: washed(BorderRadius.circular(widget.radius)),
+        );
+        return DecoratedBox(
+          decoration: ShapeDecoration(
+            color: widget.solidColor ?? AppGlassSurface.surfaceColor(brightness),
+            shape: widget.solidShape!.copyWith(
+              side: BorderSide(color: borderColor, width: borderWidth),
+            ),
+            shadows: AppGlassStyle.shadows(brightness),
+          ),
+          child: content,
+        );
+      }
       final content = InheritedGlassSurfaceStyle(
         surfaceStyle: GlassSurfaceStyle.solid,
         child: washed(BorderRadius.circular(widget.radius)),
       );
       return DecoratedBox(
         decoration: BoxDecoration(
-          color: AppGlassSurface.surfaceColor(brightness),
+          color: widget.solidColor ?? AppGlassSurface.surfaceColor(brightness),
           borderRadius: BorderRadius.circular(widget.radius),
-          border: Border.all(
-            color: brightness == Brightness.dark
-                ? const Color(0xFF4A4750)
-                : const Color(0xFFDCD9E0),
-          ),
+          border: Border.all(color: borderColor, width: borderWidth),
           boxShadow: AppGlassStyle.shadows(brightness),
         ),
         child: content,

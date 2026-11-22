@@ -77,6 +77,21 @@ abstract final class AppGlassStyle {
     shadow: shadow ? shadows(brightness) : const [],
   );
 
+  /// Tinted liquid glass settings (e.g. deep-rose primary floating CTA or
+  /// pink-tinted selected floating control) using [GlassBodyMode.clear] so the
+  /// brand hue stays accurate while preserving blur, refraction, and rim light.
+  static LiquidGlassSettings tintedSettings(
+    Brightness brightness,
+    Color color, {
+    bool shadow = false,
+  }) => LiquidGlassSettings(
+    glassColor: color,
+    bodyMode: GlassBodyMode.clear,
+    saturation: 1.0,
+    glowIntensity: .4,
+    shadow: shadow ? shadows(brightness) : const [],
+  );
+
   static List<BoxShadow> shadows(Brightness brightness) =>
       brightness == Brightness.dark
       ? const []
