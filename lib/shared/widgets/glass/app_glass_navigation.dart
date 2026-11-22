@@ -72,9 +72,9 @@ class _AppGlassNavigationState extends State<AppGlassNavigation> {
   void _activate(int index) =>
       index == labels.length ? widget.onTools() : widget.onSelect(index);
 
-  // The package renders the tabs but offers no keyboard focus, so one
-  // transparent slot per control owns focus, keys and semantics. The ring is
-  // shown only while navigating by keyboard, never after a pointer tap.
+  // One transparent slot per control owns keyboard focus, keys and semantics
+  // across both liquid and solid modes, preserving focus across material
+  // switches and showing the focus ring only during keyboard traversal.
   Widget _slot(int index) {
     final node = focus[index];
     final ring =
@@ -313,8 +313,11 @@ class _AppGlassNavigationState extends State<AppGlassNavigation> {
               verticalPadding: 0,
               barHeight: height,
               barBorderRadius: height / 2,
+              iconSize: AppGlassNavigation.iconSize,
+              magnification: 1.15,
               settings: AppGlassStyle.settings(colors.brightness, shadow: true),
               quality: AppGlassStyle.qualityOf(context),
+              backgroundQuality: AppGlassStyle.qualityOf(context),
               selectedIconColor: colors.primary,
               unselectedIconColor: colors.onSurfaceVariant,
               indicatorColor: AppTheme.dianaPink.withValues(alpha: .38),

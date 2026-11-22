@@ -11,6 +11,32 @@ import 'glass_policy.dart';
 /// labels in headless Impeller renders. A high-opacity veil
 /// would hide the very backdrop being refracted, so the tint stays partial.
 abstract final class AppGlassStyle {
+  static const _standardTheme = GlassThemeData(
+    light: GlassThemeVariant(
+      settings: GlassThemeSettings.ios27Light,
+      quality: GlassQuality.standard,
+      glowColors: GlassGlowColors.fallback,
+    ),
+    dark: GlassThemeVariant(
+      settings: GlassThemeSettings.ios27Dark,
+      quality: GlassQuality.standard,
+      glowColors: GlassGlowColors.fallback,
+    ),
+  );
+
+  static const _premiumTheme = GlassThemeData(
+    light: GlassThemeVariant(
+      settings: GlassThemeSettings.ios27Light,
+      quality: GlassQuality.premium,
+      glowColors: GlassGlowColors.fallback,
+    ),
+    dark: GlassThemeVariant(
+      settings: GlassThemeSettings.ios27Dark,
+      quality: GlassQuality.premium,
+      glowColors: GlassGlowColors.fallback,
+    ),
+  );
+
   /// The package quality for the scope's effective tier. Solid never
   /// reaches a glass widget; it maps to standard only as a safe default.
   static GlassQuality qualityOf(BuildContext context) =>
@@ -18,6 +44,19 @@ abstract final class AppGlassStyle {
         GlassTier.premium => GlassQuality.premium,
         GlassTier.standard || GlassTier.solid => GlassQuality.standard,
       };
+
+  /// Pins theme-level quality to the scope tier so overlays and controls that
+  /// default to premium in 1.17+ honour standard-tier devices.
+  static GlassThemeData themeData(GlassTier tier) => switch (tier) {
+    GlassTier.premium => _premiumTheme,
+    GlassTier.standard || GlassTier.solid => _standardTheme,
+  };
+
+  static GlassSurfaceStyle surfaceStyleFor(GlassPolicy policy) =>
+      policy.usesLiquid ? GlassSurfaceStyle.glass : GlassSurfaceStyle.solid;
+
+  static GlassSurfaceStyle surfaceStyleOf(BuildContext context) =>
+      surfaceStyleFor(AppGlassScope.of(context));
 
   // Light chrome carries more white than the reference so its fixed dark
   // text stays legible over any content; controls no longer flip with it.

@@ -78,17 +78,21 @@ class GlassRuntime extends ChangeNotifier {
     // (Impeller over ANGLE) the premium geometry pass alone held it for about
     // eight seconds after the first frame, so only the premium tier pays.
     if (premium) {
-      // 0.30.2's premium preloader reports errors but completes successfully.
-      // Verify its required programs ourselves so missing assets fail closed.
+      // MultiShaderBuilder.precacheShaders reports asset errors without
+      // rejecting its returned future. Verify the required programs ourselves
+      // so missing assets fail closed.
       for (final asset in [
         'liquid_glass_geometry_blended.frag',
-        'liquid_glass_final_render.frag',
+        'liquid_glass_render.frag',
       ]) {
         await ui.FragmentProgram.fromAsset(
           'packages/liquid_glass_widgets/shaders/$asset',
         );
       }
     }
-    await LiquidGlassWidgets.initialize(enablePerformanceMonitor: false);
+    await LiquidGlassWidgets.initialize(
+      enablePerformanceMonitor: false,
+      warmUpMode: premium ? GlassWarmUpMode.always : GlassWarmUpMode.never,
+    );
   }
 }

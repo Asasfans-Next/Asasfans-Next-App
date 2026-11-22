@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../../../core/platform/transparency_preference.dart';
+import 'app_glass_style.dart';
 import 'glass_policy.dart';
 import 'glass_runtime.dart';
 
@@ -127,9 +128,13 @@ class _AppGlassScopeState extends State<AppGlassScope>
         child: GlassAccessibilityScope(
           reduceMotion: !policy.canAnimate,
           reduceTransparency: !policy.usesLiquid,
-          child: LiquidGlassWidgets.wrap(
-            brightnessResolver: Theme.maybeBrightnessOf,
-            child: child!,
+          child: InheritedGlassSurfaceStyle(
+            surfaceStyle: AppGlassStyle.surfaceStyleFor(policy),
+            child: LiquidGlassWidgets.wrap(
+              theme: AppGlassStyle.themeData(policy.glassTier),
+              brightnessResolver: Theme.maybeBrightnessOf,
+              child: child!,
+            ),
           ),
         ),
       );

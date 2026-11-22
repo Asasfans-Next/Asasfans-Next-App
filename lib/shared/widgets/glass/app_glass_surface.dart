@@ -84,7 +84,10 @@ class _AppGlassSurfaceState extends State<AppGlassSurface> {
         );
       }
       // Clear mode is an ordinary solid control that still reads as floating.
-      final content = washed(BorderRadius.circular(widget.radius));
+      final content = InheritedGlassSurfaceStyle(
+        surfaceStyle: GlassSurfaceStyle.solid,
+        child: washed(BorderRadius.circular(widget.radius)),
+      );
       return DecoratedBox(
         decoration: BoxDecoration(
           color: AppGlassSurface.surfaceColor(brightness),

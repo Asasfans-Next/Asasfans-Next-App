@@ -7,6 +7,7 @@ import 'package:asasfans_next/shared/widgets/glass/glass_runtime.dart';
 import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -229,4 +230,122 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'scope pins theme quality to effective tier and propagates solid surface style',
+    (tester) async {
+      final runtime = GlassRuntime(
+        shaderFiltersSupported: true,
+        load: (_) async {},
+      );
+      addTearDown(runtime.dispose);
+      await runtime.prepare();
+      final mode = ValueNotifier(GlassMaterialMode.liquid);
+      final detail = ValueNotifier(GlassDetail.platform);
+      addTearDown(mode.dispose);
+      addTearDown(detail.dispose);
+
+      late GlassQuality? themeQuality;
+      late GlassSurfaceStyle? surfaceStyle;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.android),
+          builder: (_, child) => ValueListenableBuilder(
+            valueListenable: mode,
+            builder: (_, currentMode, _) => ValueListenableBuilder(
+              valueListenable: detail,
+              builder: (_, currentDetail, _) => AppGlassScope(
+                runtime: runtime,
+                mode: currentMode,
+                detail: currentDetail,
+                transparencyOverride: SystemTransparency.allowed,
+                child: child!,
+              ),
+            ),
+          ),
+          home: Builder(
+            builder: (context) {
+              themeQuality = GlassThemeData.of(context).qualityFor(context);
+              surfaceStyle = InheritedGlassSurfaceStyle.maybeOf(context);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(themeQuality, GlassQuality.standard);
+      expect(surfaceStyle, GlassSurfaceStyle.glass);
+
+      detail.value = GlassDetail.full;
+      await tester.pumpAndSettle();
+      expect(themeQuality, GlassQuality.premium);
+      expect(surfaceStyle, GlassSurfaceStyle.glass);
+
+      mode.value = GlassMaterialMode.clear;
+      await tester.pumpAndSettle();
+      expect(surfaceStyle, GlassSurfaceStyle.solid);
+    },
+  );
+
+  testWidgets(
+    'keyboard focus slots activate tabs and tools and survive material switches',
+    (tester) async {
+      final runtime = GlassRuntime(
+        shaderFiltersSupported: true,
+        load: (_) async {},
+      );
+      addTearDown(runtime.dispose);
+      await runtime.prepare();
+      final mode = ValueNotifier(GlassMaterialMode.liquid);
+      addTearDown(mode.dispose);
+      final selections = <int>[];
+      var tools = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (_, child) => ValueListenableBuilder(
+            valueListenable: mode,
+            builder: (_, value, _) => AppGlassScope(
+              runtime: runtime,
+              mode: value,
+              transparencyOverride: SystemTransparency.allowed,
+              child: child!,
+            ),
+          ),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 400,
+                child: AppGlassNavigation(
+                  selected: 0,
+                  onSelect: selections.add,
+                  onTools: () => tools++,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(selections, [1]);
+
+      // Switch to solid fallback and continue traversing without losing focus.
+      mode.value = GlassMaterialMode.clear;
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 4; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      }
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(tools, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
