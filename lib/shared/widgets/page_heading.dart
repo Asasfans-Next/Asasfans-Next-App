@@ -1,6 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
+import '../theme/app_icons.dart';
 import 'app_controls.dart';
+import 'glass/app_glass_scope.dart';
 
 /// A root page's own title, part of its content: it scrolls away with the
 /// page instead of floating above it. Child pages keep [AppPageBar].
@@ -10,13 +14,18 @@ class RootHeading extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.actions = const [],
+    this.fadeOutOnScroll = false,
   });
+
   final String title;
 
   /// One line under the title; a widget, so a page can say what it holds
   /// ("今天 2 场安排") with emphasis of its own.
   final Object? subtitle;
   final List<Widget> actions;
+  final bool fadeOutOnScroll;
+
+  static const double _defaultScrollFadeThreshold = 36.0;
 
   @override
   Widget build(BuildContext context) {
@@ -69,28 +78,98 @@ class RootHeading extends StatelessWidget {
         ],
       ],
     );
+    final Widget content;
     if (subtitle != null) {
-      return Row(
+      content = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: heading),
           ...actions,
         ],
       );
+    } else {
+      // The buttons sit beside the title while both fit on one line; with
+      // large text they take a row of their own instead of squeezing it.
+      content = SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          runSpacing: 8,
+          children: [
+            heading,
+            Wrap(children: actions),
+          ],
+        ),
+      );
     }
-    // The buttons sit beside the title while both fit on one line; with
-    // large text they take a row of their own instead of squeezing it.
-    return SizedBox(
-      width: double.infinity,
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        runSpacing: 8,
-        children: [
-          heading,
-          Wrap(children: actions),
-        ],
-      ),
+    if (!fadeOutOnScroll) return content;
+    return _RootHeadingScrollFade(
+      threshold: _defaultScrollFadeThreshold,
+      child: content,
     );
+  }
+}
+
+class _RootHeadingScrollFade extends StatefulWidget {
+  const _RootHeadingScrollFade({
+    required this.threshold,
+    required this.child,
+  });
+
+  final double threshold;
+  final Widget child;
+
+  @override
+  State<_RootHeadingScrollFade> createState() => _RootHeadingScrollFadeState();
+}
+
+class _RootHeadingScrollFadeState extends State<_RootHeadingScrollFade> {
+  ScrollNotificationObserverState? _observer;
+  double _offset = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final observer = ScrollNotificationObserver.maybeOf(context);
+    if (observer != _observer) {
+      _observer?.removeListener(_onScroll);
+      _observer = observer?..addListener(_onScroll);
+    }
+  }
+
+  @override
+  void dispose() {
+    _observer?.removeListener(_onScroll);
+    super.dispose();
+  }
+
+  void _onScroll(ScrollNotification notification) {
+    if (notification.depth != 0) return;
+    final metrics = notification.metrics;
+    if (metrics.axis != Axis.vertical) return;
+    final next = math.max(0.0, metrics.pixels - metrics.minScrollExtent);
+    final clamped = next.clamp(0.0, widget.threshold);
+    if ((clamped - _offset).abs() < 0.5 &&
+        clamped != 0.0 &&
+        clamped != widget.threshold) {
+      return;
+    }
+    if (clamped != _offset) {
+      setState(() => _offset = clamped);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canAnimate =
+        AppGlassScope.of(context).canAnimate &&
+        !MediaQuery.disableAnimationsOf(context);
+    final opacity = widget.threshold <= 0
+        ? 0.0
+        : canAnimate
+        ? (1.0 - (_offset / widget.threshold)).clamp(0.0, 1.0)
+        : (_offset >= widget.threshold ? 0.0 : 1.0);
+    return Opacity(opacity: opacity, child: widget.child);
   }
 }
 
@@ -157,7 +236,7 @@ class SectionHeading extends StatelessWidget {
               tooltip: action,
               onPressed: onAction,
               icon: Icon(
-                Icons.chevron_right_rounded,
+                AppIcons.disclosure,
                 color: theme.colorScheme.primary,
               ),
             )
@@ -169,7 +248,7 @@ class SectionHeading extends StatelessWidget {
                 children: [
                   Text(action!, style: link),
                   Icon(
-                    Icons.chevron_right_rounded,
+                    AppIcons.disclosure,
                     size: 18,
                     color: theme.colorScheme.primary,
                   ),
