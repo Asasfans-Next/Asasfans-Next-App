@@ -1,5 +1,6 @@
 import 'package:asasfans_next/app/asasfans_app.dart';
 import 'package:asasfans_next/shared/theme/app_icons.dart';
+import 'package:asasfans_next/shared/widgets/app_controls.dart';
 import 'package:asasfans_next/shared/widgets/app_list.dart';
 import 'package:asasfans_next/shared/widgets/glass/app_glass_navigation.dart';
 import 'package:asasfans_next/features/mine/presentation/mine_page.dart';
@@ -129,10 +130,10 @@ void main() {
       expect(find.text('没有屏蔽规则'), findsOneWidget);
       expect(
         tester
-            .widget<Switch>(
+            .widget<AppSwitch>(
               find.descendant(
                 of: find.widgetWithText(AppRow, '订阅优先'),
-                matching: find.byType(Switch),
+                matching: find.byType(AppSwitch),
               ),
             )
             .value,

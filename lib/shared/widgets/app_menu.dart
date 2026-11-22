@@ -10,6 +10,7 @@ import '../theme/app_icons.dart';
 import 'app_controls.dart';
 import 'app_haptics.dart';
 import 'app_motion.dart';
+import 'glass/app_glass_button.dart';
 import 'glass/app_glass_scope.dart';
 import 'glass/app_glass_surface.dart';
 
@@ -75,9 +76,8 @@ class AppMenu extends StatelessWidget {
          'Provide a custom trigger builder or a tooltip for the default icon button.',
        );
 
-  /// Wave 1 keeps `false` so mechanical replacements match baseline `MenuAnchor`
-  /// appearance; Wave 1.9 flips this to `true` (morphing glass menu).
-  static const bool useMorphingGlass = false;
+  /// Morphing glass menu platter enabled by default (Wave 1.9+).
+  static const bool useMorphingGlass = true;
 
   final List<AppMenuEntry> items;
   final AppMenuTriggerBuilder? builder;
@@ -209,16 +209,27 @@ class _AppMenuHostState extends State<_AppMenuHost> {
   @override
   Widget build(BuildContext context) {
     final hasEntries = widget.items.any((entry) => entry is AppMenuItem);
-    final child = widget.builder != null
-        ? widget.builder!(context, _toggleMenu, _isOpen)
-        : AppButton.icon(
-            tooltip: widget.tooltip!,
-            filled: widget.filled,
-            tonal: widget.tonal,
-            selected: _isOpen,
-            onPressed: hasEntries ? _toggleMenu : null,
-            icon: Icon(widget.icon ?? AppIcons.more),
-          );
+    final Widget child;
+    if (widget.builder != null) {
+      child = widget.builder!(context, _toggleMenu, _isOpen);
+    } else if (AppGlassGroup.isInside(context) ||
+        AppGlassGroup.isFloatingStandalone(context)) {
+      child = AppGlassButton.icon(
+        tooltip: widget.tooltip!,
+        selected: _isOpen,
+        onPressed: hasEntries ? _toggleMenu : null,
+        icon: Icon(widget.icon ?? AppIcons.more),
+      );
+    } else {
+      child = AppButton.icon(
+        tooltip: widget.tooltip!,
+        filled: widget.filled,
+        tonal: widget.tonal,
+        selected: _isOpen,
+        onPressed: hasEntries ? _toggleMenu : null,
+        icon: Icon(widget.icon ?? AppIcons.more),
+      );
+    }
     return KeyedSubtree(key: _triggerKey, child: child);
   }
 }

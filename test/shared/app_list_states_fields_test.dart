@@ -534,7 +534,7 @@ void main() {
                       failure: ApiFailure(
                         ApiFailureKind.rateLimited,
                         retryAt: DateTime.now().add(
-                          const Duration(milliseconds: 60),
+                          const Duration(milliseconds: 250),
                         ),
                       ),
                       onRetry: () => retried++,
@@ -558,9 +558,9 @@ void main() {
 
         // Advance both wall-clock time and fake-async timer past cooldown.
         await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 80)),
+          () => Future<void>.delayed(const Duration(milliseconds: 280)),
         );
-        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 300));
         expect(find.text('重试'), findsOneWidget);
         await tester.tap(find.text('重试'));
         expect(retried, 1);

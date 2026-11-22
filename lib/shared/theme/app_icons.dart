@@ -19,20 +19,18 @@ abstract final class AppIcons {
   static const IconData close = Icons.close_rounded;
 
   // --- Platform-adaptive navigation & chrome ---
-  /// Wave 1 keeps `Icons.arrow_back_rounded` for baseline screenshot parity.
-  /// In Wave 1.9, [backOf] returns `Icons.arrow_back_ios_new_rounded` (or the
-  /// selected icon family's chevron) on iOS and macOS, and [back] on Android
-  /// and Windows.
+  /// [backOf] defaults to platform-adaptive icons: [backApple] chevron on iOS
+  /// and macOS, and [back] arrow on Android and Windows.
   static const IconData back = Icons.arrow_back_rounded;
   static const IconData backApple = Icons.arrow_back_ios_new_rounded;
 
-  static IconData backOf(TargetPlatform platform, {bool adaptive = false}) =>
+  static IconData backOf(TargetPlatform platform, {bool adaptive = true}) =>
       adaptive &&
           (platform == TargetPlatform.iOS || platform == TargetPlatform.macOS)
       ? backApple
       : back;
 
-  static IconData backFor(BuildContext context, {bool adaptive = false}) =>
+  static IconData backFor(BuildContext context, {bool adaptive = true}) =>
       backOf(Theme.of(context).platform, adaptive: adaptive);
 
   static const IconData proceed = Icons.arrow_forward_rounded;

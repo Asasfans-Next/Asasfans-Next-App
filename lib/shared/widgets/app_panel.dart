@@ -12,10 +12,9 @@ import 'app_motion.dart';
 import 'glass/app_glass_scope.dart';
 import 'glass/app_glass_surface.dart';
 
-/// Wave 1 keeps `false` so existing `showAppPanel` call sites and baseline
-/// screenshots stay identical; Wave 1.9 flips this to `true` (inset 8 + glass
-/// at half detent, solid edge-to-edge at full detent).
-const bool useInsetGlassSheet = false;
+/// Inset floating glass sheet at half detent, transitioning to edge-to-edge
+/// solid at full detent (Wave 1.9+).
+const bool useInsetGlassSheet = true;
 
 bool _canAnimateSheet(BuildContext context) =>
     AppGlassScope.of(context).canAnimate &&

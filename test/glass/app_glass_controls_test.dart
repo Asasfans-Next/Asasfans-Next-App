@@ -4,6 +4,12 @@ import 'dart:ui' show SemanticsAction, Tristate;
 import 'package:asasfans_next/app/theme/app_theme.dart';
 import 'package:asasfans_next/app/theme/app_tokens.dart';
 import 'package:asasfans_next/shared/theme/app_icons.dart';
+import 'package:asasfans_next/shared/widgets/app_controls.dart';
+import 'package:asasfans_next/shared/widgets/app_dialog.dart';
+import 'package:asasfans_next/shared/widgets/app_menu.dart';
+import 'package:asasfans_next/shared/widgets/app_page_bar.dart';
+import 'package:asasfans_next/shared/widgets/app_panel.dart';
+import 'package:asasfans_next/shared/widgets/app_toast.dart';
 import 'package:asasfans_next/shared/widgets/glass/app_glass_button.dart';
 import 'package:asasfans_next/shared/widgets/glass/app_glass_scope.dart';
 import 'package:asasfans_next/shared/widgets/glass/app_glass_surface.dart';
@@ -715,4 +721,183 @@ void main() {
       expect(find.byType(BackdropFilter), findsNothing);
     },
   );
+
+  testWidgets(
+    'Wave 1.9 defaults enable new chrome and AppPageBar separates icon slots from custom labeled pills',
+    (tester) async {
+      expect(AppPageBar.useFloatingGlassBar, isTrue);
+      expect(AppToastHost.useGlassCapsule, isTrue);
+      expect(AppDialog.useAdaptiveConfirmSheet, isTrue);
+      expect(AppMenu.useMorphingGlass, isTrue);
+      expect(useInsetGlassSheet, isTrue);
+
+      final runtime = GlassRuntime(
+        shaderFiltersSupported: true,
+        load: (_) async {},
+      );
+      addTearDown(runtime.dispose);
+      await runtime.prepare();
+
+      var menuTapped = 0;
+      var studioTapped = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          builder: (_, child) => AppGlassScope(
+            runtime: runtime,
+            mode: GlassMaterialMode.liquid,
+            transparencyOverride: SystemTransparency.allowed,
+            child: child!,
+          ),
+          home: Scaffold(
+            extendBodyBehindAppBar: true,
+            appBar: AppPageBar.root(
+              title: const Text('测试页'),
+              actions: [
+                AppButton.icon(
+                  tooltip: '搜索',
+                  icon: const Icon(AppIcons.search),
+                  onPressed: () {},
+                ),
+                const _TestBellButton(),
+                AppMenu(
+                  key: const ValueKey('bar-menu'),
+                  tooltip: '更多操作',
+                  icon: AppIcons.more,
+                  items: [
+                    AppMenuItem(
+                      label: '重命名',
+                      icon: AppIcons.edit,
+                      onSelected: () => menuTapped++,
+                    ),
+                  ],
+                ),
+                const AppBarIconSlot(
+                  key: ValueKey('explicit-slot'),
+                  child: _TestExplicitIcon(),
+                ),
+                _TestStudioButton(onPressed: () => studioTapped++),
+                const _TestEmptyShortcuts(),
+              ],
+            ),
+            body: const SizedBox.expand(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Icon actions (AppButton.icon, *BellButton, default-icon AppMenu,
+      // AppBarIconSlot) are grouped into ONE AppGlassGroup capsule; custom
+      // labeled button stays outside as its own standalone floating glass pill.
+      final group = find.byType(AppGlassGroup);
+      expect(group, findsOneWidget);
+      expect(tester.getSize(group).height, AppPageBar.floatingGroupHeight);
+      expect(
+        find.descendant(of: group, matching: find.byType(AppGlassSurface)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: group, matching: find.byType(AdaptiveGlass)),
+        findsOneWidget,
+      );
+
+      for (final tip in ['搜索', '应用内更新', '更多操作', '自定义图标']) {
+        final item = find.descendant(of: group, matching: find.byTooltip(tip));
+        expect(item, findsOneWidget, reason: 'Expected $tip inside AppGlassGroup');
+        expect(tester.getSize(item), const Size(36, 36), reason: tip);
+        final iconElement = find
+            .descendant(of: item, matching: find.byType(Icon))
+            .evaluate()
+            .first;
+        expect(
+          IconTheme.of(iconElement).color,
+          AppGlassSurface.foregroundColor(Brightness.dark),
+          reason: '$tip icon uses glass foreground color',
+        );
+      }
+
+      // Labeled custom widget renders outside AppGlassGroup as standalone glass pill.
+      final studio = find.byType(_TestStudioButton);
+      expect(studio, findsOneWidget);
+      expect(
+        find.descendant(of: group, matching: studio),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: studio, matching: find.byType(AppGlassButton)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: studio, matching: find.byType(AppGlassSurface)),
+        findsOneWidget,
+      );
+
+      // Empty custom widget contributes zero size and zero glass surfaces.
+      final emptyShortcuts = find.byType(_TestEmptyShortcuts);
+      expect(tester.getSize(emptyShortcuts), Size.zero);
+      expect(
+        find.descendant(
+          of: emptyShortcuts,
+          matching: find.byType(AppGlassSurface),
+        ),
+        findsNothing,
+      );
+
+      // Interactive callbacks work cleanly for both standalone pill and grouped AppMenu.
+      await tester.tap(find.text('录音棚'));
+      await tester.pumpAndSettle();
+      expect(studioTapped, 1);
+
+      await tester.tap(find.byTooltip('更多操作'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppMenuSurface), findsOneWidget);
+      await tester.tap(find.text('重命名'));
+      await tester.pumpAndSettle();
+      expect(menuTapped, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _TestBellButton extends StatelessWidget {
+  const _TestBellButton();
+
+  @override
+  Widget build(BuildContext context) => AppButton.icon(
+    tooltip: '应用内更新',
+    onPressed: () {},
+    icon: const Icon(AppIcons.updates),
+  );
+}
+
+class _TestExplicitIcon extends StatelessWidget {
+  const _TestExplicitIcon();
+
+  @override
+  Widget build(BuildContext context) => AppButton.icon(
+    tooltip: '自定义图标',
+    onPressed: () {},
+    icon: const Icon(AppIcons.bookmark),
+  );
+}
+
+class _TestStudioButton extends StatelessWidget {
+  const _TestStudioButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => AppButton.withIcon(
+    onPressed: onPressed,
+    icon: const Icon(AppIcons.externalLink),
+    label: const Text('录音棚'),
+  );
+}
+
+class _TestEmptyShortcuts extends StatelessWidget {
+  const _TestEmptyShortcuts();
+
+  @override
+  Widget build(BuildContext context) => const Row(mainAxisSize: MainAxisSize.min);
 }

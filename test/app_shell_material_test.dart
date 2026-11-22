@@ -9,6 +9,7 @@ import 'package:asasfans_next/features/mine/presentation/mine_page.dart';
 import 'package:asasfans_next/features/today/presentation/today_page.dart';
 import 'package:asasfans_next/features/tools/presentation/tools_sheet.dart';
 import 'package:asasfans_next/shared/theme/app_icons.dart';
+import 'package:asasfans_next/shared/widgets/app_panel.dart';
 import 'package:asasfans_next/shared/widgets/glass/app_glass_navigation.dart';
 import 'package:asasfans_next/shared/widgets/glass/app_glass_scope.dart';
 import 'package:asasfans_next/shared/widgets/glass/glass_policy.dart';
@@ -257,7 +258,7 @@ void main() {
           width >= 840 ? findsOneWidget : findsNothing,
         );
         expect(
-          find.byType(BottomSheet),
+          find.byType(AppSheetSurface),
           width < 840 ? findsOneWidget : findsNothing,
         );
         await tester.tap(find.byTooltip('关闭'));
@@ -346,4 +347,68 @@ void main() {
     expect(left, isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'system boldText and highContrast preferences resolve theme without resetting scroll or page state',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: offlineTodayOverrides(),
+          child: const AsasfansApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final today = tester.state(find.byType(TodayPage));
+      final scrollable = find
+          .descendant(
+            of: find.byKey(const PageStorageKey('today-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      final scroll = tester.state<ScrollableState>(scrollable);
+      scroll.position.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      final savedPixels = scroll.position.pixels;
+
+      final baseTheme = Theme.of(tester.element(find.byType(TodayPage)));
+      expect(baseTheme.textTheme.headlineSmall!.fontWeight, FontWeight.w700);
+      expect(
+        baseTheme.colorScheme.onSurfaceVariant,
+        isNot(baseTheme.colorScheme.onSurface),
+      );
+
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(boldText: true, highContrast: true);
+      await tester.pumpAndSettle();
+
+      final accessibleTheme = Theme.of(tester.element(find.byType(TodayPage)));
+      expect(
+        accessibleTheme.textTheme.headlineSmall!.fontWeight,
+        FontWeight.w800,
+      );
+      expect(
+        accessibleTheme.textTheme.bodyMedium!.fontWeight,
+        FontWeight.w500,
+      );
+      expect(
+        accessibleTheme.colorScheme.onSurfaceVariant,
+        accessibleTheme.colorScheme.onSurface,
+      );
+      expect(
+        accessibleTheme.colorScheme.outlineVariant,
+        accessibleTheme.colorScheme.outline,
+      );
+      expect(identical(today, tester.state(find.byType(TodayPage))), isTrue);
+      expect(scroll.position.pixels, savedPixels);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

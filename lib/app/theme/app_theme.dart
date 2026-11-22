@@ -8,10 +8,9 @@ abstract final class AppTheme {
   static const deepRose = Color(0xFF8A3E59);
   static const ink = Color(0xFF451E2C);
 
-  /// Wave 1 keeps `false` for baseline parity (`28/w800`, `19/w700`, Material
-  /// letterSpacing); Wave 1.9 flips this to `true` (`32/w700`, `20/w600`,
+  /// D4 typography defaults (`headlineSmall` 32/w700, `titleLarge` 20/w600,
   /// `letterSpacing: 0` across slots, body density preserved).
-  static const bool useD4Typography = false;
+  static const bool useD4Typography = true;
 
   /// Member colours, keyed by the calendar's member names.
   static const memberColors = <String, Color>{

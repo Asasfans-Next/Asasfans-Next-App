@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:asasfans_next/app/theme/app_theme.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
+import 'package:asasfans_next/shared/widgets/app_dialog.dart';
 import 'package:asasfans_next/shared/widgets/app_haptics.dart';
 import 'package:asasfans_next/shared/widgets/app_motion.dart';
 import 'package:asasfans_next/shared/widgets/app_pressable.dart';
@@ -358,8 +359,11 @@ void main() {
 
   group('Core controls (AppSegments, AppSwitch, AppCard)', () {
     testWidgets(
-      'AppSegments supports thumb drag and AppSwitch supports Wave 1.9 capsule style',
+      'AppSegments supports thumb drag and AppSwitch defaults to Wave 1.9 capsule style',
       (tester) async {
+        expect(AppSegments.useGlassDragThumb, isTrue);
+        expect(AppSwitch.useCapsuleSwitch, isTrue);
+
         var segment = 0;
         var toggled = false;
 
@@ -376,14 +380,12 @@ void main() {
                         values: const [0, 1, 2],
                         labelOf: (v) => ['二创', '视频', '动态'][v],
                         selected: segment,
-                        glassDragThumb: true,
                         onChanged: (v) => setState(() => segment = v),
                       ),
                       const SizedBox(height: 24),
                       AppSwitch(
                         value: toggled,
                         label: '响度均衡',
-                        capsuleStyle: true,
                         onChanged: (v) => setState(() => toggled = v),
                       ),
                     ],
@@ -406,16 +408,108 @@ void main() {
         await tester.pumpAndSettle();
         expect(segment, 2);
 
-        // Tap Wave 1.9 capsule AppSwitch.
+        // Tap Wave 1.9 capsule AppSwitch (default without explicit capsuleStyle).
+        expect(find.byType(Switch), findsNothing);
         await tester.tap(find.byType(AppSwitch));
         await tester.pumpAndSettle();
         expect(toggled, isTrue);
 
-        // AppCard.decorationOf returns ShapeDecoration widened to Decoration.
-        final decoration = AppCard.decorationOf(
-          tester.element(find.byType(Scaffold)),
+        // Narrow-width fallback opens AppDialog (no SimpleDialog) and returns choice.
+        var narrowChoice = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: StatefulBuilder(
+              builder: (context, setState) => Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    width: 110,
+                    child: AppSegments<int>(
+                      values: const [0, 1, 2],
+                      labelOf: (v) => ['全部内容', '精选二创', '历史动态'][v],
+                      selected: narrowChoice,
+                      onChanged: (v) => setState(() => narrowChoice = v),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         );
-        expect(decoration, isA<Decoration>());
+        await tester.tap(find.text('全部内容'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AppDialog), findsOneWidget);
+        expect(find.byType(SimpleDialog), findsNothing);
+        await tester.tap(find.text('历史动态'));
+        await tester.pumpAndSettle();
+        expect(narrowChoice, 2);
+      },
+    );
+
+    testWidgets(
+      'AppCard.decorationOf drops border on light lifted cards and preserves borders when unlifted, dark, or highContrast',
+      (tester) async {
+        Future<ShapeDecoration> readDecoration({
+          required Brightness brightness,
+          required bool lift,
+          bool highContrast = false,
+        }) async {
+          late Decoration captured;
+          await tester.pumpWidget(
+            MaterialApp(
+              themeAnimationDuration: Duration.zero,
+              theme: AppTheme.resolve(brightness, highContrast: highContrast),
+              home: MediaQuery(
+                data: MediaQueryData(highContrast: highContrast),
+                child: Builder(
+                  builder: (context) {
+                    captured = AppCard.decorationOf(context, lift: lift);
+                    return const SizedBox.shrink();
+                  },
+                ),
+              ),
+            ),
+          );
+          return captured as ShapeDecoration;
+        }
+
+        final lightLifted = await readDecoration(
+          brightness: Brightness.light,
+          lift: true,
+        );
+        expect((lightLifted.shape as OutlinedBorder).side, BorderSide.none);
+        expect(lightLifted.shadows, isNotEmpty);
+
+        final lightFlat = await readDecoration(
+          brightness: Brightness.light,
+          lift: false,
+        );
+        expect(
+          (lightFlat.shape as OutlinedBorder).side,
+          isNot(BorderSide.none),
+        );
+        expect(lightFlat.shadows, isNull);
+
+        final darkLifted = await readDecoration(
+          brightness: Brightness.dark,
+          lift: true,
+        );
+        expect(
+          (darkLifted.shape as OutlinedBorder).side,
+          isNot(BorderSide.none),
+        );
+
+        final lightHighContrast = await readDecoration(
+          brightness: Brightness.light,
+          lift: true,
+          highContrast: true,
+        );
+        expect(
+          (lightHighContrast.shape as OutlinedBorder).side.color,
+          AppTheme.resolve(Brightness.light, highContrast: true)
+              .colorScheme
+              .outline,
+        );
       },
     );
   });

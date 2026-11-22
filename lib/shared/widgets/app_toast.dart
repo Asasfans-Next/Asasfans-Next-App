@@ -67,9 +67,8 @@ class AppToastHost extends StatefulWidget {
     this.glassCapsule,
   });
 
-  /// Wave 1 keeps `false` so mechanical SnackBar replacements match baseline
-  /// appearance; Wave 1.9 flips this to `true` (floating glass capsule).
-  static const bool useGlassCapsule = false;
+  /// Floating glass capsule toast appearance enabled by default (Wave 1.9+).
+  static const bool useGlassCapsule = true;
 
   final Widget child;
   final bool? glassCapsule;

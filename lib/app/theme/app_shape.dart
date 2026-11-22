@@ -4,12 +4,10 @@ import 'package:flutter/material.dart';
 
 import 'app_tokens.dart';
 
-/// Central shape contract. In Wave 1 [useContinuousCurvature] is `false`
-/// (`RoundedRectangleBorder` / `ClipRRect`) so baseline screenshots stay
-/// identical; Wave 1.9 flips it to `true` (`RoundedSuperellipseBorder` /
-/// `ClipRSuperellipse`).
+/// Central shape contract. Continuous curvature (`RoundedSuperellipseBorder` /
+/// `ClipRSuperellipse`) is enabled by default under D4.
 abstract final class AppShape {
-  static const bool useContinuousCurvature = false;
+  static const bool useContinuousCurvature = true;
 
   static OutlinedBorder get card => border(AppTokens.cardRadius);
   static OutlinedBorder get control => border(AppTokens.controlRadius);

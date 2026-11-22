@@ -8,10 +8,13 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/app_tokens.dart';
 import '../theme/app_icons.dart';
+import 'app_dialog.dart';
 import 'app_haptics.dart';
 import 'app_motion.dart';
+import 'glass/app_glass_button.dart';
 import 'glass/app_glass_scope.dart';
 import 'glass/app_glass_style.dart';
+import 'glass/app_glass_surface.dart';
 
 bool _canAnimate(BuildContext context) =>
     AppGlassScope.of(context).canAnimate &&
@@ -143,14 +146,55 @@ class _AppButtonState extends State<AppButton>
 
   @override
   Widget build(BuildContext context) {
+    final insideGlassGroup = AppGlassGroup.isInside(context);
+    final floatingStandalone =
+        !insideGlassGroup && AppGlassGroup.isFloatingStandalone(context);
+    if (insideGlassGroup || floatingStandalone) {
+      if (widget.iconOnly && widget.tooltip != null) {
+        return AppGlassButton.icon(
+          onPressed: widget.onPressed,
+          icon: widget.child,
+          tooltip: widget.tooltip!,
+          primary: widget.primary,
+          selected: widget.selected,
+        );
+      }
+      if (!widget.iconOnly && widget.leading != null) {
+        return AppGlassButton.withIcon(
+          onPressed: widget.onPressed,
+          icon: widget.leading!,
+          label: widget.child,
+          tooltip: widget.tooltip,
+          primary: widget.primary,
+          selected: widget.selected,
+        );
+      }
+      if (!widget.iconOnly) {
+        return AppGlassButton(
+          onPressed: widget.onPressed,
+          tooltip: widget.tooltip,
+          primary: widget.primary,
+          selected: widget.selected,
+          child: widget.child,
+        );
+      }
+    }
+
     final colors = Theme.of(context).colorScheme;
-    final target = widget.filled
-        ? AppSegments.heightFor(context)
-        : AppTokens.controlTarget(context);
+    final groupSlot = insideGlassGroup
+        ? AppGlassGroup.slotSizeOf(context)
+        : null;
+    final target =
+        groupSlot ??
+        (widget.filled
+            ? AppSegments.heightFor(context)
+            : AppTokens.controlTarget(context));
     final background = widget.primary
         ? colors.primary
         : widget.selected
         ? colors.primaryContainer
+        : insideGlassGroup
+        ? Colors.transparent
         : widget.filled
         ? Theme.of(context).inputDecorationTheme.fillColor
         : widget.tonal
@@ -160,14 +204,20 @@ class _AppButtonState extends State<AppButton>
         ? colors.onPrimary
         : widget.selected
         ? colors.onPrimaryContainer
+        : insideGlassGroup
+        ? AppGlassSurface.foregroundColor(colors.brightness)
         : colors.onSurface;
     final baseStyle = TextButton.styleFrom(
       minimumSize: Size(target, target),
       // Desktop compact density would shrink the circle below the field.
-      fixedSize: widget.filled && widget.iconOnly ? Size.square(target) : null,
-      visualDensity: widget.filled ? VisualDensity.standard : null,
+      fixedSize: (widget.filled || insideGlassGroup) && widget.iconOnly
+          ? Size.square(target)
+          : null,
+      visualDensity: widget.filled || insideGlassGroup
+          ? VisualDensity.standard
+          : null,
       padding: widget.iconOnly
-          ? const EdgeInsets.all(4)
+          ? (insideGlassGroup ? EdgeInsets.zero : const EdgeInsets.all(4))
           // An avatar sits in the pill's rounded end; an icon a little in.
           : EdgeInsetsDirectional.fromSTEB(
               widget.leading == null ? 14 : (widget.leading is Icon ? 12 : 4),
@@ -194,7 +244,9 @@ class _AppButtonState extends State<AppButton>
       // The theme's choice: padded (48 dp hit area around the 40 dp look)
       // on touch platforms, compact on pointer platforms, and compact where
       // a surrounding control is the touch surface (see ContentSearchControl).
-      tapTargetSize: Theme.of(context).materialTapTargetSize,
+      tapTargetSize: insideGlassGroup
+          ? MaterialTapTargetSize.shrinkWrap
+          : Theme.of(context).materialTapTargetSize,
       animationDuration: _canAnimate(context)
           ? AppTokens.pressMotion
           : Duration.zero,
@@ -303,10 +355,9 @@ class AppSegments<T> extends StatefulWidget {
     this.glassDragThumb,
   });
 
-  /// Wave 1 keeps `false` for baseline parity; Wave 1.9 flips this to `true`
-  /// so dragging the thumb on standard/premium tiers morphs it into a slightly
-  /// enlarged glass pill (`docs/ui-overhaul.md` 3.5).
-  static const bool useGlassDragThumb = false;
+  /// Dragging the thumb on standard/premium tiers morphs it into a slightly
+  /// enlarged glass pill (Wave 1.9+, `docs/ui-overhaul.md` 3.5).
+  static const bool useGlassDragThumb = true;
 
   final List<T> values;
   final String Function(T) labelOf;
@@ -496,23 +547,26 @@ class _AppSegmentsState<T> extends State<AppSegments<T>>
           onPressed: widget.onChanged == null
               ? null
               : () async {
-                  final choice = await showDialog<T>(
-                    context: context,
-                    builder: (context) => SimpleDialog(
-                      children: [
-                        for (final value in widget.values)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 4,
+                  final choice = await showAppDialog<T>(
+                    context,
+                    builder: (dialogContext) => AppDialog(
+                      maxWidth: 320,
+                      content: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final value in widget.values)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: AppButton(
+                                selected: value == widget.selected,
+                                onPressed: () =>
+                                    Navigator.pop(dialogContext, value),
+                                child: Text(widget.labelOf(value)),
+                              ),
                             ),
-                            child: AppButton(
-                              selected: value == widget.selected,
-                              onPressed: () => Navigator.pop(context, value),
-                              child: Text(widget.labelOf(value)),
-                            ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   );
                   if (choice != null && context.mounted) {
@@ -715,9 +769,8 @@ class AppSwitch extends StatelessWidget {
     this.capsuleStyle,
   });
 
-  /// Wave 1 keeps `false` so existing pages and `find.byType(Switch)` tests
-  /// remain unchanged; Wave 1.9 flips this to `true` (wider capsule thumb).
-  static const bool useCapsuleSwitch = false;
+  /// Wider capsule-thumb switch enabled by default (Wave 1.9+).
+  static const bool useCapsuleSwitch = true;
 
   final bool value;
   final ValueChanged<bool>? onChanged;
@@ -1020,9 +1073,10 @@ class AppCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final Color? color;
 
-  /// The card's surface, hairline and lift. A list drawn as one card by a
-  /// DecoratedSliver passes [lift] false: its shadow would only show at the
-  /// far ends, and the box it blurs runs the whole length of the list.
+  /// The card's surface, border and lift. Light lifted cards drop the hairline
+  /// and rely on the soft shadow unless [MediaQuery.highContrastOf] is on;
+  /// dark mode, unlifted lists (`lift == false`, e.g. `musicSongGroup`), and
+  /// high contrast keep the border.
   static Decoration decorationOf(
     BuildContext context, {
     Color? color,
@@ -1030,15 +1084,17 @@ class AppCard extends StatelessWidget {
   }) {
     final colors = Theme.of(context).colorScheme;
     final highContrast = MediaQuery.highContrastOf(context);
+    final light = colors.brightness == Brightness.light;
+    final side = light && lift && !highContrast
+        ? BorderSide.none
+        : BorderSide(
+            color: highContrast
+                ? colors.outline
+                : colors.outlineVariant.withValues(alpha: .7),
+          );
     return ShapeDecoration(
       color: color ?? colors.surfaceContainerLow,
-      shape: AppShape.card.copyWith(
-        side: BorderSide(
-          color: highContrast
-              ? colors.outline
-              : colors.outlineVariant.withValues(alpha: .7),
-        ),
-      ),
+      shape: AppShape.card.copyWith(side: side),
       shadows: lift ? AppTokens.cardShadow(colors.brightness) : null,
     );
   }

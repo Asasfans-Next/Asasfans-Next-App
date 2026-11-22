@@ -36,7 +36,7 @@ void main() {
   }
 
   test(
-    'Wave 1 tokens and AppShape preserve baseline geometry and concentric math',
+    'Wave 1.9 tokens and AppShape enable D4 radii, continuous curvature, and concentric math',
     () {
       expect(AppTokens.compact, 600);
       expect(AppTokens.medium, 600);
@@ -45,29 +45,31 @@ void main() {
       expect(AppTokens.cardPadding, 16);
       expect(AppTokens.rowInset, const EdgeInsets.fromLTRB(16, 0, 12, 0));
       expect(AppTokens.rowLeadingGap, 12);
-      expect(AppTokens.smallRadius, 8);
-      expect(AppTokens.controlRadius, 12);
-      expect(AppTokens.cardRadius, 16);
-      expect(AppTokens.panelRadius, 28);
+      expect(AppTokens.smallRadius, 10);
+      expect(AppTokens.controlRadius, 14);
+      expect(AppTokens.cardRadius, 20);
+      expect(AppTokens.panelRadius, 34);
+      expect(AppTokens.artworkRadius, 14);
       expect(AppTokens.navIndicatorRadius, 18);
       expect(AppTokens.playerArtworkRadius, 20);
       expect(AppTokens.nestedThumbRadius, 6);
       expect(AppTokens.pillRadius, 999);
       expect(AppTokens.bottomChromeObstruction.value, 0);
 
-      expect(AppShape.useContinuousCurvature, isFalse);
-      expect(AppShape.card, isA<RoundedRectangleBorder>());
+      expect(AppShape.useContinuousCurvature, isTrue);
+      expect(AppShape.card, isA<RoundedSuperellipseBorder>());
       expect(
-        AppShape.border(20, continuous: true),
-        isA<RoundedSuperellipseBorder>(),
+        AppShape.border(20, continuous: false),
+        isA<RoundedRectangleBorder>(),
       );
+      expect(AppShape.verticalTop(34), isA<RoundedSuperellipseBorder>());
       expect(
-        AppShape.verticalTop(34, continuous: true),
-        isA<RoundedSuperellipseBorder>(),
-      );
-      expect(
-        AppShape.clip(20, const SizedBox(), continuous: true),
+        AppShape.clip(20, const SizedBox()),
         isA<ClipRSuperellipse>(),
+      );
+      expect(
+        AppShape.clip(20, const SizedBox(), continuous: false),
+        isA<ClipRRect>(),
       );
       expect(AppShape.inner(20, 8), 12);
       expect(AppShape.inner(16, 12), AppTokens.smallRadius);
@@ -76,8 +78,9 @@ void main() {
 
   for (final brightness in Brightness.values) {
     test(
-      '$brightness resolve handles boldText, highContrast, and D4 typography',
+      '$brightness resolve defaults to D4 typography and handles boldText, highContrast, and legacy opt-out',
       () {
+        expect(AppTheme.useD4Typography, isTrue);
         final base = AppTheme.resolve(brightness);
         expect(
           identical(
@@ -86,10 +89,24 @@ void main() {
           ),
           isTrue,
         );
-        expect(base.textTheme.headlineSmall!.fontSize, 28);
-        expect(base.textTheme.headlineSmall!.fontWeight, FontWeight.w800);
-        expect(base.textTheme.titleLarge!.fontSize, 19);
-        expect(base.textTheme.titleLarge!.fontWeight, FontWeight.w700);
+        expect(base.textTheme.headlineSmall!.fontSize, 32);
+        expect(base.textTheme.headlineSmall!.fontWeight, FontWeight.w700);
+        expect(base.textTheme.titleLarge!.fontSize, 20);
+        expect(base.textTheme.titleLarge!.fontWeight, FontWeight.w600);
+        expect(base.textTheme.bodyMedium!.fontSize, 14);
+        expect(base.textTheme.bodySmall!.fontSize, 12);
+        for (final style in [
+          base.textTheme.headlineSmall!,
+          base.textTheme.titleLarge!,
+          base.textTheme.titleMedium!,
+          base.textTheme.bodyLarge!,
+          base.textTheme.bodyMedium!,
+          base.textTheme.bodySmall!,
+          base.textTheme.labelLarge!,
+          base.textTheme.labelSmall!,
+        ]) {
+          expect(style.letterSpacing, 0);
+        }
 
         final bold = AppTheme.resolve(brightness, boldText: true);
         for (final pair in [
@@ -111,48 +128,22 @@ void main() {
         expect(hc.colorScheme.onSurfaceVariant, hc.colorScheme.onSurface);
         expect(hc.colorScheme.outlineVariant, hc.colorScheme.outline);
 
-        final d4 = AppTheme.resolve(brightness, d4Typography: true);
-        expect(d4.textTheme.headlineSmall!.fontSize, 32);
-        expect(d4.textTheme.headlineSmall!.fontWeight, FontWeight.w700);
-        expect(d4.textTheme.titleLarge!.fontSize, 20);
-        expect(d4.textTheme.titleLarge!.fontWeight, FontWeight.w600);
-        expect(d4.textTheme.bodyMedium!.fontSize, 14);
-        expect(d4.textTheme.bodySmall!.fontSize, 12);
-        for (final style in [
-          d4.textTheme.headlineSmall!,
-          d4.textTheme.titleLarge!,
-          d4.textTheme.titleMedium!,
-          d4.textTheme.bodyLarge!,
-          d4.textTheme.bodyMedium!,
-          d4.textTheme.bodySmall!,
-          d4.textTheme.labelLarge!,
-          d4.textTheme.labelSmall!,
-        ]) {
-          expect(style.letterSpacing, 0);
-        }
+        final legacy = AppTheme.resolve(brightness, d4Typography: false);
+        expect(legacy.textTheme.headlineSmall!.fontSize, 28);
+        expect(legacy.textTheme.headlineSmall!.fontWeight, FontWeight.w800);
+        expect(legacy.textTheme.titleLarge!.fontSize, 19);
+        expect(legacy.textTheme.titleLarge!.fontWeight, FontWeight.w700);
       },
     );
   }
 
-  test('AppIcons.backOf preserves Wave 1 parity and adapts when enabled', () {
+  test('AppIcons.backOf defaults to platform-adaptive icons and supports opt-out', () {
+    expect(AppIcons.backOf(TargetPlatform.iOS), AppIcons.backApple);
+    expect(AppIcons.backOf(TargetPlatform.macOS), AppIcons.backApple);
+    expect(AppIcons.backOf(TargetPlatform.android), AppIcons.back);
+    expect(AppIcons.backOf(TargetPlatform.windows), AppIcons.back);
     for (final platform in TargetPlatform.values) {
-      expect(AppIcons.backOf(platform), AppIcons.back);
+      expect(AppIcons.backOf(platform, adaptive: false), AppIcons.back);
     }
-    expect(
-      AppIcons.backOf(TargetPlatform.iOS, adaptive: true),
-      AppIcons.backApple,
-    );
-    expect(
-      AppIcons.backOf(TargetPlatform.macOS, adaptive: true),
-      AppIcons.backApple,
-    );
-    expect(
-      AppIcons.backOf(TargetPlatform.android, adaptive: true),
-      AppIcons.back,
-    );
-    expect(
-      AppIcons.backOf(TargetPlatform.windows, adaptive: true),
-      AppIcons.back,
-    );
   });
 }

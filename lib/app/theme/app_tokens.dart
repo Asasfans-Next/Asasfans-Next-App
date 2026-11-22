@@ -70,7 +70,7 @@ abstract final class AppTokens {
   /// Artwork tiles keep one stable portrait box: the model carries no image
   /// dimensions, and a box that changed with each decode would move the grid.
   static const artworkRatio = 4 / 5;
-  static const artworkRadius = 12.0;
+  static const artworkRadius = 14.0;
 
   /// The widest a line of reading text runs: about 40 Chinese characters
   /// at the reading size. Wider windows centre the column.
@@ -89,11 +89,11 @@ abstract final class AppTokens {
   /// AppButton); these are for what holds content: [smallRadius] for
   /// thumbnails, tags and tooltips, [controlRadius] for fields, menus and
   /// small tiles, [cardRadius] for cards, [panelRadius] for sheets and
-  /// dialogs. Wave 1 keeps 8 / 12 / 16 / 28 for baseline parity.
-  static const double smallRadius = 8.0;
-  static const double controlRadius = 12.0;
-  static const double cardRadius = 16.0;
-  static const double panelRadius = 28.0;
+  /// dialogs (D4 defaults: 10 / 14 / 20 / 34).
+  static const double smallRadius = 10.0;
+  static const double controlRadius = 14.0;
+  static const double cardRadius = 20.0;
+  static const double panelRadius = 34.0;
   static const double inputRadius = controlRadius;
 
   // Named special-case radii (replaces numeric literals):

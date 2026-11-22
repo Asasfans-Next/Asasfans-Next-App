@@ -4,10 +4,22 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
 import 'app_controls.dart';
+import 'app_menu.dart';
 import 'app_motion.dart';
 import 'glass/app_glass_button.dart';
 import 'glass/app_glass_scope.dart';
 import 'glass/app_scroll_edge.dart';
+
+/// Marks a custom icon-only action widget so [AppPageBar] groups it inside
+/// the shared floating glass icon capsule alongside other icon actions.
+class AppBarIconSlot extends StatelessWidget {
+  const AppBarIconSlot({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
 
 /// Floating page controls: a back button, a title/control and ordinary actions.
 /// Use it with `Scaffold(extendBodyBehindAppBar: true)`; the Scaffold then adds
@@ -52,9 +64,8 @@ class AppPageBar extends StatefulWidget implements PreferredSizeWidget {
        collapseOnScroll = false,
        showTitleOnlyWhenScrolled = true;
 
-  /// Wave 1 / 1.5 keeps `false` for exact baseline layout and metrics;
-  /// flipped to `true` in Wave 1.9.
-  static const bool useFloatingGlassBar = false;
+  /// Floating glass bar controls enabled by default (Wave 1.9+).
+  static const bool useFloatingGlassBar = true;
 
   final Widget title;
   final List<Widget>? actions;
@@ -265,13 +276,20 @@ class _AppPageBarState extends State<AppPageBar> {
   }
 
   static bool _isIconAction(Widget action) {
+    if (action is AppBarIconSlot) return true;
     if (action is AppGlassButton) return action.iconOnly && !action.primary;
     if (action is AppButton) return action.iconOnly && !action.primary;
     if (action is IconButton) return true;
-    return true;
+    if (action is AppMenu) return action.builder == null;
+    final typeName = action.runtimeType.toString();
+    return typeName.endsWith('BellButton') ||
+        typeName.endsWith('IconButton') ||
+        typeName.endsWith('ActionsButton') ||
+        typeName.endsWith('ToggleButton');
   }
 
   static Widget _toFloatingIconSlot(Widget action) {
+    if (action is AppBarIconSlot) return _toFloatingIconSlot(action.child);
     if (action is AppGlassButton) return action;
     if (action is AppButton && action.iconOnly && action.tooltip != null) {
       return AppGlassButton.icon(
@@ -412,11 +430,7 @@ class _AppPageBarState extends State<AppPageBar> {
       final leading = canPop
           ? AppGlassButton.icon(
               tooltip: isClose ? '关闭' : '返回',
-              icon: Icon(
-                isClose
-                    ? AppIcons.close
-                    : AppIcons.backFor(context, adaptive: true),
-              ),
+              icon: Icon(isClose ? AppIcons.close : AppIcons.backFor(context)),
               onPressed: () => Navigator.maybePop(context),
             )
           : null;
@@ -453,10 +467,12 @@ class _AppPageBarState extends State<AppPageBar> {
       );
 
       final inlineTrailing = !widget.actionsBelow && trailingGroups.isNotEmpty
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 8,
-              children: trailingGroups,
+          ? AppGlassGroup.floatingScope(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: trailingGroups,
+              ),
             )
           : null;
 
@@ -482,10 +498,12 @@ class _AppPageBarState extends State<AppPageBar> {
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerRight,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 8,
-                  children: trailingGroups,
+                child: AppGlassGroup.floatingScope(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 8,
+                    children: trailingGroups,
+                  ),
                 ),
               ),
             ],

@@ -20,6 +20,13 @@ class _AppGlassGroupScope extends InheritedWidget {
       slotSize != oldWidget.slotSize;
 }
 
+class _AppGlassFloatingScope extends InheritedWidget {
+  const _AppGlassFloatingScope({required super.child});
+
+  @override
+  bool updateShouldNotify(_AppGlassFloatingScope oldWidget) => false;
+}
+
 /// Groups adjacent floating controls onto ONE shared glass capsule so glass is
 /// never stacked on glass. Empty [children] renders `SizedBox.shrink()`.
 class AppGlassGroup extends StatelessWidget {
@@ -36,10 +43,25 @@ class AppGlassGroup extends StatelessWidget {
   final double spacing;
   final EdgeInsetsGeometry padding;
 
-  /// True when [context] is inside an [AppGlassGroup], so child [AppGlassButton]s
+  /// True when [context] is inside an [AppGlassGroup], so child controls
   /// render as inner capsule/circle slots instead of allocating nested glass.
   static bool isInside(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_AppGlassGroupScope>() != null;
+
+  /// The inner slot size of the enclosing [AppGlassGroup], or null outside one.
+  static double? slotSizeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_AppGlassGroupScope>()?.slotSize;
+
+  /// Marks a floating chrome region (such as [AppPageBar]'s trailing actions)
+  /// where standalone [AppButton]s outside an [AppGlassGroup] render as
+  /// standalone [AppGlassButton] pills.
+  static Widget floatingScope({required Widget child}) =>
+      _AppGlassFloatingScope(child: child);
+
+  /// True when [context] sits inside [floatingScope].
+  static bool isFloatingStandalone(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_AppGlassFloatingScope>() !=
+      null;
 
   @override
   Widget build(BuildContext context) {

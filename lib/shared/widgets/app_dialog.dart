@@ -173,10 +173,9 @@ class AppDialog extends StatelessWidget {
     this.modernLayout,
   });
 
-  /// Wave 1 keeps `false` so mechanical replacements match baseline `AlertDialog`;
-  /// Wave 1.9 flips this to `true` (compact left-aligned bold-title dialog on
-  /// wide viewports and bottom action sheet for mobile confirmations).
-  static const bool useAdaptiveConfirmSheet = false;
+  /// Compact left-aligned bold-title dialog on wide viewports and bottom action
+  /// sheet for mobile confirmations (Wave 1.9+).
+  static const bool useAdaptiveConfirmSheet = true;
 
   final Widget? icon;
   final Widget? title;

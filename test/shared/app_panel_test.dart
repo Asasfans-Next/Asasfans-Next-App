@@ -47,7 +47,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), width >= 840 ? findsOneWidget : findsNothing);
       expect(
-        find.byType(BottomSheet),
+        find.byType(AppSheetSurface),
         width < 840 ? findsOneWidget : findsNothing,
       );
       expect(

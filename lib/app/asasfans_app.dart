@@ -63,22 +63,37 @@ class _AsasfansAppState extends ConsumerState<AsasfansApp> {
         AppAppearance.dark => ThemeMode.dark,
       },
       builder: (context, child) {
-        return AppGlassScope(
-          runtime: runtime,
-          // No default-liquid flash while a saved clear preference is loading.
-          mode: ready && glass != GlassChoice.smooth
-              ? GlassMaterialMode.liquid
-              : GlassMaterialMode.clear,
-          detail: glass == GlassChoice.visual
-              ? GlassDetail.full
-              : GlassDetail.platform,
-          // The default reading order, revealing focus clear of the bars.
-          child: FocusTraversalGroup(
-            policy: ReadingOrderTraversalPolicy(
-              requestFocusCallback: revealFocusClear,
-            ),
-            child: AppToastHost(
-              child: StartupDisclaimerGate(child: OperationsHost(child: child!)),
+        final boldText = MediaQuery.boldTextOf(context);
+        final highContrast = MediaQuery.highContrastOf(context);
+        final baseTheme = Theme.of(context);
+        final effectiveTheme = boldText || highContrast
+            ? AppTheme.resolve(
+                baseTheme.brightness,
+                boldText: boldText,
+                highContrast: highContrast,
+              ).copyWith(platform: baseTheme.platform)
+            : baseTheme;
+        return Theme(
+          data: effectiveTheme,
+          child: AppGlassScope(
+            runtime: runtime,
+            // No default-liquid flash while a saved clear preference is loading.
+            mode: ready && glass != GlassChoice.smooth
+                ? GlassMaterialMode.liquid
+                : GlassMaterialMode.clear,
+            detail: glass == GlassChoice.visual
+                ? GlassDetail.full
+                : GlassDetail.platform,
+            // The default reading order, revealing focus clear of the bars.
+            child: FocusTraversalGroup(
+              policy: ReadingOrderTraversalPolicy(
+                requestFocusCallback: revealFocusClear,
+              ),
+              child: AppToastHost(
+                child: StartupDisclaimerGate(
+                  child: OperationsHost(child: child!),
+                ),
+              ),
             ),
           ),
         );
