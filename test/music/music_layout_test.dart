@@ -11,9 +11,11 @@ import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
 import 'package:asasfans_next/features/music/data/music_download_store.dart';
 import 'package:asasfans_next/features/music/application/music_downloads.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
+import 'package:asasfans_next/features/music/presentation/music_downloads_page.dart';
 import 'package:asasfans_next/features/music/presentation/music_favorites_page.dart';
 import 'package:asasfans_next/features/music/presentation/music_page.dart';
 import 'package:asasfans_next/features/music/presentation/music_player_page.dart';
+import 'package:asasfans_next/features/music/presentation/music_playlist_pages.dart';
 import 'package:asasfans_next/features/music/presentation/music_recent_page.dart';
 import 'package:asasfans_next/features/music/application/music_recent.dart';
 import 'package:asasfans_next/features/music/data/music_recent_store.dart';
@@ -31,7 +33,11 @@ import 'package:asasfans_next/features/preferences/application/preferences_contr
 import 'package:asasfans_next/app/theme/app_theme.dart';
 import 'package:asasfans_next/shared/theme/app_icons.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
+import 'package:asasfans_next/shared/widgets/app_fields.dart';
+import 'package:asasfans_next/shared/widgets/app_list.dart';
 import 'package:asasfans_next/shared/widgets/app_menu.dart';
+import 'package:asasfans_next/shared/widgets/app_page_bar.dart';
+import 'package:asasfans_next/shared/widgets/app_states.dart';
 
 final _track = MusicTrack(
   id: '123',
@@ -46,6 +52,12 @@ final _track = MusicTrack(
 class _QueueFixture extends MusicAudioHandler {
   _QueueFixture() : super(MusicStreamRepository(Dio()));
   List<MusicTrack> played = [];
+  final enqueued = <(String id, bool next)>[];
+  @override
+  Future<void> enqueue(MusicTrack track, {bool next = false}) async {
+    enqueued.add((track.id, next));
+  }
+
   @override
   Future<void> playTracks(
     List<MusicTrack> values, {
@@ -230,6 +242,8 @@ void main() {
     await tester.pumpWidget(_app(const MusicPage()));
     await tester.pumpAndSettle();
     expect(find.text('搜索歌名'), findsOneWidget);
+    await tester.ensureVisible(find.text(_track.title));
+    await tester.pumpAndSettle();
     expect(find.text(_track.title), findsOneWidget);
     // A phone's card keeps its menu for a long press.
     await tester.longPress(find.text(_track.title));
@@ -239,9 +253,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('去 B 站搜这首'), findsNothing);
     // Members who have left wait behind 更多成员.
+    await tester.ensureVisible(find.text('嘉然'));
+    await tester.pumpAndSettle();
     expect(find.text('嘉然'), findsOneWidget);
     expect(find.text('向晚'), findsNothing);
     expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.byTooltip('收藏'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('收藏'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('取消收藏'), findsOneWidget);
@@ -580,10 +598,10 @@ void main() {
     );
     await tester.longPress(tile);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('复制这天的歌单'));
+    await tester.tap(find.text('复制这天的曲目'));
     await tester.pumpAndSettle();
     expect(copied, '2026年10月15日 歌回 · 2 首\n1. 嘉然独唱 · 嘉然\n2. 双人合唱 · 嘉然、贝拉');
-    expect(find.text('已复制这天的歌单'), findsOneWidget);
+    expect(find.text('已复制这天的曲目'), findsOneWidget);
     await tester.tap(find.text('随机播放'));
     await tester.pumpAndSettle();
     expect(handler.played.map((song) => song.id), ['嘉然独唱', '双人合唱']);
@@ -753,7 +771,7 @@ void main() {
     await tester.longPress(find.byType(MusicSongTile));
     await tester.pumpAndSettle();
     final menu = tester.widget<AppMenuSurface>(find.byType(AppMenuSurface));
-    for (final label in ['播放这天', '复制这天的歌单']) {
+    for (final label in ['播放这天', '复制这天的曲目']) {
       expect(find.text(label), findsOneWidget);
       final item = menu.items.whereType<AppMenuItem>().singleWhere(
         (entry) => entry.label == label,
@@ -762,4 +780,557 @@ void main() {
       expect(item.onSelected, isNull);
     }
   });
+
+  testWidgets(
+    'song menu actions keep working after the originating row unmounts while the menu is open',
+    (tester) async {
+      final songA = MusicTrack(
+        id: '201',
+        date: DateTime(2026, 10, 15),
+        title: '原行歌曲A',
+        members: const ['嘉然'],
+        duration: const Duration(minutes: 4),
+        status: 'Live',
+      );
+      final songAEarlier = MusicTrack(
+        id: '202',
+        date: DateTime(2025, 10, 15),
+        title: '原行歌曲A',
+        members: const ['乃琳'],
+        duration: const Duration(minutes: 3),
+        status: 'Live',
+      );
+      final songB = MusicTrack(
+        id: '203',
+        date: DateTime(2026, 10, 15),
+        title: '同场歌曲B',
+        members: const ['贝拉'],
+        duration: const Duration(minutes: 3),
+        status: 'Live',
+      );
+      final songReplacement = MusicTrack(
+        id: '204',
+        date: DateTime(2026, 10, 20),
+        title: '刷新后歌曲C',
+        members: const ['心宜'],
+        duration: const Duration(minutes: 3),
+        status: 'Live',
+      );
+
+      var currentTracks = [songA, songAEarlier, songB];
+      Future<void> pumpMenuAndUnmountRow(
+        WidgetTester tester, {
+        required Size size,
+        required bool useMoreButton,
+        required String actionLabel,
+      }) async {
+        currentTracks = [songA, songAEarlier, songB];
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          _app(
+            const MusicPage(),
+            textScale: 1,
+            overrides: [
+              musicCatalogProvider.overrideWith(
+                (ref) async => MusicCatalog(currentTracks),
+              ),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        if (useMoreButton) {
+          await tester.tap(find.byTooltip('歌曲操作').first);
+        } else {
+          await tester.longPress(find.text('原行歌曲A').first);
+        }
+        await tester.pumpAndSettle();
+        expect(find.text(actionLabel), findsOneWidget);
+
+        // Refresh the data source so the originating MusicSongTile unmounts.
+        currentTracks = [songReplacement];
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(MusicPage)),
+        );
+        container.invalidate(musicCatalogProvider);
+        await tester.pumpAndSettle();
+
+        expect(find.text('原行歌曲A'), findsNothing);
+        expect(find.text('刷新后歌曲C'), findsOneWidget);
+        expect(find.text(actionLabel), findsOneWidget);
+
+        await tester.tap(find.text(actionLabel));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+
+      // 1. Phone long-press menu -> 下一首播放 after row unmounts.
+      await pumpMenuAndUnmountRow(
+        tester,
+        size: const Size(390, 844),
+        useMoreButton: false,
+        actionLabel: '下一首播放',
+      );
+      var handler =
+          ProviderScope.containerOf(
+                tester.element(find.byType(MusicPage)),
+              ).read(musicAudioHandlerProvider)
+              as _QueueFixture;
+      expect(handler.enqueued, [('201', true)]);
+
+      // 2. Wide more button -> 加入队列 after row unmounts.
+      await pumpMenuAndUnmountRow(
+        tester,
+        size: const Size(900, 800),
+        useMoreButton: true,
+        actionLabel: '加入队列',
+      );
+      handler =
+          ProviderScope.containerOf(
+                tester.element(find.byType(MusicPage)),
+              ).read(musicAudioHandlerProvider)
+              as _QueueFixture;
+      expect(handler.enqueued, [('201', false)]);
+
+      // 3. 播放这天 after row unmounts.
+      await pumpMenuAndUnmountRow(
+        tester,
+        size: const Size(390, 844),
+        useMoreButton: false,
+        actionLabel: '播放这天',
+      );
+      handler =
+          ProviderScope.containerOf(
+                tester.element(find.byType(MusicPage)),
+              ).read(musicAudioHandlerProvider)
+              as _QueueFixture;
+      expect(handler.played.map((t) => t.id), ['201', '203']);
+
+      // 4. 播放所有版本 after row unmounts.
+      await pumpMenuAndUnmountRow(
+        tester,
+        size: const Size(900, 800),
+        useMoreButton: true,
+        actionLabel: '播放所有版本 · 2 首',
+      );
+      handler =
+          ProviderScope.containerOf(
+                tester.element(find.byType(MusicPage)),
+              ).read(musicAudioHandlerProvider)
+              as _QueueFixture;
+      expect(handler.played.map((t) => t.id), ['201', '202']);
+
+      // 5. 加入歌单 picker opens cleanly from overlay context after row unmounts.
+      await pumpMenuAndUnmountRow(
+        tester,
+        size: const Size(390, 844),
+        useMoreButton: false,
+        actionLabel: '加入歌单',
+      );
+      expect(find.text('新建歌单'), findsOneWidget);
+      Navigator.of(
+        tester.element(find.text('新建歌单')),
+        rootNavigator: true,
+      ).pop();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'narrow width and large text render MusicSongTile subtitle in two clean lines',
+    (tester) async {
+      for (final scale in [1.3, 2.0]) {
+        final downloads = MusicDownloads(_MemoryStore(), _ServedStreams());
+        await tester.runAsync(() async {
+          await downloads.load();
+          await downloads.download(_track);
+        });
+
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        final semantics = tester.ensureSemantics();
+        await tester.pumpWidget(
+          _app(
+            Scaffold(
+              body: MusicSongTile(track: _track, onPlay: () {}),
+            ),
+            textScale: scale,
+            overrides: [
+              musicDownloadsProvider.overrideWith((ref) => downloads),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        final singersFinder = find.text(_track.singers);
+        final dateFinder = find.text(_track.dateLabel);
+        final durationFinder = find.text(musicDuration(_track.duration));
+        expect(singersFinder, findsOneWidget);
+        expect(dateFinder, findsOneWidget);
+        expect(durationFinder, findsOneWidget);
+        expect(find.byIcon(AppIcons.downloaded), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp('已下载')), findsOneWidget);
+        expect(
+          tester.getTopLeft(dateFinder).dy,
+          greaterThan(tester.getTopLeft(singersFinder).dy),
+        );
+        // No per-row LayoutBuilder or Opacity layers in MusicSongTile.
+        expect(
+          find.descendant(
+            of: find.byType(MusicSongTile),
+            matching: find.byType(LayoutBuilder),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(MusicSongTile),
+            matching: find.byType(Opacity),
+          ),
+          findsNothing,
+        );
+        semantics.dispose();
+      }
+
+      // Standard phone width keeps single-line subtitle.
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: MusicSongTile(track: _track, onPlay: () {}),
+          ),
+          textScale: 1,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(_track.singers), findsOneWidget);
+      expect(find.text(' · ${_track.dateLabel} · Live'), findsOneWidget);
+      expect(
+        tester.getCenter(find.text(_track.singers)).dy,
+        closeTo(
+          tester.getCenter(find.text(' · ${_track.dateLabel} · Live')).dy,
+          2,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    'MusicPage pins floating AppPageBar.root, searches via AppSearchField, and sorts via AppMenu',
+    (tester) async {
+      final earlier = MusicTrack(
+        id: '124',
+        date: DateTime(2024, 5, 1),
+        title: '晴天',
+        members: const ['嘉然'],
+        duration: const Duration(minutes: 4),
+        status: 'Live',
+      );
+      final newer = MusicTrack(
+        id: '125',
+        date: DateTime(2026, 10, 15),
+        title: '小幸运',
+        members: const ['乃琳'],
+        duration: const Duration(minutes: 3),
+        status: 'Live',
+      );
+      final extra = [
+        for (var i = 0; i < 12; i++)
+          MusicTrack(
+            id: 'extra-$i',
+            date: DateTime(2025, 1, i + 1),
+            title: '垫底曲目 $i',
+            members: const ['贝拉'],
+            duration: const Duration(minutes: 3),
+            status: 'Live',
+          ),
+      ];
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        _app(
+          const MusicPage(),
+          tracks: [earlier, newer, ...extra],
+          textScale: 1,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppPageBar), findsOneWidget);
+      expect(find.byType(AppSearchField), findsOneWidget);
+      expect(find.text('录音棚'), findsOneWidget);
+
+      // Before scroll: bar title hidden, RootHeading visible.
+      Opacity barTitleOpacity() => tester.widget<Opacity>(
+        find.ancestor(
+          of: find.descendant(
+            of: find.byType(AppPageBar),
+            matching: find.text('音乐'),
+          ),
+          matching: find.byType(Opacity),
+        ),
+      );
+      expect(barTitleOpacity().opacity, 0.0);
+
+      // Scroll down: bar title fades in and 录音棚 remains reachable.
+      await tester.drag(
+        find.byType(CustomScrollView).first,
+        const Offset(0, -160),
+      );
+      await tester.pumpAndSettle();
+      expect(barTitleOpacity().opacity, 1.0);
+      expect(find.text('录音棚'), findsOneWidget);
+
+      // Sort via AppMenu: 最新在前 -> 最早在前 -> 唱得最多.
+      await tester.tap(find.text('最新在前'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('最早在前'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('晴天')).dy,
+        lessThan(tester.getTopLeft(find.text('垫底曲目 0')).dy),
+      );
+
+      await tester.tap(find.text('最早在前'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('唱得最多'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('次演唱'), findsOneWidget);
+
+      // Switch back to 最新在前 and test AppSearchField filtering + clear.
+      await tester.tap(find.text('唱得最多'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('最新在前'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(AppSearchField), '晴天');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(find.text('小幸运'), findsNothing);
+      expect(find.byTooltip('清除搜索'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('清除搜索'));
+      await tester.pumpAndSettle();
+      expect(find.text('小幸运'), findsOneWidget);
+    },
+  );
+
+  testWidgets('music subpages show AppLoading.list() on initial load', (
+    tester,
+  ) async {
+    final pendingCatalog = Completer<MusicCatalog>();
+    await tester.pumpWidget(
+      _app(
+        const MusicPage(),
+        textScale: 1,
+        overrides: [
+          musicCatalogProvider.overrideWith((ref) => pendingCatalog.future),
+        ],
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(AppLoading), findsOneWidget);
+    expect(
+      tester.widget<AppLoading>(find.byType(AppLoading)).variant,
+      AppLoadingVariant.list,
+    );
+
+    final unreadyDownloads = MusicDownloads(_MemoryStore(), _ServedStreams());
+    await tester.pumpWidget(
+      _app(
+        const MusicDownloadsPage(),
+        textScale: 1,
+        overrides: [
+          musicDownloadsProvider.overrideWith((ref) => unreadyDownloads),
+        ],
+      ),
+    );
+    await tester.pump();
+    expect(
+      tester.widget<AppLoading>(find.byType(AppLoading)).variant,
+      AppLoadingVariant.list,
+    );
+
+    final unreadyRecent = MusicRecent(_FailingRecentReadStore());
+    await tester.pumpWidget(
+      _app(
+        const MusicRecentPage(),
+        textScale: 1,
+        overrides: [musicRecentProvider.overrideWith((ref) => unreadyRecent)],
+      ),
+    );
+    await tester.pump();
+    expect(
+      tester.widget<AppLoading>(find.byType(AppLoading)).variant,
+      AppLoadingVariant.list,
+    );
+
+    await tester.pumpWidget(
+      _app(
+        const MusicPlaylistsPage(),
+        textScale: 1,
+        overrides: [
+          musicPlaylistsProvider.overrideWith(
+            (ref) => Completer<Never>().future,
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+    expect(
+      tester.widget<AppLoading>(find.byType(AppLoading)).variant,
+      AppLoadingVariant.list,
+    );
+  });
+
+  testWidgets(
+    'playlist detail, downloads, and recent plays support left-swipe removal',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      Future<void> swipeRowLeft(String title) async {
+        final y = tester.getCenter(find.text(title)).dy;
+        final gesture = await tester.startGesture(Offset(320, y));
+        await tester.pump();
+        for (var i = 0; i < 10; i++) {
+          await gesture.moveBy(const Offset(-28, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await gesture.up();
+        await tester.pumpAndSettle();
+      }
+
+      // 1. Playlist detail (non-arranging mode): swipe 移出 removes track while keeping 整理.
+      final song1 = MusicTrack(
+        id: '301',
+        date: DateTime(2026, 10, 15),
+        title: '歌单歌曲1',
+        members: const ['嘉然'],
+        duration: const Duration(minutes: 3),
+        status: 'Live',
+      );
+      final song2 = MusicTrack(
+        id: '302',
+        date: DateTime(2026, 10, 15),
+        title: '歌单歌曲2',
+        members: const ['乃琳'],
+        duration: const Duration(minutes: 3),
+        status: 'Live',
+      );
+      late String playlistId;
+      await tester.pumpWidget(
+        _app(
+          Navigator(
+            onGenerateRoute: (_) => MaterialPageRoute<void>(
+              builder: (_) => const MusicPlaylistsPage(),
+            ),
+          ),
+          textScale: 1,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MusicPlaylistsPage)),
+      );
+      await tester.runAsync(() async {
+        playlistId = await container
+            .read(libraryRepositoryProvider)
+            .createMusicPlaylist('左滑歌单', [song1, song2]);
+      });
+      await tester.pumpAndSettle();
+      unawaited(
+        Navigator.of(tester.element(find.byType(MusicPlaylistsPage))).push(
+          MaterialPageRoute<void>(
+            builder: (_) => MusicPlaylistPage(id: playlistId),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('整理'), findsOneWidget);
+      expect(find.byType(AppSwipeActions), findsNWidgets(2));
+      expect(find.text('歌单歌曲1'), findsOneWidget);
+      await swipeRowLeft('歌单歌曲1');
+      expect(find.text('歌单歌曲1'), findsNothing);
+      expect(find.text('歌单歌曲2'), findsOneWidget);
+      expect(
+        (await container
+                .read(libraryRepositoryProvider)
+                .musicPlaylistTracks(playlistId))
+            .map((t) => t.id),
+        ['302'],
+      );
+
+      // 2. Downloads page: left-swipe triggers 删除下载 confirmation dialog.
+      final downloads = MusicDownloads(_MemoryStore(), _ServedStreams());
+      await tester.runAsync(() async {
+        await downloads.load();
+        await downloads.download(song1);
+      });
+      await tester.pumpWidget(
+        _app(
+          const MusicDownloadsPage(),
+          textScale: 1,
+          overrides: [musicDownloadsProvider.overrideWith((ref) => downloads)],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await swipeRowLeft('歌单歌曲1');
+      expect(find.text('删除「歌单歌曲1」的下载？'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(downloads.of('301'), isNotNull);
+
+      await swipeRowLeft('歌单歌曲1');
+      expect(find.text('删除「歌单歌曲1」的下载？'), findsOneWidget);
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+      expect(downloads.of('301'), isNull);
+      expect(find.text('还没有下载的歌'), findsOneWidget);
+
+      // 3. Recent plays page: left-swipe removes a single item and keeps others.
+      final dir = await tester.runAsync(
+        () => Directory.systemTemp.createTemp('asasfans-recent-swipe-'),
+      );
+      addTearDown(() => dir!.delete(recursive: true));
+      final recent = MusicRecent(
+        MusicRecentStore(() async => File('${dir!.path}/music_recent.json')),
+      );
+      recent.add(song1);
+      recent.add(song2);
+      await tester.runAsync(recent.load);
+      await tester.pumpWidget(
+        _app(
+          const MusicRecentPage(),
+          textScale: 1,
+          overrides: [musicRecentProvider.overrideWith((ref) => recent)],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await swipeRowLeft('歌单歌曲1');
+      expect(find.text('歌单歌曲1'), findsNothing);
+      expect(find.text('歌单歌曲2'), findsOneWidget);
+      expect(recent.plays.map((p) => p.track.id), ['302']);
+      expect(find.text('清空'), findsOneWidget);
+    },
+  );
+}
+
+class _FailingRecentReadStore extends MusicRecentStore {
+  _FailingRecentReadStore()
+    : super(() async => File('/nonexistent/recent.json'));
+  @override
+  Future<List<MusicPlay>> read() async => const [];
 }

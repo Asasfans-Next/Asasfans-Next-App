@@ -9,10 +9,12 @@ import '../../../core/time/local_date_provider.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../application/music_providers.dart';
+import '../domain/music_track.dart';
 import '../../../shared/widgets/member_tone.dart';
 import 'music_widgets.dart';
 
@@ -51,9 +53,22 @@ class MusicRecentPage extends ConsumerWidget {
       }
     }
 
+    Future<void> removeOne(MusicTrack track) async {
+      final recentStore = ref.read(musicRecentProvider);
+      final toast = captureAppToast(context);
+      try {
+        await recentStore.remove(track.id);
+      } on Object {
+        toast('最近播放移出失败');
+      }
+    }
+
     Widget content(BuildContext context) {
       if (!recent.loaded) {
-        return const AppLoading();
+        return SingleChildScrollView(
+          padding: pageInsets(context, top: 8),
+          child: const AppLoading.list(),
+        );
       }
       if (tracks.isEmpty) {
         return Center(
@@ -153,14 +168,30 @@ class MusicRecentPage extends ConsumerWidget {
                 decoration: AppCard.decorationOf(context, lift: false),
                 sliver: SliverList.builder(
                   itemCount: plays.length,
-                  itemBuilder: (context, index) => musicSongDivided(
-                    index,
-                    MusicSongTile(
-                      track: tracks[plays[index]],
-                      selected: tracks[plays[index]].id == currentId,
-                      onPlay: () => play(start: plays[index]),
-                    ),
-                  ),
+                  itemBuilder: (context, index) {
+                    final playIndex = plays[index];
+                    final track = tracks[playIndex];
+                    return musicSongDivided(
+                      index,
+                      AppSwipeActions(
+                        key: ValueKey(track.id),
+                        actions: [
+                          AppSwipeAction(
+                            label: '移出',
+                            icon: AppIcons.delete,
+                            destructive: true,
+                            onTrigger: () => unawaited(removeOne(track)),
+                          ),
+                        ],
+                        child: MusicSongTile(
+                          track: track,
+                          selected: track.id == currentId,
+                          onPlay: () => play(start: playIndex),
+                        ),
+                      ),
+                      count: plays.length,
+                    );
+                  },
                 ),
               ),
             ),

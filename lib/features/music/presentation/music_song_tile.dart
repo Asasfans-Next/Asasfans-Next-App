@@ -15,9 +15,12 @@ import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_menu.dart';
+import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_panel.dart';
 import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/glass/app_glass_button.dart';
 import '../../../shared/widgets/keyword_marks.dart';
 import '../../calendar/application/calendar_providers.dart';
 import '../../library/application/library_providers.dart';
@@ -76,8 +79,14 @@ class MusicStudioButton extends ConsumerWidget {
 
     const icon = Icon(AppIcons.externalLink, size: 18);
     return compact
-        ? AppButton.icon(tooltip: '打开录音棚', onPressed: open, icon: icon)
-        : AppButton.withIcon(
+        ? AppGlassButton.icon(
+            tooltip: '打开录音棚',
+            size: AppPageBar.floatingGroupHeight,
+            onPressed: open,
+            icon: icon,
+          )
+        : AppGlassButton.withIcon(
+            size: AppPageBar.floatingGroupHeight,
             onPressed: open,
             icon: icon,
             label: const Text('录音棚'),
@@ -145,12 +154,9 @@ class MusicDownloadButton extends ConsumerWidget {
       return AppButton.icon(
         tooltip: '取消下载',
         onPressed: () => downloads.cancel(track.id),
-        icon: SizedBox.square(
-          dimension: 22,
-          child: CircularProgressIndicator(
-            value: progress == 0 ? null : progress,
-            strokeWidth: 2.5,
-          ),
+        icon: AppLoading.inline(
+          size: 22,
+          value: progress == 0 ? null : progress,
         ),
       );
     }
@@ -240,172 +246,238 @@ class MusicSongTile extends ConsumerWidget {
         items: _songMenuItems(context, ref, track),
       ),
     );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= columnsWidth;
-        // A phone leaves out the length and the menu button, and the
-        // singers give way before the day does.
-        final detailStyle = theme.textTheme.bodySmall?.copyWith(
-          color: colors.onSurfaceVariant,
-          fontFeatures: AppTheme.tabular,
-        );
-        final when = [
-          if (!columns) track.dateLabel,
-          if (track.isLive) 'Live',
-        ].join(' · ');
-        final columnStyle = theme.textTheme.bodyMedium?.copyWith(
-          color: colors.onSurfaceVariant,
-          fontFeatures: AppTheme.tabular,
-        );
-        return Padding(
-          // The highlight and the press sit inside the card's edge.
-          padding: const EdgeInsets.all(4),
-          child: AppPressable(
-            onTap: onPlay,
-            onLongPressAt: openMenu,
-            onSecondaryTapAt: openMenu,
-            radius: AppTokens.controlRadius,
-            pressScale: 0.985,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: selected
-                    ? colors.primaryContainer.withValues(alpha: .55)
-                    : null,
-                borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+
+    final windowWidth = MediaQuery.sizeOf(context).width;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final rowWidth = windowWidth - AppTokens.gutter(windowWidth) * 2;
+    // Keep multi-column mode only when title, date, and duration all have room.
+    final columns =
+        rowWidth >= columnsWidth && rowWidth >= 380 * textScale.clamp(1.0, 1.8);
+    // On narrow phones or enlarged text, split singers and date/duration onto
+    // two lines so singers are not squeezed out by the date.
+    final twoLineSubtitle = !columns && windowWidth < 180 * textScale + 150;
+    final columnWidthScale = textScale.clamp(1.0, 1.5);
+    final dateColumnWidth = 96.0 * columnWidthScale;
+    final durationColumnWidth = 48.0 * columnWidthScale;
+
+    final detailStyle = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+      fontFeatures: AppTheme.tabular,
+    );
+    final when = [
+      if (!columns) track.dateLabel,
+      if (track.isLive) 'Live',
+    ].join(' · ');
+    final columnStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: colors.onSurfaceVariant,
+      fontFeatures: AppTheme.tabular,
+    );
+
+    final Widget subtitle = twoLineSubtitle
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                track.singers,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: detailStyle,
               ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
-                child: Row(
-                  children: [
-                    _SongCover(
-                      track: track,
-                      selected: selected,
-                      onPlay: onPlay,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text.rich(
-                            keywordMarks(
-                              track.title,
-                              keyword,
-                              TextStyle(color: colors.primary),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              height: 1.35,
-                              fontWeight: FontWeight.w600,
-                              color: selected ? colors.primary : null,
-                            ),
-                          ),
-                          const SizedBox(height: 1),
-                          LayoutBuilder(
-                            builder: (context, line) => Row(
-                              children: [
-                                if (saved) ...[
-                                  Icon(
-                                    AppIcons.downloaded,
-                                    size: 14,
-                                    color: colors.primary,
-                                    semanticLabel: '已下载',
-                                  ),
-                                  const SizedBox(width: 3),
-                                ],
-                                Flexible(
-                                  child: Text(
-                                    track.singers,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    // As wide as what is shown, with no
-                                    // gap before the day once it is cut.
-                                    textWidthBasis: TextWidthBasis.longestLine,
-                                    style: detailStyle,
-                                  ),
-                                ),
-                                if (when.isNotEmpty)
-                                  ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      maxWidth: line.maxWidth * .75,
-                                    ),
-                                    child: Text(
-                                      ' · $when',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: detailStyle,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (columns) ...[
-                      const SizedBox(width: 16),
-                      SizedBox(
-                        width: 96,
+              const SizedBox(height: 1),
+              Wrap(
+                spacing: 8,
+                runSpacing: 1,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (saved) ...[
+                        Icon(
+                          AppIcons.downloaded,
+                          size: 14,
+                          color: colors.primary,
+                          semanticLabel: '已下载',
+                        ),
+                        const SizedBox(width: 3),
+                      ],
+                      Flexible(
                         child: Text(
                           track.dateLabel,
                           maxLines: 1,
-                          style: columnStyle,
+                          overflow: TextOverflow.ellipsis,
+                          style: detailStyle,
                         ),
                       ),
-                      SizedBox(
-                        width: 48,
-                        child: Text(
-                          musicDuration(track.duration),
-                          maxLines: 1,
-                          textAlign: TextAlign.end,
-                          style: columnStyle,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                    ] else
-                      const SizedBox(width: 4),
-                    MusicFavoriteButton(track: track),
-                    if (columns)
-                      Builder(
-                        builder: (button) => AppButton.icon(
-                          tooltip: '歌曲操作',
-                          onPressed: () {
-                            final box = button.findRenderObject()! as RenderBox;
-                            openMenu(
-                              box.localToGlobal(
-                                box.size.bottomLeft(Offset.zero),
-                              ),
-                            );
-                          },
-                          icon: Icon(
-                            AppIcons.more,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                  ],
+                    ],
+                  ),
+                  Text(
+                    musicDuration(track.duration),
+                    maxLines: 1,
+                    style: detailStyle,
+                  ),
+                  if (track.isLive)
+                    Text('Live', maxLines: 1, style: detailStyle),
+                ],
+              ),
+            ],
+          )
+        : Row(
+            children: [
+              if (saved) ...[
+                Icon(
+                  AppIcons.downloaded,
+                  size: 14,
+                  color: colors.primary,
+                  semanticLabel: '已下载',
+                ),
+                const SizedBox(width: 3),
+              ],
+              Flexible(
+                child: Text(
+                  track.singers,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  // As wide as what is shown, with no gap before the day once
+                  // it is cut.
+                  textWidthBasis: TextWidthBasis.longestLine,
+                  style: detailStyle,
                 ),
               ),
+              if (when.isNotEmpty)
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: math.max(80.0, (windowWidth - 164.0) * .75),
+                  ),
+                  child: Text(
+                    ' · $when',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: detailStyle,
+                  ),
+                ),
+            ],
+          );
+
+    return Padding(
+      // The highlight and the press sit inside the card's edge.
+      padding: const EdgeInsets.all(4),
+      child: AppPressable(
+        onTap: onPlay,
+        onLongPressAt: openMenu,
+        onSecondaryTapAt: openMenu,
+        radius: AppTokens.controlRadius,
+        pressScale: 0.985,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: selected
+                ? colors.primaryContainer.withValues(alpha: .55)
+                : null,
+            borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
+            child: Row(
+              children: [
+                _SongCover(track: track, selected: selected, onPlay: onPlay),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text.rich(
+                        keywordMarks(
+                          track.title,
+                          keyword,
+                          TextStyle(color: colors.primary),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          height: 1.35,
+                          fontWeight: FontWeight.w600,
+                          color: selected ? colors.primary : null,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      subtitle,
+                    ],
+                  ),
+                ),
+                if (columns) ...[
+                  const SizedBox(width: 16),
+                  SizedBox(
+                    width: dateColumnWidth,
+                    child: Text(
+                      track.dateLabel,
+                      maxLines: 1,
+                      style: columnStyle,
+                    ),
+                  ),
+                  SizedBox(
+                    width: durationColumnWidth,
+                    child: Text(
+                      musicDuration(track.duration),
+                      maxLines: 1,
+                      textAlign: TextAlign.end,
+                      style: columnStyle,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                ] else
+                  const SizedBox(width: 4),
+                MusicFavoriteButton(track: track),
+                if (columns)
+                  Builder(
+                    builder: (button) => AppButton.icon(
+                      tooltip: '歌曲操作',
+                      onPressed: () {
+                        final box = button.findRenderObject()! as RenderBox;
+                        openMenu(
+                          box.localToGlobal(box.size.bottomLeft(Offset.zero)),
+                        );
+                      },
+                      icon: Icon(AppIcons.more, color: colors.onSurfaceVariant),
+                    ),
+                  ),
+              ],
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
 
 /// A row of a song list card, under a hairline unless it is the first;
 /// for lazy lists inside a DecoratedSliver with [AppCard.decorationOf].
-Widget musicSongDivided(int index, Widget row) => index == 0
-    ? row
-    : Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Divider(indent: MusicSongTile.dividerIndent),
-          row,
-        ],
-      );
+/// When [count] is provided, clips outer card corners at the first/last rows
+/// so swipe trays stay inside the card radius.
+Widget musicSongDivided(int index, Widget row, {int? count}) {
+  var item = row;
+  if (count != null && (index == 0 || index == count - 1)) {
+    item = ClipRRect(
+      borderRadius: BorderRadius.vertical(
+        top: index == 0
+            ? const Radius.circular(AppTokens.cardRadius)
+            : Radius.zero,
+        bottom: index == count - 1
+            ? const Radius.circular(AppTokens.cardRadius)
+            : Radius.zero,
+      ),
+      child: row,
+    );
+  }
+  return index == 0
+      ? item
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Divider(indent: MusicSongTile.dividerIndent),
+            item,
+          ],
+        );
+}
 
 /// Song rows in one card, a hairline between each two, as the settings and
 /// library lists are drawn.
@@ -491,9 +563,13 @@ List<AppMenuEntry> _songMenuItems(
     return day.isEmpty ? [track] : day;
   }
 
-  BuildContext? liveContext() => context.mounted
-      ? context
-      : (rootNavigator.context.mounted ? rootNavigator.context : null);
+  BuildContext? liveContext() {
+    if (context.mounted) return context;
+    final overlayContext = rootNavigator.overlay?.context;
+    return overlayContext != null && overlayContext.mounted
+        ? overlayContext
+        : null;
+  }
 
   final progress = downloads.progressOf(track.id);
   final saved = downloads.of(track.id) != null;
@@ -540,7 +616,7 @@ List<AppMenuEntry> _songMenuItems(
     ),
     AppMenuItem(
       icon: AppIcons.copyList,
-      label: '复制这天的歌单',
+      label: '复制这天的曲目',
       enabled: !hidden,
       onSelected: hidden
           ? null
@@ -548,7 +624,7 @@ List<AppMenuEntry> _songMenuItems(
               await Clipboard.setData(
                 ClipboardData(text: musicDayText(dayTracks())),
               );
-              toast('已复制这天的歌单');
+              toast('已复制这天的曲目');
             }()),
     ),
     if (versions.length >= 2)

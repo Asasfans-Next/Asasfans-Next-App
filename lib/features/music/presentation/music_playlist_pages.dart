@@ -8,6 +8,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_panel.dart';
@@ -143,7 +144,10 @@ class MusicPlaylistsPage extends ConsumerWidget {
       if (items == null) {
         return playlists.hasError
             ? Center(child: Text('歌单读取失败', style: theme.textTheme.titleMedium))
-            : const AppLoading();
+            : SingleChildScrollView(
+                padding: pageInsets(context, top: 8),
+                child: const AppLoading.list(),
+              );
       }
       if (items.isEmpty) {
         return Center(
@@ -235,7 +239,9 @@ class _MusicPlaylistPageState extends ConsumerState<MusicPlaylistPage> {
   }
 
   void _remove(MusicTrack track) {
-    setState(() => _arranging!.remove(track));
+    if (_arranging != null) {
+      setState(() => _arranging!.remove(track));
+    }
     final repository = ref.read(libraryRepositoryProvider);
     unawaited(
       _store(() => repository.removeFromMusicPlaylist(widget.id, track.id)),
@@ -297,7 +303,10 @@ class _MusicPlaylistPageState extends ConsumerState<MusicPlaylistPage> {
     Widget content(BuildContext context) {
       if (playlist == null || !stored.hasValue) {
         return playlists.isLoading || stored.isLoading
-            ? const AppLoading()
+            ? SingleChildScrollView(
+                padding: pageInsets(context, top: 8),
+                child: const AppLoading.list(),
+              )
             : Center(
                 child: Text(
                   playlist == null ? '这个歌单已经删除' : '歌单读取失败',
@@ -413,14 +422,29 @@ class _MusicPlaylistPageState extends ConsumerState<MusicPlaylistPage> {
                       )
                     : SliverList.builder(
                         itemCount: tracks.length,
-                        itemBuilder: (context, index) => musicSongDivided(
-                          index,
-                          MusicSongTile(
-                            track: tracks[index],
-                            selected: tracks[index].id == currentId,
-                            onPlay: () => play(start: index),
-                          ),
-                        ),
+                        itemBuilder: (context, index) {
+                          final track = tracks[index];
+                          return musicSongDivided(
+                            index,
+                            AppSwipeActions(
+                              key: ValueKey(track.id),
+                              actions: [
+                                AppSwipeAction(
+                                  label: '移出',
+                                  icon: AppIcons.delete,
+                                  destructive: true,
+                                  onTrigger: () => _remove(track),
+                                ),
+                              ],
+                              child: MusicSongTile(
+                                track: track,
+                                selected: track.id == currentId,
+                                onPlay: () => play(start: index),
+                              ),
+                            ),
+                            count: tracks.length,
+                          );
+                        },
                       ),
               ),
             ),

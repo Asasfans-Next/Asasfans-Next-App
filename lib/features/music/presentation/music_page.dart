@@ -8,15 +8,16 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_fields.dart';
 import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../../../shared/widgets/page_heading.dart';
 import '../../../shared/widgets/keyword_marks.dart';
 import '../../content/presentation/content_images.dart';
-import '../../content/presentation/content_search_control.dart';
 import '../../library/application/library_providers.dart';
 import '../application/music_providers.dart';
 import '../data/music_catalog_repository.dart';
@@ -164,6 +165,12 @@ class _MusicPageState extends ConsumerState<MusicPage> {
     return Scaffold(
       // The shell's backdrop shows through the main pages.
       backgroundColor: Colors.transparent,
+      extendBodyBehindAppBar: true,
+      appBar: AppPageBar.root(
+        title: const Text('音乐'),
+        floatingGlass: true,
+        actions: const [MusicStudioButton()],
+      ),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final gutter = AppTokens.gutter(constraints.maxWidth);
@@ -173,16 +180,17 @@ class _MusicPageState extends ConsumerState<MusicPage> {
           final header = Padding(
             padding: EdgeInsets.fromLTRB(
               gutter,
-              MediaQuery.paddingOf(context).top + 16,
+              MediaQuery.paddingOf(context).top + 8,
               gutter,
               0,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                RootHeading(
+                const RootHeading(
                   title: '音乐',
-                  actions: [MusicStudioButton(compact: narrow)],
+                  actions: [],
+                  fadeOutOnScroll: true,
                 ),
                 const SizedBox(height: 12),
                 _LibraryShortcuts(
@@ -223,12 +231,17 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                 ),
                 const SizedBox(height: 16),
                 // As wide as the list under it: one right edge for the page.
-                ContentSearchControl(
+                AppSearchField(
                   value: _query.keyword,
-                  hint: '搜索歌名',
-                  expanded: true,
+                  hintText: '搜索歌名',
+                  onChanged: (keyword) {
+                    if (keyword.trim().isEmpty && _query.keyword.isNotEmpty) {
+                      _apply(_query.copyWith(keyword: ''));
+                    }
+                  },
                   onSubmitted: (keyword) =>
                       _apply(_query.copyWith(keyword: keyword)),
+                  onClear: () => _apply(_query.copyWith(keyword: '')),
                 ),
               ],
             ),
@@ -291,26 +304,50 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                   ),
                 ),
             ],
-            builder: (context, toggle, _) => AppButton.withIcon(
+            builder: (context, toggle, open) => AppButton.withIcon(
               tonal: true,
-              selected: _query.year != null,
+              selected: open || _query.year != null,
               onPressed: years.isEmpty ? null : toggle,
               icon: const Icon(AppIcons.year),
               label: Text(_query.year == null ? '全部年份' : '${_query.year} 年'),
             ),
           );
-          final order = AppButton.withIcon(
-            tonal: true,
-            onPressed: () => _apply(_query.copyWith(oldest: !_query.oldest)),
-            icon: const Icon(AppIcons.sortOrder),
-            label: Text(_query.oldest ? '最早在前' : '最新在前'),
-          );
-          final ranked = AppButton.withIcon(
-            tonal: true,
-            selected: _query.ranked,
-            onPressed: () => _apply(_query.copyWith(ranked: !_query.ranked)),
-            icon: const Icon(AppIcons.ranking),
-            label: const Text('唱得最多'),
+          final sortLabel = _query.ranked
+              ? '唱得最多'
+              : (_query.oldest ? '最早在前' : '最新在前');
+          final sortIcon = _query.ranked
+              ? AppIcons.ranking
+              : AppIcons.sortOrder;
+          final sortMenu = AppMenu(
+            items: [
+              AppMenuItem(
+                icon: AppIcons.sortOrder,
+                label: '最新在前',
+                selected: !_query.ranked && !_query.oldest,
+                onSelected: () =>
+                    _apply(_query.copyWith(oldest: false, ranked: false)),
+              ),
+              AppMenuItem(
+                icon: AppIcons.sortOrder,
+                label: '最早在前',
+                selected: !_query.ranked && _query.oldest,
+                onSelected: () =>
+                    _apply(_query.copyWith(oldest: true, ranked: false)),
+              ),
+              AppMenuItem(
+                icon: AppIcons.ranking,
+                label: '唱得最多',
+                selected: _query.ranked,
+                onSelected: () => _apply(_query.copyWith(ranked: true)),
+              ),
+            ],
+            builder: (context, toggle, open) => AppButton.withIcon(
+              tonal: true,
+              selected: open || _query.ranked || _query.oldest,
+              onPressed: toggle,
+              icon: Icon(sortIcon),
+              label: Text(sortLabel),
+            ),
           );
           final shuffle = AppButton.withIcon(
             primary: true,
@@ -358,12 +395,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                       padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
                       child: Row(
                         spacing: 8,
-                        children: [
-                          shuffle,
-                          ranked,
-                          yearMenu,
-                          if (!_query.ranked) order,
-                        ],
+                        children: [shuffle, yearMenu, sortMenu],
                       ),
                     ),
                   ],
@@ -380,12 +412,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
-                        children: [
-                          yearMenu,
-                          if (!_query.ranked) order,
-                          ranked,
-                          shuffle,
-                        ],
+                        children: [yearMenu, sortMenu, shuffle],
                       ),
                     ],
                   ),
@@ -409,7 +436,18 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                 ],
               ),
             ),
-            _ => const AppLoading(),
+            _ => Padding(
+              padding: EdgeInsets.fromLTRB(
+                gutter,
+                0,
+                gutter,
+                MediaQuery.paddingOf(context).bottom + 24,
+              ),
+              child: const Align(
+                alignment: Alignment.topCenter,
+                child: AppLoading.list(),
+              ),
+            ),
           };
           final handler = ref.read(musicAudioHandlerProvider);
           return RefreshIndicator(

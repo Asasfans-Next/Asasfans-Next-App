@@ -179,6 +179,40 @@ void main() {
     expect(recent.plays.map((p) => p.track.id), ['1']);
   });
 
+  test(
+    'removing a single recent play persists and rolls back on failure',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('asasfans-recent-one-');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/music_recent.json');
+      final store = MusicRecentStore(() async => file);
+      final recent = MusicRecent(store);
+      addTearDown(recent.dispose);
+      await recent.load();
+      recent.add(_song('1'));
+      recent.add(_song('2'));
+      recent.add(_song('3'));
+      await recent.remove('2');
+      expect(recent.plays.map((p) => p.track.id), ['3', '1']);
+
+      final reread = MusicRecent(store);
+      addTearDown(reread.dispose);
+      await reread.load();
+      expect(reread.plays.map((p) => p.track.id), ['3', '1']);
+
+      // When removing the last entry fails to delete the file, it rolls back.
+      final failing = MusicRecent(_FailingRecentStore());
+      addTearDown(failing.dispose);
+      await failing.load();
+      failing.add(_song('1'));
+      await expectLater(
+        failing.remove('1'),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(failing.plays.map((p) => p.track.id), ['1']);
+    },
+  );
+
   test('a damaged saved queue is ignored', () async {
     final dir = await Directory.systemTemp.createTemp('asasfans-queue-');
     addTearDown(() => dir.delete(recursive: true));

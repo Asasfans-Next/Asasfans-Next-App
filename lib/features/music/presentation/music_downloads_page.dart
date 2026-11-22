@@ -7,6 +7,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/app_toast.dart';
@@ -57,7 +58,10 @@ class MusicDownloadsPage extends ConsumerWidget {
     Widget content(BuildContext context) {
       final Widget body;
       if (!downloads.loaded) {
-        body = const AppLoading();
+        body = SingleChildScrollView(
+          padding: pageInsets(context, top: 8),
+          child: const AppLoading.list(),
+        );
       } else if (downloads.failed || items.isEmpty) {
         body = Center(
           child: Padding(
@@ -139,14 +143,31 @@ class MusicDownloadsPage extends ConsumerWidget {
                 decoration: AppCard.decorationOf(context, lift: false),
                 sliver: SliverList.builder(
                   itemCount: items.length,
-                  itemBuilder: (context, index) => musicSongDivided(
-                    index,
-                    MusicSongTile(
-                      track: items[index].track,
-                      selected: items[index].track.id == currentId,
-                      onPlay: () => play(start: index),
-                    ),
-                  ),
+                  itemBuilder: (context, index) {
+                    final track = items[index].track;
+                    return musicSongDivided(
+                      index,
+                      AppSwipeActions(
+                        key: ValueKey(track.id),
+                        actions: [
+                          AppSwipeAction(
+                            label: '删除下载',
+                            icon: AppIcons.delete,
+                            destructive: true,
+                            onTrigger: () => unawaited(
+                              deleteMusicDownload(context, downloads, track),
+                            ),
+                          ),
+                        ],
+                        child: MusicSongTile(
+                          track: track,
+                          selected: track.id == currentId,
+                          onPlay: () => play(start: index),
+                        ),
+                      ),
+                      count: items.length,
+                    );
+                  },
                 ),
               ),
             ),
