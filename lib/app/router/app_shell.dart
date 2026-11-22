@@ -1,39 +1,68 @@
 import 'dart:async';
-import '../../features/calendar/application/calendar_follow_selection.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../features/music/application/music_providers.dart';
-import '../../features/music/presentation/music_widgets.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/calendar/application/calendar_follow_selection.dart';
 import '../../features/calendar/application/calendar_reminders.dart';
 import '../../features/calendar/presentation/calendar_reminder_settings.dart';
-
+import '../../features/music/application/music_providers.dart';
+import '../../features/music/presentation/music_widgets.dart';
 import '../../features/tools/presentation/tools_sheet.dart';
-import '../theme/app_tokens.dart';
 import '../../shared/widgets/app_backdrop.dart';
+import '../../shared/widgets/app_haptics.dart';
 import '../../shared/widgets/app_motion.dart';
+import '../../shared/widgets/app_pressable.dart';
 import '../../shared/widgets/glass/app_glass_navigation.dart';
+import '../../shared/widgets/glass/app_scroll_edge.dart';
+import '../theme/app_tokens.dart';
+
+class AppDockCollapseScope extends InheritedWidget {
+  const AppDockCollapseScope({
+    super.key,
+    required this.collapsed,
+    required this.expand,
+    required super.child,
+  });
+
+  final bool collapsed;
+  final VoidCallback expand;
+
+  static AppDockCollapseScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppDockCollapseScope>();
+
+  @override
+  bool updateShouldNotify(AppDockCollapseScope oldWidget) =>
+      collapsed != oldWidget.collapsed;
+}
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({
     required this.navigationShell,
     required this.isTabRoot,
+    this.enableDockCollapse,
     super.key,
   });
+
+  /// Wave 1 gate: `false` so existing baseline shell tests and screenshots see
+  /// zero layout change; flipped to `true` in Wave 1.9 (D5).
+  static const bool defaultEnableDockCollapse = false;
+
   final StatefulNavigationShell navigationShell;
   final bool isTabRoot;
+  final bool? enableDockCollapse;
 
   @override
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends ConsumerState<AppShell>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   bool toolsOpen = false;
   late final AppLifecycleListener _lifecycle;
 
@@ -45,12 +74,22 @@ class _AppShellState extends ConsumerState<AppShell>
   final _stackKey = GlobalKey();
   final _barKey = GlobalKey();
   final _dockKey = GlobalKey();
+  final _bottomChromeKey = GlobalKey();
   late final _flight = AnimationController(vsync: this);
+  late final _dockCollapseAnim = AnimationController.unbounded(
+    value: 0,
+    vsync: this,
+  );
   Rect? _from;
   Rect? _to;
   bool _toDock = false;
   bool _wide = false;
   bool _hasMusic = false;
+
+  bool _dockCollapsed = false;
+  double _dockScrollDelta = 0;
+  bool _lastHasBottomChrome = false;
+  bool _obstructionScheduled = false;
 
   Rect? _rectOf(GlobalKey key) {
     final box = key.currentContext?.findRenderObject();
@@ -67,9 +106,73 @@ class _AppShellState extends ConsumerState<AppShell>
           AppCurves.standard.transform(_flight.value),
         );
 
+  void _scheduleObstructionUpdate({required bool hasBottomChrome}) {
+    _lastHasBottomChrome = hasBottomChrome;
+    if (_obstructionScheduled) return;
+    _obstructionScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _obstructionScheduled = false;
+      if (!mounted) return;
+      _measureAndPublishObstruction();
+    });
+  }
+
+  void _onCollapseTick() {
+    _scheduleObstructionUpdate(hasBottomChrome: _lastHasBottomChrome);
+  }
+
+  void _measureAndPublishObstruction() {
+    var next = 0.0;
+    if (_lastHasBottomChrome) {
+      final box = _bottomChromeKey.currentContext?.findRenderObject();
+      if (box is RenderBox && box.hasSize) {
+        next = math.max(0.0, box.size.height);
+      }
+    }
+    final current = AppTokens.bottomChromeObstruction.value;
+    if (next == 0.0 ? current != 0.0 : (current - next).abs() > 0.5) {
+      AppTokens.bottomChromeObstruction.value = next;
+    }
+  }
+
+  void _setDockCollapsed(bool next, {bool animate = true}) {
+    _dockScrollDelta = 0;
+    if (_dockCollapsed == next) return;
+    setState(() => _dockCollapsed = next);
+    if (!animate) {
+      _dockCollapseAnim.stop();
+      _dockCollapseAnim.value = next ? 1.0 : 0.0;
+      return;
+    }
+    unawaited(
+      _dockCollapseAnim.springTo(
+        context,
+        next ? 1.0 : 0.0,
+        spring: AppSprings.snappy,
+      ),
+    );
+  }
+
+  void _expandDock() => _setDockCollapsed(false);
+
   @override
   void didUpdateWidget(AppShell oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final branchChanged =
+        oldWidget.navigationShell.currentIndex !=
+        widget.navigationShell.currentIndex;
+    final canCollapse =
+        widget.isTabRoot &&
+        (widget.enableDockCollapse ?? AppShell.defaultEnableDockCollapse);
+    if (branchChanged || !canCollapse) {
+      _dockScrollDelta = 0;
+      if (_dockCollapsed) {
+        _dockCollapsed = false;
+        _dockCollapseAnim.stop();
+        _dockCollapseAnim.value = 0;
+      }
+    }
+
     final wasDocked = oldWidget.navigationShell.currentIndex != _musicBranch;
     final docked = widget.navigationShell.currentIndex != _musicBranch;
     if (wasDocked == docked || !_wide || !_hasMusic) return;
@@ -157,6 +260,7 @@ class _AppShellState extends ConsumerState<AppShell>
   @override
   void initState() {
     super.initState();
+    _dockCollapseAnim.addListener(_onCollapseTick);
     _lifecycle = AppLifecycleListener(
       onResume: () {
         ref
@@ -168,6 +272,10 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   void dispose() {
+    AppTokens.bottomChromeObstruction.value = 0;
+    _dockCollapseAnim
+      ..removeListener(_onCollapseTick)
+      ..dispose();
     _lifecycle.dispose();
     _flight.dispose();
     super.dispose();
@@ -194,8 +302,11 @@ class _AppShellState extends ConsumerState<AppShell>
   void _select(int branch) {
     // A navigation tap never resets the branch's saved query/scroll/route.
     if (branch != widget.navigationShell.currentIndex) {
+      _setDockCollapsed(false);
+      unawaited(AppHaptics.selection(context));
       widget.navigationShell.goBranch(branch);
     } else if (widget.isTabRoot) {
+      _setDockCollapsed(false);
       _scrollToTop();
     }
   }
@@ -241,6 +352,130 @@ class _AppShellState extends ConsumerState<AppShell>
     }
   }
 
+  bool _onBodyScroll(
+    ScrollNotification notification, {
+    required bool canCollapse,
+  }) {
+    if (!canCollapse) return false;
+    if (notification.depth != 0) return false;
+    final metrics = notification.metrics;
+    if (metrics.axis != Axis.vertical) return false;
+
+    final pixels = metrics.pixels;
+    final minExtent = metrics.minScrollExtent;
+    if (pixels <= minExtent + 12) {
+      _dockScrollDelta = 0;
+      if (_dockCollapsed) _setDockCollapsed(false);
+      return false;
+    }
+
+    if (notification is ScrollUpdateNotification) {
+      final rawDelta = notification.scrollDelta ?? 0;
+      if (rawDelta == 0) return false;
+      final prevPixels = pixels - rawDelta;
+      // Clamp both endpoints to [minExtent, maxScrollExtent] so neither
+      // overscroll stretch nor rubber-band snap-back counts as user travel.
+      final clampedPrev = prevPixels.clamp(minExtent, metrics.maxScrollExtent);
+      final clampedCurr = pixels.clamp(minExtent, metrics.maxScrollExtent);
+      final delta = clampedCurr - clampedPrev;
+      if (delta > 0) {
+        if (_dockScrollDelta < 0) _dockScrollDelta = 0;
+        _dockScrollDelta += delta;
+        if (!_dockCollapsed &&
+            clampedCurr > minExtent + 24 &&
+            _dockScrollDelta > 24) {
+          _dockScrollDelta = 0;
+          _setDockCollapsed(true);
+        }
+      } else if (delta < 0) {
+        if (_dockScrollDelta > 0) _dockScrollDelta = 0;
+        _dockScrollDelta += delta;
+        if (_dockCollapsed && _dockScrollDelta < -12) {
+          _dockScrollDelta = 0;
+          _setDockCollapsed(false);
+        }
+      }
+    }
+    return false;
+  }
+
+  Widget _buildPhoneBottomChrome({
+    required MediaQueryData mq,
+    required int selected,
+    required bool showDock,
+    required bool showMini,
+    required bool dockCollapsed,
+  }) {
+    final barHeight = AppGlassNavigation.heightFor(mq.textScaler);
+    return Padding(
+      key: _bottomChromeKey,
+      padding: EdgeInsets.fromLTRB(12, 12, 12, mq.padding.bottom + 8),
+      // The slot's height is loose: as tall as the dock only.
+      child: Align(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: AnimatedBuilder(
+            animation: _dockCollapseAnim,
+            builder: (context, _) {
+              final rawT = _dockCollapseAnim.value;
+              final p = rawT.clamp(0.0, 1.0);
+              final settledCollapsed =
+                  dockCollapsed &&
+                  !_dockCollapseAnim.isAnimating &&
+                  (rawT - 1.0).abs() < 0.002;
+              final showStackedMini =
+                  showMini && (!showDock || !settledCollapsed);
+              final collapseStackedMini = showMini && showDock && p > 0;
+
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (showStackedMini)
+                    collapseStackedMini
+                        ? ClipRect(
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              heightFactor: (1.0 - p).clamp(0.0, 1.0),
+                              child: Opacity(
+                                opacity: (1.0 - p * 2.0).clamp(0.0, 1.0),
+                                child: const Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    MusicMiniPlayer(),
+                                    SizedBox(height: 10),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          )
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const MusicMiniPlayer(),
+                              if (showDock) const SizedBox(height: 10),
+                            ],
+                          ),
+                  if (showDock)
+                    AppGlassNavigation(
+                      selected: selected,
+                      onSelect: _select,
+                      onTools: _tools,
+                      collapsed: dockCollapsed,
+                      onExpand: _expandDock,
+                      inlineAccessory: showMini
+                          ? _InlineMiniPlayer(height: barHeight)
+                          : null,
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(calendarFollowSelectionProvider);
@@ -256,9 +491,11 @@ class _AppShellState extends ConsumerState<AppShell>
           ..showSnackBar(SnackBar(content: Text(message)));
       },
     );
+    final routeIsCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 840;
+        final wide = constraints.maxWidth >= AppTokens.expanded;
         ref.watch(calendarReminderBootstrapProvider);
         final hasMusic = ref.watch(
           musicAudioHandlerProvider.select(
@@ -275,9 +512,25 @@ class _AppShellState extends ConsumerState<AppShell>
         final showMini = !wide && hasMusic && !typing;
         final showBar = wide && hasMusic && selected == _musicBranch;
         final showRailPlayer = wide && hasMusic && selected != _musicBranch;
+        final canCollapseDock =
+            showDock &&
+            (widget.enableDockCollapse ?? AppShell.defaultEnableDockCollapse);
+        if (!canCollapseDock && _dockCollapsed) {
+          _dockCollapsed = false;
+          _dockScrollDelta = 0;
+          _dockCollapseAnim.stop();
+          _dockCollapseAnim.value = 0;
+        }
+        final dockCollapsed = canCollapseDock && _dockCollapsed;
+
         _wide = wide;
         _hasMusic = hasMusic;
         final flying = _from != null;
+
+        _scheduleObstructionUpdate(
+          hasBottomChrome: (showDock || showMini || showBar) && routeIsCurrent,
+        );
+
         // On a keyboard: ⌘F / Ctrl+F searches, ⌘1–5 / Ctrl+1–5 picks a
         // section, as the dock or the rail would, and ⌘→ / ⌘← (Ctrl on
         // other systems) change song, as desktop players do. A text field
@@ -330,97 +583,80 @@ class _AppShellState extends ConsumerState<AppShell>
                 if (!didPop) _select(0);
               },
               child: CalendarReminderListener(
-                child: AppBackdrop(
-                  child: Stack(
-                    key: _stackKey,
-                    fit: StackFit.expand,
-                    children: [
-                      Scaffold(
-                        backgroundColor: Colors.transparent,
-                        // Nested branch Scaffolds own the keyboard resize; never subtract it twice.
-                        resizeToAvoidBottomInset: false,
-                        // The body runs under the dock, and the Scaffold hands it the
-                        // dock's height as bottom padding. Always on: switching it would
-                        // rebuild the body.
-                        extendBody: true,
-                        // Here rather than over the body, so a SnackBar sits above it.
-                        bottomNavigationBar: showDock || showMini
-                            ? Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  12,
-                                  12,
-                                  12,
-                                  mq.padding.bottom + 8,
-                                ),
-                                // The slot's height is loose: as tall as the dock only.
-                                child: Align(
-                                  heightFactor: 1,
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 520,
-                                    ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (showMini) const MusicMiniPlayer(),
-                                        if (showMini && showDock)
-                                          const SizedBox(height: 10),
-                                        if (showDock)
-                                          AppGlassNavigation(
-                                            selected: selected,
-                                            onSelect: _select,
-                                            onTools: _tools,
-                                          ),
-                                      ],
-                                    ),
+                child: AppDockCollapseScope(
+                  collapsed: dockCollapsed,
+                  expand: _expandDock,
+                  child: AppBackdrop(
+                    child: Stack(
+                      key: _stackKey,
+                      fit: StackFit.expand,
+                      children: [
+                        Scaffold(
+                          backgroundColor: Colors.transparent,
+                          // Nested branch Scaffolds own the keyboard resize; never subtract it twice.
+                          resizeToAvoidBottomInset: false,
+                          // The body runs under the dock, and the Scaffold hands it the
+                          // dock's height as bottom padding. Always on: switching it would
+                          // rebuild the body.
+                          extendBody: true,
+                          // Here rather than over the body, so a SnackBar sits above it.
+                          bottomNavigationBar: showDock || showMini
+                              ? _buildPhoneBottomChrome(
+                                  mq: mq,
+                                  selected: selected,
+                                  showDock: showDock,
+                                  showMini: showMini,
+                                  dockCollapsed: dockCollapsed,
+                                )
+                              : showBar
+                              ? Padding(
+                                  key: _bottomChromeKey,
+                                  padding: EdgeInsets.fromLTRB(
+                                    12,
+                                    0,
+                                    12,
+                                    mq.padding.bottom + 12,
                                   ),
+                                  child: Opacity(
+                                    opacity: flying && !_toDock ? 0 : 1,
+                                    child: MusicPlayerBar(key: _barKey),
+                                  ),
+                                )
+                              : null,
+                          // On a wide window the rail and the page end above the player
+                          // bar instead of running under it.
+                          body: Builder(
+                            builder: (context) => Padding(
+                              padding: EdgeInsets.only(
+                                bottom: showBar
+                                    ? MediaQuery.paddingOf(context).bottom
+                                    : 0,
+                              ),
+                              child: MediaQuery.removePadding(
+                                context: context,
+                                removeBottom: showBar,
+                                child: _body(
+                                  context,
+                                  wide,
+                                  selected,
+                                  showDock,
+                                  showMini,
+                                  canCollapseDock: canCollapseDock,
+                                  dockCollapsed: dockCollapsed,
+                                  railPlayer: !showRailPlayer
+                                      ? null
+                                      : Opacity(
+                                          opacity: flying && _toDock ? 0 : 1,
+                                          child: MusicDockPlayer(key: _dockKey),
+                                        ),
                                 ),
-                              )
-                            : showBar
-                            ? Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  12,
-                                  0,
-                                  12,
-                                  mq.padding.bottom + 12,
-                                ),
-                                child: Opacity(
-                                  opacity: flying && !_toDock ? 0 : 1,
-                                  child: MusicPlayerBar(key: _barKey),
-                                ),
-                              )
-                            : null,
-                        // On a wide window the rail and the page end above the player
-                        // bar instead of running under it.
-                        body: Builder(
-                          builder: (context) => Padding(
-                            padding: EdgeInsets.only(
-                              bottom: showBar
-                                  ? MediaQuery.paddingOf(context).bottom
-                                  : 0,
-                            ),
-                            child: MediaQuery.removePadding(
-                              context: context,
-                              removeBottom: showBar,
-                              child: _body(
-                                context,
-                                wide,
-                                selected,
-                                showDock,
-                                showMini,
-                                railPlayer: !showRailPlayer
-                                    ? null
-                                    : Opacity(
-                                        opacity: flying && _toDock ? 0 : 1,
-                                        child: MusicDockPlayer(key: _dockKey),
-                                      ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                      if (flying) _flightCard(),
-                    ],
+                        if (flying) _flightCard(),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -437,10 +673,17 @@ class _AppShellState extends ConsumerState<AppShell>
     int selected,
     bool showDock,
     bool showMini, {
+    required bool canCollapseDock,
+    required bool dockCollapsed,
     Widget? railPlayer,
   }) {
     final mq = MediaQuery.of(context);
     final barHeight = AppGlassNavigation.heightFor(mq.textScaler);
+    final bottomEdgeExtent =
+        mq.padding.bottom +
+        (showDock ? barHeight : 0) +
+        (showMini && !(showDock && dockCollapsed) ? 72 : 0) +
+        40;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -477,35 +720,22 @@ class _AppShellState extends ConsumerState<AppShell>
             child: Stack(
               fit: StackFit.expand,
               children: [
-                widget.navigationShell,
-                // A subtle edge fade under the bar, not an opaque footer.
+                NotificationListener<ScrollNotification>(
+                  onNotification: (notification) =>
+                      _onBodyScroll(notification, canCollapse: canCollapseDock),
+                  child: widget.navigationShell,
+                ),
+                // A subtle edge veil under the bar, not an opaque footer.
                 if (showDock || showMini)
                   Positioned(
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    height:
-                        mq.padding.bottom +
-                        (showDock ? barHeight : 0) +
-                        (showMini ? 72 : 0) +
-                        40,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Theme.of(
-                                context,
-                              ).scaffoldBackgroundColor.withValues(alpha: 0),
-                              Theme.of(
-                                context,
-                              ).scaffoldBackgroundColor.withValues(alpha: .72),
-                            ],
-                          ),
-                        ),
-                      ),
+                    height: bottomEdgeExtent,
+                    child: AppScrollEdge(
+                      side: AppScrollEdgeSide.bottom,
+                      extent: bottomEdgeExtent,
+                      visible: true,
                     ),
                   ),
               ],
@@ -513,6 +743,108 @@ class _AppShellState extends ConsumerState<AppShell>
           ),
         ),
       ],
+    );
+  }
+}
+
+class _InlineMiniPlayer extends ConsumerWidget {
+  const _InlineMiniPlayer({required this.height});
+
+  final double height;
+
+  static const _fling = 300.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final handler = ref.watch(musicAudioHandlerProvider);
+    final track = handler.current;
+    if (track == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final duration = handler.duration.inMilliseconds;
+    void open() => unawaited(context.push('/music/player'));
+
+    return Semantics(
+      container: true,
+      label: '正在播放：${track.title}',
+      child: GestureDetector(
+        onVerticalDragEnd: (details) {
+          if ((details.primaryVelocity ?? 0) < -_fling) open();
+        },
+        onHorizontalDragEnd: (details) {
+          final velocity = details.primaryVelocity ?? 0;
+          if (velocity < -_fling) unawaited(handler.skipToNext());
+          if (velocity > _fling) unawaited(handler.skipToPrevious());
+        },
+        child: SizedBox(
+          height: height,
+          child: MusicPlayerSurface(
+            members: track.members,
+            radius: height / 2,
+            child: AppPressable(
+              onTap: open,
+              shape: AppShape.pill,
+              pressScale: 0.98,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 180;
+                  final coverSize = compact ? 30.0 : 36.0;
+                  final ink =
+                      DefaultTextStyle.of(context).style.color ??
+                      theme.colorScheme.onSurface;
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(compact ? 8 : 10, 0, 4, 0),
+                    child: Row(
+                      children: [
+                        if (constraints.maxWidth >= 120) ...[
+                          MusicCover(
+                            members: track.members,
+                            size: coverSize,
+                            radius: coverSize / 2,
+                          ),
+                          SizedBox(width: compact ? 6 : 10),
+                        ],
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                track.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: ink,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(2),
+                                child: LinearProgressIndicator(
+                                  value: duration == 0
+                                      ? 0
+                                      : (handler.position.inMilliseconds /
+                                                duration)
+                                            .clamp(0.0, 1.0),
+                                  minHeight: 2,
+                                  backgroundColor: ink.withValues(alpha: .16),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        MusicPlayButton(handler: handler, size: 28),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
