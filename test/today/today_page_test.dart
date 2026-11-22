@@ -10,14 +10,20 @@ import 'package:asasfans_next/features/calendar/domain/calendar_event.dart';
 import 'package:asasfans_next/features/calendar/presentation/calendar_page.dart';
 import 'package:asasfans_next/features/content/application/content_providers.dart';
 import 'package:asasfans_next/features/content/domain/community_video_repository.dart';
+import 'package:asasfans_next/features/content/domain/dynamic_repository.dart';
 import 'package:asasfans_next/features/content/domain/fanart_repository.dart';
 import 'package:asasfans_next/features/content/presentation/video_card.dart';
 import 'package:asasfans_next/features/content/presentation/fanart_card.dart';
 import 'package:asasfans_next/features/music/application/music_providers.dart';
 import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
+import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/features/today/application/today_providers.dart';
 import 'package:asasfans_next/features/today/presentation/today_page.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
+import 'package:asasfans_next/shared/widgets/app_page_bar.dart';
+import 'package:asasfans_next/shared/widgets/app_states.dart';
+import 'package:asasfans_next/shared/widgets/feed_scroll_view.dart';
+import 'package:asasfans_next/shared/widgets/glass/app_glass_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:asasfans_next/features/preferences/domain/app_preferences.dart';
@@ -93,6 +99,9 @@ Widget _host(
   _Calendar calendar, {
   DateTime Function()? clock,
   Future<List<FanartItem>> Function()? fanartLoader,
+  Future<List<CommunityVideo>> Function()? clipsLoader,
+  Future<List<DynamicPost>> Function()? historyLoader,
+  Future<MusicCatalog> Function()? musicLoader,
   double scale = 1,
   AppPreferences preferences = const AppPreferences(),
 }) {
@@ -100,6 +109,10 @@ Widget _host(
     routes: [
       GoRoute(path: '/', builder: (_, _) => const TodayPage()),
       GoRoute(path: '/calendar', builder: (_, _) => const CalendarPage()),
+      GoRoute(
+        path: '/search',
+        builder: (_, _) => const Scaffold(body: Text('搜索页')),
+      ),
     ],
   );
   addTearDown(router.dispose);
@@ -114,9 +127,16 @@ Widget _host(
       todayFanartProvider.overrideWith(
         (ref) async => fanartLoader == null ? [_fanart] : await fanartLoader(),
       ),
-      todayClipsProvider.overrideWith((ref) async => [_clip]),
-      onThisDayProvider.overrideWith((ref) async => []),
-      musicCatalogProvider.overrideWith((ref) async => const MusicCatalog([])),
+      todayClipsProvider.overrideWith(
+        (ref) async => clipsLoader == null ? [_clip] : await clipsLoader(),
+      ),
+      onThisDayProvider.overrideWith(
+        (ref) async => historyLoader == null ? [] : await historyLoader(),
+      ),
+      musicCatalogProvider.overrideWith(
+        (ref) async =>
+            musicLoader == null ? const MusicCatalog([]) : await musicLoader(),
+      ),
     ],
     child: MaterialApp.router(
       routerConfig: router,
@@ -352,19 +372,17 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final refreshButton = find.descendant(
-        of: find.byTooltip('刷新今日'),
-        matching: find.byType(TextButton),
+      final refreshButton = find.byWidgetPredicate(
+        (w) => w is AppGlassButton && w.tooltip == '刷新今日',
       );
-      await tester.tap(refreshButton);
+      await tester.tap(find.byTooltip('刷新今日'));
       await tester.pump();
-      // byTooltip matches the Tooltip, not the button it wraps.
-      expect(tester.widget<TextButton>(refreshButton).onPressed, isNull);
+      expect(tester.widget<AppGlassButton>(refreshButton).onPressed, isNull);
       expect(calls, 2);
       expect(calendar.forced.where((forced) => forced), hasLength(1));
       pending.complete([_fanart]);
       await tester.pumpAndSettle();
-      expect(tester.widget<TextButton>(refreshButton).onPressed, isNotNull);
+      expect(tester.widget<AppGlassButton>(refreshButton).onPressed, isNotNull);
     },
   );
 
@@ -488,4 +506,270 @@ void main() {
     await top.up();
     await tester.pumpAndSettle();
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets(
+    'root app bar reveals compact title on scroll and keeps actions reachable',
+    (tester) async {
+      _size(tester, const Size(390, 700));
+      final calendar = _Calendar()
+        ..items = [_event('今日歌会', 21), _event('今日杂谈', 21)];
+      await tester.pumpWidget(_host(calendar));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppPageBar), findsOneWidget);
+      expect(find.byTooltip('搜索'), findsOneWidget);
+      expect(find.byTooltip('应用内更新'), findsOneWidget);
+      expect(find.byTooltip('刷新今日'), findsOneWidget);
+
+      Opacity barTitleOpacity() => tester.widget<Opacity>(
+        find
+            .ancestor(
+              of: find.text('9月21日 星期一'),
+              matching: find.byType(Opacity),
+            )
+            .first,
+      );
+      expect(barTitleOpacity().opacity, 0.0);
+
+      final scroll = tester.state<ScrollableState>(
+        find
+            .descendant(
+              of: find.byKey(const PageStorageKey('today-scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      scroll.position.jumpTo(120);
+      await tester.pump();
+      expect(barTitleOpacity().opacity, 1.0);
+
+      // Floating actions stay pinned and tappable at any scroll offset.
+      expect(find.byTooltip('搜索').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('应用内更新').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('刷新今日').hitTestable(), findsOneWidget);
+      await tester.tap(find.byTooltip('搜索'));
+      await tester.pumpAndSettle();
+      expect(find.text('搜索页'), findsOneWidget);
+    },
+  );
+
+  testWidgets('initial loading renders shaped skeletons for each section', (
+    tester,
+  ) async {
+    _size(tester, const Size(390, 2400));
+    final scheduleCompleter = Completer<CalendarSnapshot>();
+    final fanartCompleter = Completer<List<FanartItem>>();
+    final clipsCompleter = Completer<List<CommunityVideo>>();
+    final historyCompleter = Completer<List<DynamicPost>>();
+    final musicCompleter = Completer<MusicCatalog>();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...offlineLibrary(),
+          offlinePreferences(const AppPreferences()),
+          currentTimeProvider.overrideWithValue(
+            () => DateTime(2026, 9, 21, 12).toUtc(),
+          ),
+          calendarRepositoryProvider.overrideWithValue(_Calendar()),
+          todayScheduleProvider.overrideWith((ref) => scheduleCompleter.future),
+          todayWeekProvider.overrideWith((ref) async => const []),
+          followedLivesProvider.overrideWith((ref) async => const []),
+          todayFanartProvider.overrideWith((ref) => fanartCompleter.future),
+          todayClipsProvider.overrideWith((ref) => clipsCompleter.future),
+          onThisDayProvider.overrideWith((ref) => historyCompleter.future),
+          musicCatalogProvider.overrideWith((ref) => musicCompleter.future),
+        ],
+        child: const MaterialApp(home: TodayPage()),
+      ),
+    );
+    await tester.pump();
+
+    final variants = [
+      for (final loading in tester.widgetList<AppLoading>(
+        find.byType(AppLoading),
+      ))
+        loading.variant,
+    ];
+    expect(variants, contains(AppLoadingVariant.list));
+    expect(variants, contains(AppLoadingVariant.cards));
+    expect(variants, contains(AppLoadingVariant.masonry));
+    expect(variants, isNot(contains(AppLoadingVariant.spinner)));
+  });
+
+  testWidgets(
+    'pull-to-refresh failure keeps loaded schedule, music, fanart, clips and history visible with retry banner',
+    (tester) async {
+      _size(tester, const Size(1280, 1400));
+      var offline = false;
+      var round = 1;
+      final calendar = _Calendar()..items = [_event('今日歌会', 21)];
+      MusicTrack song(String id, String title) => MusicTrack(
+        id: id,
+        date: DateTime(2026, 9, 21),
+        title: title,
+        members: const ['嘉然'],
+        duration: const Duration(minutes: 4),
+        status: '完整',
+      );
+      DynamicPost historyPost(String text) => DynamicPost(
+        identity: ContentIdentity(
+          source: ContentSource.bilibiliDynamic,
+          value: 'hist-$round',
+        ),
+        member: const DynamicMember(id: 'uid:1', name: '嘉然今天吃什么'),
+        type: DynamicType.text,
+        text: text,
+        images: const [],
+        publishedAt: DateTime.utc(2023, 9, 21, 10),
+      );
+
+      await tester.pumpWidget(
+        _host(
+          calendar,
+          fanartLoader: () async {
+            if (offline) throw const ApiFailure(ApiFailureKind.offline);
+            return [
+              FanartItem(
+                identity: ContentIdentity(
+                  source: ContentSource.doubanTopic,
+                  value: 'fanart-$round',
+                ),
+                text: round == 1 ? '最新二创正文' : '刷新后二创正文',
+                authorName: '作者',
+                authorUid: '1',
+                images: const [],
+                kind: FanartKind.fanart,
+                contentType: FanartContentType.text,
+                category: FanartCategory.normal,
+                characterTags: const [],
+              ),
+            ];
+          },
+          clipsLoader: () async {
+            if (offline) throw const ApiFailure(ApiFailureKind.offline);
+            return [
+              CommunityVideo(
+                identity: ContentIdentity(
+                  source: ContentSource.bilibiliVideo,
+                  value: 'BV1xx$round',
+                ),
+                title: round == 1 ? '最新切片标题' : '刷新后切片标题',
+                creatorName: '切片作者',
+                creatorId: '2',
+              ),
+            ];
+          },
+          historyLoader: () async {
+            if (offline) throw const ApiFailure(ApiFailureKind.offline);
+            return [historyPost(round == 1 ? '往年今日正文' : '刷新后往年正文')];
+          },
+          musicLoader: () async {
+            if (offline) throw const ApiFailure(ApiFailureKind.offline);
+            return MusicCatalog([
+              song('100$round', round == 1 ? '小幸运歌回' : '刷新后新歌'),
+            ]);
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('今日歌会'), findsOneWidget);
+      expect(find.text('往年今日正文'), findsOneWidget);
+      expect(find.text('小幸运歌回'), findsOneWidget);
+      expect(find.text('最新切片标题'), findsOneWidget);
+      expect(find.text('最新二创正文'), findsOneWidget);
+      expect(find.byType(FeedStaleNotice), findsNothing);
+
+      // Simulate going offline and pulling down to refresh past RefreshIndicator threshold.
+      offline = true;
+      calendar.failure = const ApiFailure(ApiFailureKind.offline);
+      await tester.drag(
+        find.byKey(const PageStorageKey('today-scroll')),
+        const Offset(0, 520),
+      );
+      await tester.pumpAndSettle();
+
+      // All previously rendered sections remain on screen.
+      expect(find.text('今日歌会'), findsOneWidget);
+      expect(find.text('往年今日正文'), findsOneWidget);
+      expect(find.text('小幸运歌回'), findsOneWidget);
+      expect(find.text('最新切片标题'), findsOneWidget);
+      expect(find.text('最新二创正文'), findsOneWidget);
+      expect(find.byType(AppError), findsNothing);
+      expect(find.byType(FeedStaleNotice), findsOneWidget);
+      expect(find.textContaining('刷新失败'), findsOneWidget);
+      expect(find.textContaining('网络连接失败'), findsOneWidget);
+
+      // Network recovers and user taps retry on the banner.
+      offline = false;
+      round = 2;
+      calendar
+        ..failure = null
+        ..items = [_event('刷新后歌会', 21)];
+      await tester.tap(
+        find.descendant(
+          of: find.byType(FeedStaleNotice),
+          matching: find.widgetWithText(AppButton, '重试'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FeedStaleNotice), findsNothing);
+      expect(find.text('刷新后歌会'), findsOneWidget);
+      expect(find.text('刷新后往年正文'), findsOneWidget);
+      expect(find.text('刷新后新歌'), findsOneWidget);
+      expect(find.text('刷新后切片标题'), findsOneWidget);
+      expect(find.text('刷新后二创正文'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'foreground resume auto-refresh failure preserves schedule and sections',
+    (tester) async {
+      _size(tester, const Size(1280, 1400));
+      var now = DateTime(2026, 9, 21, 12).toUtc();
+      var offline = false;
+      final calendar = _Calendar()..items = [_event('今日歌会', 21)];
+      await tester.pumpWidget(
+        _host(
+          calendar,
+          clock: () => now,
+          fanartLoader: () async {
+            if (offline) throw const ApiFailure(ApiFailureKind.offline);
+            return [_fanart];
+          },
+          clipsLoader: () async {
+            if (offline) throw const ApiFailure(ApiFailureKind.offline);
+            return [_clip];
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('今日歌会'), findsOneWidget);
+      expect(find.text('最新切片标题'), findsOneWidget);
+      expect(find.text('最新二创正文'), findsOneWidget);
+
+      offline = true;
+      calendar.failure = const ApiFailure(ApiFailureKind.offline);
+      now = now.add(const Duration(minutes: 6));
+      for (final state in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.text('今日歌会'), findsOneWidget);
+      expect(find.text('最新切片标题'), findsOneWidget);
+      expect(find.text('最新二创正文'), findsOneWidget);
+      expect(find.byType(AppError), findsNothing);
+      expect(find.byType(FeedStaleNotice), findsOneWidget);
+    },
+  );
 }

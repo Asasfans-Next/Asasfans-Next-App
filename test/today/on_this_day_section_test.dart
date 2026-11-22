@@ -10,6 +10,7 @@ import 'package:asasfans_next/features/content/domain/dynamic_repository.dart';
 import 'package:asasfans_next/core/time/local_date_provider.dart';
 import 'package:asasfans_next/features/today/presentation/on_this_day_section.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
+import 'package:asasfans_next/shared/widgets/feed_scroll_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,8 +27,8 @@ DynamicPost _post(String id, {String text = '往年正文'}) => DynamicPost(
 class _StubRepository implements DynamicRepository {
   _StubRepository({this.posts = const [], this.failure});
 
-  final List<DynamicPost> posts;
-  final ApiFailure? failure;
+  List<DynamicPost> posts;
+  ApiFailure? failure;
   int calls = 0;
 
   @override
@@ -195,5 +196,34 @@ void main() {
 
     expect(find.text('往年今天还没有记录'), findsOneWidget);
     expect(find.text('重试'), findsNothing);
+  });
+
+  testWidgets('a failed refresh retains loaded history cards with stale notice', (
+    tester,
+  ) async {
+    final repository = _StubRepository(posts: [_post('1', text: '往年保留正文')]);
+    await tester.pumpWidget(_app(repository));
+    await tester.pumpAndSettle();
+    expect(find.text('往年保留正文'), findsOneWidget);
+    expect(find.byType(FeedStaleNotice), findsNothing);
+
+    repository.failure = const ApiFailure(ApiFailureKind.offline);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(OnThisDaySection)),
+    );
+    container.invalidate(onThisDayProvider);
+    await tester.pumpAndSettle();
+
+    expect(find.text('往年保留正文'), findsOneWidget);
+    expect(find.byType(FeedStaleNotice), findsOneWidget);
+
+    repository
+      ..failure = null
+      ..posts = [_post('2', text: '刷新后历史正文')];
+    await tester.tap(find.widgetWithText(AppButton, '重试'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FeedStaleNotice), findsNothing);
+    expect(find.text('刷新后历史正文'), findsOneWidget);
   });
 }

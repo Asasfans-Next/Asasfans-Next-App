@@ -16,14 +16,18 @@ import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/feed_scroll_view.dart';
 import '../../../shared/widgets/resume_when_visible.dart';
 import '../../../shared/widgets/sliver_content_masonry.dart';
-import '../../../shared/widgets/retry_button.dart';
 import '../../calendar/application/calendar_providers.dart';
 import '../../calendar/domain/calendar_agenda.dart';
+import '../../calendar/domain/calendar_event.dart';
 import '../../../shared/widgets/page_heading.dart';
 import '../../calendar/presentation/calendar_event_widgets.dart';
+import '../../content/application/content_providers.dart';
 import '../../content/presentation/video_card.dart';
 import '../../content/domain/fanart_repository.dart';
 import '../../content/presentation/fanart_card.dart';
@@ -80,6 +84,17 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
     }
   }
 
+  Future<void> _retryStale() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    _lastRefresh = ref.read(currentTimeProvider)();
+    try {
+      await ref.read(retryFailedTodayProvider)();
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
   /// Opens the calendar on [picked], or on today (with no selection of its
   /// own, so it keeps following the date) when nothing else was picked.
   void _calendar([DateTime? picked]) {
@@ -108,111 +123,145 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
     final history = settings.shows(HomeSection.history);
     final music = settings.shows(HomeSection.music);
     final day = ref.watch(localDateProvider);
+    final dateTitle =
+        '${day.month}月${day.day}日 星期${'一二三四五六日'[day.weekday - 1]}';
     final heading = RootHeading(
-      title: '${day.month}月${day.day}日 星期${'一二三四五六日'[day.weekday - 1]}',
+      title: dateTitle,
       subtitle: _TodaySummary(day: day, calendar: calendar),
-      actions: [
-        AppButton.icon(
-          tooltip: '搜索',
-          onPressed: () => context.push('/search'),
-          icon: const Icon(AppIcons.search),
-        ),
-        const UpdatesBellButton(),
-        AppButton.icon(
-          tooltip: '刷新今日',
-          onPressed: _refreshing ? null : () => _refresh(true),
-          icon: _refreshing
-              ? const AppLoading.inline(size: 20)
-              : const Icon(AppIcons.refresh),
-        ),
-      ],
+      actions: const [],
+      fadeOutOnScroll: true,
     );
     return Scaffold(
       // The shell's backdrop shows through the main pages.
       backgroundColor: Colors.transparent,
-      body: RefreshIndicator(
-        onRefresh: () => _refresh(true),
-        edgeOffset: MediaQuery.paddingOf(context).top,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final padding = MediaQuery.paddingOf(context);
-            // The page starts where every page starts, and stops growing
-            // at a readable width instead of centring itself.
-            final width = math.min(constraints.maxWidth, AppTokens.pageWidth);
-            final gutter = AppTokens.gutter(constraints.maxWidth);
-            final edge = EdgeInsets.fromLTRB(
-              gutter,
-              0,
-              math.max(gutter, constraints.maxWidth - width + gutter),
-              0,
-            );
-            const gap = EdgeInsets.only(top: AppTokens.sectionGap - 8);
-            Widget box(Widget child, {bool spaced = true}) =>
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: edge + (spaced ? gap : EdgeInsets.zero),
-                    child: child,
-                  ),
+      extendBodyBehindAppBar: true,
+      appBar: AppPageBar.root(
+        title: Text(dateTitle),
+        floatingGlass: true,
+        actions: [
+          AppButton.icon(
+            tooltip: '搜索',
+            onPressed: () => context.push('/search'),
+            icon: const Icon(AppIcons.search),
+          ),
+          const UpdatesBellButton(),
+          AppButton.icon(
+            tooltip: '刷新今日',
+            onPressed: _refreshing ? null : () => _refresh(true),
+            icon: _refreshing
+                ? const AppLoading.inline(size: 20)
+                : const Icon(AppIcons.refresh),
+          ),
+        ],
+      ),
+      body: Builder(
+        builder: (context) {
+          final insets = pageInsets(context);
+          return RefreshIndicator(
+            onRefresh: () => _refresh(true),
+            edgeOffset: MediaQuery.paddingOf(context).top,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // The page starts where every page starts, and stops growing
+                // at a readable width instead of centring itself.
+                final width = math.min(
+                  constraints.maxWidth,
+                  AppTokens.pageWidth,
                 );
-            return CustomScrollView(
-              key: const PageStorageKey('today-scroll'),
-              physics: const _SettleAtEndsPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
-              ),
-              slivers: [
-                SliverToBoxAdapter(child: SizedBox(height: padding.top + 16)),
-                box(AppEntrance(child: heading), spaced: false),
-                box(const AnnouncementCards(), spaced: false),
-                // What today holds, as a compact card at the top: a few
-                // lines, never a column beside the works for the whole page.
-                // Then the one optional task slot, back to where picking
-                // stopped; it spaces itself, so an empty slot adds no gap.
-                box(
-                  AppEntrance(
-                    order: 1,
-                    child: _TopSummary(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (calendar)
-                            _ScheduleSection(day: day, onCalendar: _calendar),
-                          const ContinueBrowsingRow(),
-                        ],
+                final gutter = AppTokens.gutter(constraints.maxWidth);
+                final edge = EdgeInsets.fromLTRB(
+                  gutter,
+                  0,
+                  math.max(gutter, constraints.maxWidth - width + gutter),
+                  0,
+                );
+                const gap = EdgeInsets.only(top: AppTokens.sectionGap - 8);
+                Widget box(Widget child, {bool spaced = true}) =>
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: edge + (spaced ? gap : EdgeInsets.zero),
+                        child: child,
                       ),
-                    ),
+                    );
+                return CustomScrollView(
+                  key: const PageStorageKey('today-scroll'),
+                  physics: const _SettleAtEndsPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
                   ),
-                  spaced: calendar,
-                ),
-                // The rest in the order chosen in settings.
-                for (final section in settings.homeOrder)
-                  if (settings.shows(section))
-                    switch (section) {
-                      HomeSection.history => SliverPadding(
-                        padding: gap,
-                        sliver: SliverToBoxAdapter(
-                          child: OnThisDaySection(inset: edge),
+                  slivers: [
+                    SliverToBoxAdapter(child: SizedBox(height: insets.top)),
+                    box(AppEntrance(child: heading), spaced: false),
+                    box(const AnnouncementCards(), spaced: false),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          math.max(0, edge.left - 16),
+                          0,
+                          math.max(0, edge.right - 16),
+                          0,
+                        ),
+                        child: _TodayStaleBanner(
+                          settings: settings,
+                          onRetry: () => unawaited(_retryStale()),
                         ),
                       ),
-                      HomeSection.music => box(const _MusicSection()),
-                      HomeSection.clips => box(const _ClipsSection()),
-                      HomeSection.fanart => box(const _WorksSection()),
-                      HomeSection.calendar => const SliverToBoxAdapter(),
-                    },
-                // Every module hidden is a choice, not a failure: say so
-                // and point at the setting that undoes it.
-                if (!calendar &&
-                    !history &&
-                    !music &&
-                    !showClips &&
-                    !showFanart)
-                  box(const _AllHidden()),
-                SliverToBoxAdapter(
-                  child: SizedBox(height: padding.bottom + 24),
-                ),
-              ],
-            );
-          },
-        ),
+                    ),
+                    // What today holds, as a compact card at the top: a few
+                    // lines, never a column beside the works for the whole page.
+                    // Then the one optional task slot, back to where picking
+                    // stopped; it spaces itself, so an empty slot adds no gap.
+                    box(
+                      AppEntrance(
+                        order: 1,
+                        child: _TopSummary(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (calendar)
+                                _ScheduleSection(
+                                  day: day,
+                                  onCalendar: _calendar,
+                                ),
+                              const ContinueBrowsingRow(),
+                            ],
+                          ),
+                        ),
+                      ),
+                      spaced: calendar,
+                    ),
+                    // The rest in the order chosen in settings.
+                    for (final section in settings.homeOrder)
+                      if (settings.shows(section))
+                        switch (section) {
+                          HomeSection.history => SliverPadding(
+                            padding: gap,
+                            sliver: SliverToBoxAdapter(
+                              child: OnThisDaySection(
+                                inset: edge,
+                                showStaleNotice: false,
+                              ),
+                            ),
+                          ),
+                          HomeSection.music => box(const _MusicSection()),
+                          HomeSection.clips => box(const _ClipsSection()),
+                          HomeSection.fanart => box(const _WorksSection()),
+                          HomeSection.calendar => const SliverToBoxAdapter(),
+                        },
+                    // Every module hidden is a choice, not a failure: say so
+                    // and point at the setting that undoes it.
+                    if (!calendar &&
+                        !history &&
+                        !music &&
+                        !showClips &&
+                        !showFanart)
+                      box(const _AllHidden()),
+                    SliverToBoxAdapter(child: SizedBox(height: insets.bottom)),
+                  ],
+                );
+              },
+            ),
+          );
+        },
       ),
     );
   }
@@ -382,6 +431,14 @@ class _ScheduleSectionState extends ConsumerState<_ScheduleSection> {
   @override
   Widget build(BuildContext context) {
     final day = widget.day;
+    ref.listen(todayScheduleProvider, (_, next) {
+      if (!next.isLoading &&
+          next.hasValue &&
+          !next.hasError &&
+          !next.requireValue.isStale) {
+        ref.read(todayScheduleRefreshErrorProvider.notifier).state = null;
+      }
+    });
     final schedule = ref.watch(todayScheduleProvider);
     final week = ref.watch(todayWeekProvider).valueOrNull;
     final now = ref.watch(currentTimeProvider)();
@@ -433,6 +490,7 @@ class _ScheduleSectionState extends ConsumerState<_ScheduleSection> {
         : isToday
         ? '今日安排'
         : '${_weekdays[selected.weekday - 1]}安排';
+    final initialLoading = !schedule.hasValue && schedule.isLoading;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -457,72 +515,103 @@ class _ScheduleSectionState extends ConsumerState<_ScheduleSection> {
           onAction: () => widget.onCalendar(_picked),
         ),
         const SizedBox(height: 4),
-        AppCard(
-          padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              CalendarWeekStrip(
-                selected: selected,
-                today: day,
-                events: pool,
-                onSelect: (value) =>
-                    setState(() => _picked = value == day ? null : value),
-              ),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(8, 10, 8, 6),
-                child: Divider(height: 1),
-              ),
-              AppFadeSwitcher(
-                phase: (asyncPhase(schedule), selected),
-                child: schedule.when(
-                  loading: () => const _SectionLoading(),
-                  error: (error, _) => _SectionError(
-                    error: error,
-                    onRetry: () => ref.invalidate(
-                      monthEventsProvider(DateTime.utc(day.year, day.month)),
-                    ),
-                  ),
-                  data: (snapshot) => Column(
+        AppFadeSwitcher(
+          phase: initialLoading,
+          child: initialLoading
+              ? const AppLoading.list(itemCount: 2)
+              : AppCard(
+                  padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (snapshot.isStale)
-                        CalendarStaleBanner(fetchedAt: snapshot.fetchedAt),
-                      if (snapshot.offlineCacheUnavailable)
-                        const CalendarCacheFailureBanner(),
-                      if (snapshot.followSyncUnavailable)
-                        const CalendarFollowSyncBanner(),
-                      if (entries.isEmpty)
-                        _EmptySection(isToday ? '接下来一周没有安排' : '这一天没有安排')
-                      else ...[
-                        for (final event in shown)
-                          CalendarAgendaRow(
-                            event: event,
-                            showDay: next,
-                            today: day,
-                            now: _now,
-                            highlight:
-                                isToday && event == entries[first] && lift >= 0,
-                          ),
-                        if (hidden > 0)
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: AppButton(
-                              onPressed: () => widget.onCalendar(_picked),
-                              child: Text('还有 $hidden 项安排'),
-                            ),
-                          ),
-                      ],
+                      CalendarWeekStrip(
+                        selected: selected,
+                        today: day,
+                        events: pool,
+                        onSelect: (value) => setState(
+                          () => _picked = value == day ? null : value,
+                        ),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(8, 10, 8, 6),
+                        child: Divider(height: 1),
+                      ),
+                      AppFadeSwitcher(
+                        phase: (_sectionPhase(schedule), selected),
+                        child: schedule.hasValue
+                            ? _buildScheduleContent(
+                                schedule.requireValue,
+                                entries: entries,
+                                shown: shown,
+                                hidden: hidden,
+                                first: first,
+                                lift: lift,
+                                isToday: isToday,
+                                next: next,
+                                day: day,
+                              )
+                            : AppError(
+                                compact: true,
+                                message: schedule.error is ApiFailure
+                                    ? (schedule.error as ApiFailure).message
+                                    : '内容加载失败',
+                                failure: schedule.error is ApiFailure
+                                    ? schedule.error as ApiFailure
+                                    : null,
+                                onRetry: () => ref.invalidate(
+                                  monthEventsProvider(
+                                    DateTime.utc(day.year, day.month),
+                                  ),
+                                ),
+                              ),
+                      ),
                     ],
                   ),
                 ),
-              ),
-            ],
-          ),
         ),
       ],
     );
   }
+
+  Widget _buildScheduleContent(
+    CalendarSnapshot snapshot, {
+    required List<CalendarEvent> entries,
+    required List<CalendarEvent> shown,
+    required int hidden,
+    required int first,
+    required int lift,
+    required bool isToday,
+    required bool next,
+    required DateTime day,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (snapshot.isStale)
+        CalendarStaleBanner(fetchedAt: snapshot.fetchedAt),
+      if (snapshot.offlineCacheUnavailable) const CalendarCacheFailureBanner(),
+      if (snapshot.followSyncUnavailable) const CalendarFollowSyncBanner(),
+      if (entries.isEmpty)
+        _EmptySection(isToday ? '接下来一周没有安排' : '这一天没有安排')
+      else ...[
+        for (final event in shown)
+          CalendarAgendaRow(
+            event: event,
+            showDay: next,
+            today: day,
+            now: _now,
+            highlight: isToday && event == entries[first] && lift >= 0,
+          ),
+        if (hidden > 0)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: AppButton(
+              onPressed: () => widget.onCalendar(_picked),
+              child: Text('还有 $hidden 项安排'),
+            ),
+          ),
+      ],
+    ],
+  );
 }
 
 /// A random handful of works, two rows of one tile shape, so the rows line
@@ -530,6 +619,20 @@ class _ScheduleSectionState extends ConsumerState<_ScheduleSection> {
 /// until the next ones arrive.
 class _WorksSection extends ConsumerWidget {
   const _WorksSection();
+
+  Future<void> _redraw(BuildContext context, WidgetRef ref) async {
+    final toast = captureAppToast(context);
+    final hadData = ref.read(todayFanartProvider).hasValue;
+    try {
+      ref.invalidate(todayFanartProvider);
+      await ref.read(todayFanartProvider.future);
+    } catch (_) {
+      if (hadData) {
+        toast('刷新失败，已保留上次内容');
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final items = ref.watch(todayFanartProvider);
@@ -543,7 +646,7 @@ class _WorksSection extends ConsumerWidget {
               tooltip: '换一批',
               onPressed: items.isLoading
                   ? null
-                  : () => ref.invalidate(todayFanartProvider),
+                  : () => unawaited(_redraw(context, ref)),
               icon: const Icon(AppIcons.refresh, size: 20),
             ),
             const SizedBox(width: 4),
@@ -553,28 +656,28 @@ class _WorksSection extends ConsumerWidget {
         ),
         const SizedBox(height: 4),
         AppFadeSwitcher(
-          phase: (asyncPhase(items), items.valueOrNull),
-          child: items.when(
-            loading: () => const _SectionLoading(),
-            error: (error, _) => _SectionError(
-              error: error,
-              onRetry: () => ref.invalidate(todayFanartProvider),
-            ),
-            data: (raw) => RuleFilterScope(
-              items: raw,
-              subjectOf: RuleSubjects.fanart,
-              builder: (visible) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  RuleStatusBar(visibility: visible),
-                  if (visible.items.isEmpty)
-                    const _EmptySection('暂时没有内容')
-                  else
-                    _WorksGrid(items: visible.items),
-                ],
-              ),
-            ),
-          ),
+          phase: (_sectionPhase(items), items.valueOrNull),
+          child: items.hasValue
+              ? RuleFilterScope(
+                  items: items.requireValue,
+                  subjectOf: RuleSubjects.fanart,
+                  builder: (visible) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      RuleStatusBar(visibility: visible),
+                      if (visible.items.isEmpty)
+                        const _EmptySection('暂时没有内容')
+                      else
+                        _WorksGrid(items: visible.items),
+                    ],
+                  ),
+                )
+              : items.isLoading
+              ? const AppLoading.masonry(itemCount: 4)
+              : _SectionErrorCard(
+                  error: items.error!,
+                  onRetry: () => ref.invalidate(todayFanartProvider),
+                ),
         ),
       ],
     );
@@ -624,6 +727,14 @@ class _MusicSection extends ConsumerWidget {
   const _MusicSection();
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(musicCatalogProvider, (_, next) {
+      if (!next.isLoading &&
+          next.hasValue &&
+          !next.hasError &&
+          next.requireValue.warning == null) {
+        ref.read(todayMusicRefreshErrorProvider.notifier).state = null;
+      }
+    });
     final catalog = ref.watch(musicCatalogProvider);
     final more = ref.watch(musicMoreMembersProvider);
     return Column(
@@ -635,30 +746,36 @@ class _MusicSection extends ConsumerWidget {
           onAction: () => context.go('/music'),
         ),
         AppFadeSwitcher(
-          phase: asyncPhase(catalog),
-          child: catalog.when(
-            loading: () => const _SectionLoading(),
-            error: (error, _) => _SectionError(
-              error: error,
-              onRetry: () => ref.invalidate(musicCatalogProvider),
-            ),
-            data: (value) {
-              final sessions = musicSessions(
-                value.tracks.where((track) => more || !track.hasMoreMembers),
-              );
-              final today = ref.watch(localDateProvider);
-              return sessions.isEmpty
-                  ? const _EmptySection('暂时没有歌回')
-                  : _MusicDay(
-                      session: sessions.first,
-                      // This day in earlier years, newest first.
-                      anniversaries: musicEarlierYears(sessions, today),
-                    );
-            },
-          ),
+          phase: _sectionPhase(catalog),
+          child: catalog.hasValue
+              ? _buildMusicContent(ref, catalog.requireValue.tracks, more)
+              : catalog.isLoading
+              ? const AppLoading.list(itemCount: 3)
+              : _SectionErrorCard(
+                  error: catalog.error!,
+                  onRetry: () => ref.invalidate(musicCatalogProvider),
+                ),
         ),
       ],
     );
+  }
+
+  Widget _buildMusicContent(
+    WidgetRef ref,
+    List<MusicTrack> tracks,
+    bool more,
+  ) {
+    final sessions = musicSessions(
+      tracks.where((track) => more || !track.hasMoreMembers),
+    );
+    final today = ref.watch(localDateProvider);
+    return sessions.isEmpty
+        ? const _EmptySection('暂时没有歌回')
+        : _MusicDay(
+            session: sessions.first,
+            // This day in earlier years, newest first.
+            anniversaries: musicEarlierYears(sessions, today),
+          );
   }
 }
 
@@ -820,50 +937,109 @@ class _ClipsSection extends ConsumerWidget {
           onAction: () => context.go('/content/clips'),
         ),
         AppFadeSwitcher(
-          phase: asyncPhase(items),
-          child: items.when(
-            loading: () => const _SectionLoading(),
-            error: (error, _) => _SectionError(
-              error: error,
-              onRetry: () => ref.invalidate(todayClipsProvider),
-            ),
-            data: (raw) => RuleFilterScope(
-              items: raw,
-              subjectOf: RuleSubjects.video,
-              builder: (visible) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  RuleStatusBar(visibility: visible),
-                  if (visible.items.isEmpty)
-                    const _EmptySection('暂时没有内容')
-                  else
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        // Two columns of lines once each can keep ~340 px.
-                        final columns = constraints.maxWidth >= 700 ? 2 : 1;
-                        final shown = visible.items
-                            .take(columns == 2 ? 4 : 3)
-                            .toList();
-                        return Wrap(
-                          spacing: 24,
-                          children: [
-                            for (final video in shown)
-                              SizedBox(
-                                width: columns == 2
-                                    ? (constraints.maxWidth - 24) / 2
-                                    : constraints.maxWidth,
-                                child: VideoRow(video: video),
-                              ),
-                          ],
-                        );
-                      },
-                    ),
-                ],
-              ),
-            ),
-          ),
+          phase: _sectionPhase(items),
+          child: items.hasValue
+              ? RuleFilterScope(
+                  items: items.requireValue,
+                  subjectOf: RuleSubjects.video,
+                  builder: (visible) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      RuleStatusBar(visibility: visible),
+                      if (visible.items.isEmpty)
+                        const _EmptySection('暂时没有内容')
+                      else
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            // Two columns of lines once each can keep ~340 px.
+                            final columns = constraints.maxWidth >= 700 ? 2 : 1;
+                            final shown = visible.items
+                                .take(columns == 2 ? 4 : 3)
+                                .toList();
+                            return Wrap(
+                              spacing: 24,
+                              children: [
+                                for (final video in shown)
+                                  SizedBox(
+                                    width: columns == 2
+                                        ? (constraints.maxWidth - 24) / 2
+                                        : constraints.maxWidth,
+                                    child: VideoRow(video: video),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                )
+              : items.isLoading
+              ? const AppLoading.cards(itemCount: 2)
+              : _SectionErrorCard(
+                  error: items.error!,
+                  onRetry: () => ref.invalidate(todayClipsProvider),
+                ),
         ),
       ],
+    );
+  }
+}
+
+/// Keeps displayed content in the `#data` phase across refreshes and refresh
+/// errors so a failed refresh never cross-fades away existing data.
+Object _sectionPhase(AsyncValue<Object?> value) => value.hasValue
+    ? #data
+    : value.isLoading
+    ? #loading
+    : #error;
+
+/// Page-level notice when any visible module failed to refresh while retaining
+/// its previously displayed content. Hidden when only initial-load errors exist.
+class _TodayStaleBanner extends ConsumerWidget {
+  const _TodayStaleBanner({required this.settings, required this.onRetry});
+  final AppPreferences settings;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    Object? staleError;
+    void check<T>(AsyncValue<T> value) {
+      if (staleError == null && value.hasValue && value.hasError) {
+        staleError = value.error;
+      }
+    }
+
+    if (settings.shows(HomeSection.calendar)) {
+      final schedule = ref.watch(todayScheduleProvider);
+      check(schedule);
+      if (staleError == null && schedule.hasValue) {
+        staleError = ref.watch(todayScheduleRefreshErrorProvider);
+      }
+    }
+    if (settings.shows(HomeSection.history)) {
+      check(ref.watch(onThisDayProvider));
+    }
+    if (settings.shows(HomeSection.music)) {
+      final catalog = ref.watch(musicCatalogProvider);
+      check(catalog);
+      if (staleError == null && catalog.hasValue) {
+        staleError = ref.watch(todayMusicRefreshErrorProvider);
+      }
+    }
+    if (settings.shows(HomeSection.clips)) {
+      check(ref.watch(todayClipsProvider));
+    }
+    if (settings.shows(HomeSection.fanart)) {
+      check(ref.watch(todayFanartProvider));
+    }
+
+    if (staleError == null) return const SizedBox.shrink();
+    final failure = staleError is ApiFailure
+        ? staleError as ApiFailure
+        : null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: FeedStaleNotice(failure: failure, onRetry: onRetry),
     );
   }
 }
@@ -899,31 +1075,18 @@ class _AllHidden extends StatelessWidget {
   );
 }
 
-class _SectionLoading extends StatelessWidget {
-  const _SectionLoading();
-  @override
-  Widget build(BuildContext context) => const SizedBox(
-    height: 100,
-    child: Center(child: AppLoading.inline(size: 24)),
-  );
-}
-
-class _SectionError extends StatelessWidget {
-  const _SectionError({required this.error, required this.onRetry});
+class _SectionErrorCard extends StatelessWidget {
+  const _SectionErrorCard({required this.error, required this.onRetry});
   final Object error;
   final VoidCallback onRetry;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 16),
-    child: Column(
-      children: [
-        Text(error is ApiFailure ? (error as ApiFailure).message : '内容加载失败'),
-        const SizedBox(height: 8),
-        RetryButton(
-          failure: error is ApiFailure ? error as ApiFailure : null,
-          onRetry: onRetry,
-        ),
-      ],
+  Widget build(BuildContext context) => AppCard(
+    padding: EdgeInsets.zero,
+    child: AppError(
+      compact: true,
+      message: error is ApiFailure ? (error as ApiFailure).message : '内容加载失败',
+      failure: error is ApiFailure ? error as ApiFailure : null,
+      onRetry: onRetry,
     ),
   );
 }

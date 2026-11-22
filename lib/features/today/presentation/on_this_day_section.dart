@@ -10,6 +10,7 @@ import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/feed_scroll_view.dart';
 import '../../content/application/content_providers.dart';
 import '../../content/domain/dynamic_repository.dart';
 import '../../content/presentation/dynamic_card.dart';
@@ -21,8 +22,17 @@ import '../../rules/presentation/rule_filter_scope.dart';
 /// It runs to the page edges; [inset] keeps the heading and first card
 /// on the page margin while scrolled cards leave at the screen edge.
 class OnThisDaySection extends ConsumerStatefulWidget {
-  const OnThisDaySection({super.key, this.inset = EdgeInsets.zero});
+  const OnThisDaySection({
+    super.key,
+    this.inset = EdgeInsets.zero,
+    this.showStaleNotice = true,
+  });
   final EdgeInsets inset;
+
+  /// Whether this section shows its own refresh-failure banner when a reload
+  /// fails while earlier posts stay visible. [TodayPage] sets this to false so
+  /// a single page-level banner covers every failed module.
+  final bool showStaleNotice;
 
   @override
   ConsumerState<OnThisDaySection> createState() => _OnThisDaySectionState();
@@ -117,87 +127,126 @@ class _OnThisDaySectionState extends ConsumerState<OnThisDaySection> {
         ),
         const SizedBox(height: 6),
         AppFadeSwitcher(
-          phase: asyncPhase(posts),
-          child: posts.when(
-            loading: () => const SizedBox(height: 64, child: AppLoading()),
-            error: (error, _) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Column(
-                children: [
-                  Text(error is ApiFailure ? error.message : '内容加载失败'),
-                  const SizedBox(height: 8),
-                  AppButton(
-                    onPressed: () => ref.invalidate(onThisDayProvider),
-                    child: const Text('重试'),
-                  ),
-                ],
-              ),
-            ),
-            data: (raw) => RuleFilterScope(
-              items: raw,
-              subjectOf: RuleSubjects.dynamic,
-              builder: (visible) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: widget.inset,
-                    child: RuleStatusBar(visibility: visible),
-                  ),
-                  if (visible.items.isEmpty)
-                    Padding(
-                      padding: widget.inset.add(
-                        const EdgeInsets.symmetric(vertical: 12),
+          phase: posts.hasValue
+              ? #data
+              : posts.isLoading
+              ? #loading
+              : #error,
+          child: posts.hasValue
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (posts.hasError && widget.showStaleNotice)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          math.max(0, widget.inset.left - 16),
+                          0,
+                          math.max(0, widget.inset.right - 16),
+                          6,
+                        ),
+                        child: FeedStaleNotice(
+                          failure: posts.error is ApiFailure
+                              ? posts.error as ApiFailure
+                              : null,
+                          onRetry: () => ref.invalidate(onThisDayProvider),
+                        ),
                       ),
-                      child: Text(
-                        '往年今天还没有记录',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    )
-                  else
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final room =
-                            constraints.maxWidth - widget.inset.horizontal;
-                        // Narrow shelves show one card and a peek of the
-                        // next, snapping card by card.
-                        final snap = room < AppTokens.compact;
-                        final width = snap ? room * .86 : math.min(300.0, room);
-                        // The endpoint supplies at most eight history items,
-                        // so equal heights may measure every card.
-                        return SingleChildScrollView(
-                          // This shelf must not restore the page's vertical offset.
-                          key: const PageStorageKey('today-history-shelf'),
-                          controller: _scroll,
-                          scrollDirection: Axis.horizontal,
-                          padding: widget.inset,
-                          physics: snap ? _SnapPhysics(width + 12) : null,
-                          child: IntrinsicHeight(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (final (index, post)
-                                    in visible.items.indexed) ...[
-                                  if (index > 0) const SizedBox(width: 12),
-                                  SizedBox(
-                                    width: width,
-                                    child: DynamicCard(
-                                      key: ValueKey(post.identity),
-                                      post: post,
-                                      historyPreview: true,
-                                      returnTo: ReturnTarget.today,
+                    RuleFilterScope(
+                      items: posts.requireValue,
+                      subjectOf: RuleSubjects.dynamic,
+                      builder: (visible) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: widget.inset,
+                            child: RuleStatusBar(visibility: visible),
+                          ),
+                          if (visible.items.isEmpty)
+                            Padding(
+                              padding: widget.inset.add(
+                                const EdgeInsets.symmetric(vertical: 12),
+                              ),
+                              child: Text(
+                                '往年今天还没有记录',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            )
+                          else
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                final room =
+                                    constraints.maxWidth -
+                                    widget.inset.horizontal;
+                                // Narrow shelves show one card and a peek of the
+                                // next, snapping card by card.
+                                final snap = room < AppTokens.compact;
+                                final width = snap
+                                    ? room * .86
+                                    : math.min(300.0, room);
+                                // The endpoint supplies at most eight history items,
+                                // so equal heights may measure every card.
+                                return SingleChildScrollView(
+                                  // This shelf must not restore the page's vertical offset.
+                                  key: const PageStorageKey(
+                                    'today-history-shelf',
+                                  ),
+                                  controller: _scroll,
+                                  scrollDirection: Axis.horizontal,
+                                  padding: widget.inset,
+                                  physics: snap
+                                      ? _SnapPhysics(width + 12)
+                                      : null,
+                                  child: IntrinsicHeight(
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        for (final (index, post)
+                                            in visible.items.indexed) ...[
+                                          if (index > 0)
+                                            const SizedBox(width: 12),
+                                          SizedBox(
+                                            width: width,
+                                            child: DynamicCard(
+                                              key: ValueKey(post.identity),
+                                              post: post,
+                                              historyPreview: true,
+                                              returnTo: ReturnTarget.today,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                   ),
-                                ],
-                              ],
+                                );
+                              },
                             ),
-                          ),
-                        );
-                      },
+                        ],
+                      ),
                     ),
-                ],
-              ),
-            ),
-          ),
+                  ],
+                )
+              : posts.isLoading
+              ? Padding(
+                  padding: widget.inset,
+                  child: const AppLoading.cards(itemCount: 2),
+                )
+              : Padding(
+                  padding: widget.inset,
+                  child: AppCard(
+                    padding: EdgeInsets.zero,
+                    child: AppError(
+                      compact: true,
+                      message: posts.error is ApiFailure
+                          ? (posts.error as ApiFailure).message
+                          : '内容加载失败',
+                      failure: posts.error is ApiFailure
+                          ? posts.error as ApiFailure
+                          : null,
+                      onRetry: () => ref.invalidate(onThisDayProvider),
+                    ),
+                  ),
+                ),
         ),
       ],
     );
