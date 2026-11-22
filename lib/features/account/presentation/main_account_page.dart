@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../application/main_account_providers.dart';
 import '../domain/main_account.dart';
 import 'main_account_tile.dart';
@@ -70,26 +73,13 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
     super.dispose();
   }
 
-  Future<bool> _chooseImport() async =>
-      await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => AlertDialog(
-          title: const Text('本机收藏和歌单'),
-          actions: [
-            AppButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('从空白开始'),
-            ),
-            AppButton(
-              primary: true,
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('把它们带进这个账号'),
-            ),
-          ],
-        ),
-      ) ??
-      false;
+  Future<bool> _chooseImport() => showAppConfirm(
+    context,
+    title: '本机收藏和歌单',
+    confirmLabel: '把它们带进这个账号',
+    cancelLabel: '从空白开始',
+    barrierDismissible: false,
+  );
 
   void _clearSecrets() {
     _password.clear();
@@ -152,7 +142,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
                   if (account.loading)
                     const Padding(
                       padding: EdgeInsets.only(top: 48),
-                      child: Center(child: CircularProgressIndicator()),
+                      child: AppLoading(),
                     )
                   else if (session == null)
                     _card(_signIn(account.busy))
@@ -204,7 +194,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         Padding(
           padding: const EdgeInsets.only(top: 1),
           child: Icon(
-            error != null ? Icons.error_rounded : Icons.check_circle_rounded,
+            error != null ? AppIcons.error : AppIcons.confirmed,
             size: 18,
             color: color,
           ),
@@ -256,9 +246,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
               tooltip: _showPassword ? '隐藏密码' : '显示密码',
               onPressed: () => setState(() => _showPassword = !_showPassword),
               icon: Icon(
-                _showPassword
-                    ? Icons.visibility_off_rounded
-                    : Icons.visibility_rounded,
+                _showPassword ? AppIcons.hidePassword : AppIcons.showPassword,
               ),
             )
           : trailing == null
@@ -271,16 +259,16 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
   Widget _codeField(bool busy, bool sent, VoidCallback send) => _field(
     _code,
     '邮箱验证码',
-    Icons.pin_rounded,
+    AppIcons.verificationCode,
     keyboard: TextInputType.number,
     maxLength: 6,
     trailing: TextButton(
       style: TextButton.styleFrom(
         foregroundColor: Theme.of(context).colorScheme.primary,
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTokens.inputRadius - 4),
-        ),
+        textStyle: Theme.of(
+          context,
+        ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+        shape: AppShape.small,
       ),
       onPressed: busy || _cooldown > 0 ? null : send,
       child: Text(
@@ -299,13 +287,12 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
     child: FilledButton(
       onPressed: busy ? null : onPressed,
       child: busy
-          ? const SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
+          ? const AppLoading.inline(size: 20)
           : Text(
               label,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              style: Theme.of(
+                context,
+              ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
             ),
     ),
   );
@@ -323,7 +310,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         _field(
           _account,
           '用户名或邮箱',
-          Icons.person_rounded,
+          AppIcons.user,
           autofill: [AutofillHints.username],
         ),
         _codeField(
@@ -341,11 +328,11 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         _field(
           _password,
           '新密码',
-          Icons.lock_rounded,
+          AppIcons.password,
           secret: true,
           autofill: [AutofillHints.newPassword],
         ),
-        _field(_confirm, '确认新密码', Icons.lock_rounded, secret: true),
+        _field(_confirm, '确认新密码', AppIcons.password, secret: true),
         ?message,
         _primary('重设密码', busy, () {
           if (!_matching()) return;
@@ -378,13 +365,13 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         _field(
           _username,
           '用户名',
-          Icons.person_rounded,
+          AppIcons.user,
           autofill: [AutofillHints.newUsername],
         ),
         _field(
           _email,
           '邮箱',
-          Icons.mail_rounded,
+          AppIcons.email,
           keyboard: TextInputType.emailAddress,
           autofill: [AutofillHints.email],
         ),
@@ -399,11 +386,11 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         _field(
           _password,
           '密码',
-          Icons.lock_rounded,
+          AppIcons.password,
           secret: true,
           autofill: [AutofillHints.newPassword],
         ),
-        _field(_confirm, '确认密码', Icons.lock_rounded, secret: true),
+        _field(_confirm, '确认密码', AppIcons.password, secret: true),
         ?message,
         _primary('注册', busy, () {
           if (!_matching()) return;
@@ -425,13 +412,13 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         _field(
           _account,
           '用户名或邮箱',
-          Icons.person_rounded,
+          AppIcons.user,
           autofill: [AutofillHints.username],
         ),
         _field(
           _password,
           '密码',
-          Icons.lock_rounded,
+          AppIcons.password,
           secret: true,
           autofill: [AutofillHints.password],
         ),
@@ -482,7 +469,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
       _field(
         _email,
         '邮箱',
-        Icons.mail_rounded,
+        AppIcons.email,
         keyboard: TextInputType.emailAddress,
         autofill: [AutofillHints.email],
       ),
@@ -490,7 +477,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         _field(
           _password,
           '当前密码',
-          Icons.lock_rounded,
+          AppIcons.password,
           secret: true,
           autofill: [AutofillHints.password],
         ),
@@ -528,14 +515,14 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
     final (icon, status) = sync == null
         ? (null, null)
         : sync.busy
-        ? (Icons.sync_rounded, '正在同步收藏和歌单…')
+        ? (AppIcons.sync, '正在同步收藏和歌单…')
         : sync.error != null
-        ? (Icons.error_rounded, sync.error)
+        ? (AppIcons.error, sync.error)
         : sync.syncedAt == null
         ? (null, null)
         : sync.unknownCount > 0
-        ? (Icons.cloud_queue_rounded, '${sync.unknownCount} 项收藏等待云端收录')
-        : (Icons.cloud_done_rounded, '收藏和歌单已同步');
+        ? (AppIcons.syncPending, '${sync.unknownCount} 项收藏等待云端收录')
+        : (AppIcons.synced, '收藏和歌单已同步');
     final message = _changingEmail ? null : _message();
     return [
       Row(

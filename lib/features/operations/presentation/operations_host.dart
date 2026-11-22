@@ -8,8 +8,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers.dart';
 import '../../../app/router/app_router.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../release/application/release_providers.dart';
 import '../../release/presentation/release_check.dart';
 import '../application/operations_controller.dart';
@@ -231,9 +235,7 @@ class _OperationsHostState extends ConsumerState<OperationsHost> {
     } catch (_) {
       final context = _navigationContext;
       if (context != null && context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('开屏偏好保存失败')));
+        showAppToast(context, '开屏偏好保存失败');
       }
     }
   }
@@ -243,13 +245,14 @@ class _OperationsHostState extends ConsumerState<OperationsHost> {
     if (context == null || !context.mounted) return;
     final controller = ref.read(operationsProvider.notifier);
     controller.report('update', policy.platform, 'impression');
-    final postponed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        icon: const Icon(Icons.system_update_rounded),
+    final postponed = await showAppDialog<bool>(
+      context,
+      builder: (dialog) => AppDialog(
+        icon: const Icon(AppIcons.appUpdate),
         title: Text('发现新版本 ${policy.recommendedVersion}'),
+        maxWidth: 440,
         content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440, maxHeight: 360),
+          constraints: const BoxConstraints(maxHeight: 360),
           child: _UpdateDetails(policy: policy),
         ),
         actions: [
@@ -276,9 +279,7 @@ class _OperationsHostState extends ConsumerState<OperationsHost> {
       await controller.markSeen('updates', key);
     } catch (_) {
       if (mounted && context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('更新偏好保存失败')));
+        showAppToast(context, '更新偏好保存失败');
       }
     }
   }
@@ -288,9 +289,7 @@ class _OperationsHostState extends ConsumerState<OperationsHost> {
         .read(externalLinkServiceProvider)
         .open(downloadPage(defaultTargetPlatform));
     if (!opened && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('无法打开下载页')));
+      showAppToast(context, '无法打开下载页');
     }
     return opened;
   }
@@ -301,15 +300,14 @@ class _OperationsHostState extends ConsumerState<OperationsHost> {
       if (release == null || !mounted) return;
       final context = _navigationContext;
       if (context == null || !context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('发现新版本 ${release.version}'),
-          duration: const Duration(seconds: 8),
-          action: SnackBarAction(
-            label: '查看',
-            onPressed: () => showReleaseDialog(context, release),
-          ),
-        ),
+      showAppToast(
+        context,
+        '发现新版本 ${release.version}',
+        duration: const Duration(seconds: 8),
+        actionLabel: '查看',
+        onAction: () {
+          if (context.mounted) showReleaseDialog(context, release);
+        },
       );
     } catch (_) {
       // Manual checks retain their existing error reporting.
@@ -545,7 +543,7 @@ class _SplashView extends StatelessWidget {
                                 AppButton.withIcon(
                                   primary: true,
                                   onPressed: onOpen,
-                                  icon: const Icon(Icons.arrow_forward_rounded),
+                                  icon: const Icon(AppIcons.proceed),
                                   label: Text(item.buttonLabel),
                                 ),
                               TextButton(
@@ -571,12 +569,14 @@ class _SplashView extends StatelessWidget {
             child: SafeArea(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Material(
-                  color: Colors.black.withValues(alpha: .45),
-                  shape: const StadiumBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: onSkip,
+                child: AppPressable(
+                  shape: AppShape.pill,
+                  onTap: onSkip,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: Colors.black.withValues(alpha: .45),
+                      shape: AppShape.pill,
+                    ),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 40),
                       child: Padding(

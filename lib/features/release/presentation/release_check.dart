@@ -4,26 +4,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/network/api_failure.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../application/release_providers.dart';
 import '../domain/app_release.dart';
 
 /// 检查更新 from 我的: the newer release in a dialog, or a line saying this
 /// build is the newest or why the check failed.
 Future<void> checkForUpdates(BuildContext context, WidgetRef ref) async {
-  final messenger = ScaffoldMessenger.of(context);
+  final toast = captureAppToast(context);
   final AppRelease? release;
   try {
     release = await ref.read(releaseCheckProvider.notifier).check();
   } on ApiFailure catch (failure) {
-    messenger.showSnackBar(
-      SnackBar(content: Text('检查更新失败：${failure.message}')),
-    );
+    toast('检查更新失败：${failure.message}');
     return;
   }
   if (!context.mounted) return;
   if (release == null) {
-    messenger.showSnackBar(SnackBar(content: Text('已是最新版本 $currentVersion')));
+    toast('已是最新版本 $currentVersion');
   } else {
     await showReleaseDialog(context, release);
   }
@@ -35,8 +36,8 @@ Uri downloadPage(TargetPlatform platform) =>
     Uri.https('len5010.top', '/download', {'p': platform.name.toLowerCase()});
 
 Future<void> showReleaseDialog(BuildContext context, AppRelease release) =>
-    showDialog<void>(
-      context: context,
+    showAppDialog<void>(
+      context,
       builder: (_) => _ReleaseDialog(release: release),
     );
 
@@ -49,11 +50,12 @@ class _ReleaseDialog extends ConsumerWidget {
     final theme = Theme.of(context);
     final date = release.publishedAt?.toLocal();
     final notes = plainNotes(release.notes);
-    return AlertDialog(
-      icon: const Icon(Icons.system_update_rounded),
+    return AppDialog(
+      icon: const Icon(AppIcons.appUpdate),
       title: Text('新版本 ${release.version}'),
+      maxWidth: 440,
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440, maxHeight: 360),
+        constraints: const BoxConstraints(maxHeight: 360),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -101,14 +103,13 @@ class _ReleaseDialog extends ConsumerWidget {
   static String _two(int value) => value.toString().padLeft(2, '0');
 
   Future<void> _open(BuildContext context, WidgetRef ref, Uri uri) async {
+    final toast = captureAppToast(context);
     final opened = await ref.read(externalLinkServiceProvider).open(uri);
     if (!context.mounted) return;
     if (opened) {
       Navigator.pop(context);
     } else {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('无法打开 $uri')));
+      toast('无法打开 $uri');
     }
   }
 }

@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../application/preferences_controller.dart';
 import '../domain/app_preferences.dart';
 
@@ -18,7 +20,7 @@ class PreferencesControls extends ConsumerWidget {
     final state = ref.watch(preferencesControllerProvider);
     final controller = ref.read(preferencesControllerProvider.notifier);
     Widget sectionTile(HomeSection section, {Key? key, Widget? handle}) =>
-        ListTile(
+        AppRow(
           key: key,
           title: Text(_section(section)),
           onTap: state.canEdit
@@ -66,7 +68,7 @@ class PreferencesControls extends ConsumerWidget {
             ),
           ),
         if (state.ready) ...[
-          const ListTile(leading: Icon(AppIcons.appearance), title: Text('主题')),
+          const AppRow(leading: Icon(AppIcons.appearance), title: Text('主题')),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: AppSegments<AppAppearance>(
@@ -76,8 +78,8 @@ class PreferencesControls extends ConsumerWidget {
               onChanged: state.canEdit ? controller.setAppearance : null,
             ),
           ),
-          const Divider(height: 1, indent: 56),
-          const ListTile(
+          const Divider(height: 1, indent: 52),
+          const AppRow(
             leading: Icon(AppIcons.material),
             title: Text('界面材质与性能'),
           ),
@@ -99,7 +101,7 @@ class PreferencesControls extends ConsumerWidget {
               ),
             ),
           ),
-          const Divider(height: 1, indent: 56),
+          const Divider(height: 1, indent: 52),
           // Its switch lines up with the ones beside a handle.
           sectionTile(HomeSection.calendar, handle: const SizedBox(width: 40)),
           // The schedule stays on top; the rest move by their handles, in
@@ -127,7 +129,7 @@ class PreferencesControls extends ConsumerWidget {
                       child: SizedBox.square(
                         dimension: 40,
                         child: Icon(
-                          Icons.drag_handle_rounded,
+                          AppIcons.dragHandle,
                           size: 20,
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
@@ -201,15 +203,14 @@ class ThemeToggleButton extends ConsumerWidget {
       tooltip: dark ? '切换到浅色' : '切换到深色',
       onPressed: canEdit
           ? () async {
+              final toast = captureAppToast(context);
               final saved = await ref
                   .read(preferencesControllerProvider.notifier)
                   .setAppearance(
                     dark ? AppAppearance.light : AppAppearance.dark,
                   );
-              if (!saved && context.mounted) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(const SnackBar(content: Text('主题没有保存，请稍后再试')));
+              if (!saved) {
+                toast('主题没有保存，请稍后再试');
               }
             }
           : null,
@@ -220,7 +221,7 @@ class ThemeToggleButton extends ConsumerWidget {
           child: FadeTransition(opacity: animation, child: child),
         ),
         child: Icon(
-          dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+          dark ? AppIcons.lightMode : AppIcons.darkMode,
           key: ValueKey(dark),
         ),
       ),

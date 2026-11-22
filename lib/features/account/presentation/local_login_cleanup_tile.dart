@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_list.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../../library/presentation/library_common.dart';
 import '../application/account_controller.dart';
 import '../application/account_providers.dart';
@@ -11,8 +14,8 @@ class LocalLoginCleanupTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final account = ref.watch(accountControllerProvider);
-    return ListTile(
-      leading: const Icon(Icons.no_accounts_rounded),
+    return AppRow(
+      leading: const Icon(AppIcons.clearSession),
       title: const Text('清除本地 B 站登录信息'),
       subtitle: Text(
         account.failure?.message ??
@@ -20,16 +23,8 @@ class LocalLoginCleanupTile extends ConsumerWidget {
                 ? '上次清除未完成，请重试'
                 : '应用已不再使用 B 站登录，旧版本留下的登录信息可以清除'),
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-      minLeadingWidth: 24,
-      horizontalTitleGap: 12,
       enabled: !account.busy,
-      trailing: account.busy
-          ? const SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : null,
+      trailing: account.busy ? const AppLoading.inline(size: 20) : null,
       onTap: () async {
         if (await confirmLibraryAction(
           context,

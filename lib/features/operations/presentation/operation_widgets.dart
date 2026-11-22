@@ -6,8 +6,13 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_panel.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/media_cover.dart';
 import '../application/operations_controller.dart';
 import '../domain/app_operations.dart';
@@ -24,11 +29,10 @@ Future<void> openOperation(
   }
   final uri = action.type == 'url' ? operationHttps(action.value) : null;
   if (uri == null) return;
+  final toast = captureAppToast(context);
   final opened = await ref.read(externalLinkServiceProvider).open(uri);
-  if (!opened && context.mounted) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('无法打开链接')));
+  if (!opened) {
+    toast('无法打开链接');
   }
 }
 
@@ -78,24 +82,21 @@ class CampaignStrip extends ConsumerWidget {
                       controller.report('strip', item.id, 'click');
                       openOperation(context, ref, item.action!);
                     },
-                    icon: const Icon(Icons.arrow_forward_rounded),
+                    icon: const Icon(AppIcons.proceed),
                     label: Text(item.buttonLabel),
                   ),
                   AppButton.icon(
                     tooltip: '收起',
                     onPressed: () async {
                       controller.report('strip', item.id, 'dismiss');
+                      final toast = captureAppToast(context);
                       try {
                         await controller.collapse(item.id);
                       } catch (_) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('收起状态保存失败')),
-                          );
-                        }
+                        toast('收起状态保存失败');
                       }
                     },
-                    icon: const Icon(Icons.close_rounded),
+                    icon: const Icon(AppIcons.close),
                   ),
                 ],
               ),
@@ -130,7 +131,7 @@ class CampaignShortcuts extends ConsumerWidget {
               openOperation(context, ref, item.action!);
             },
             icon: Icon(
-              Icons.auto_awesome_rounded,
+              AppIcons.activity,
               color: Theme.of(context).colorScheme.primary,
             ),
           ),
@@ -177,7 +178,8 @@ class AnnouncementList extends ConsumerWidget {
         children: [
           for (final (index, item) in items.indexed) ...[
             if (index > 0) const Divider(height: 1, indent: 16, endIndent: 16),
-            InkWell(
+            AppPressable(
+              radius: AppTokens.controlRadius,
               onTap: () => showAnnouncement(context, ref, item),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -237,11 +239,9 @@ class AnnouncementList extends ConsumerWidget {
                     if (item.image != null)
                       Padding(
                         padding: const EdgeInsets.only(left: 12),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            AppTokens.smallRadius,
-                          ),
-                          child: SizedBox.square(
+                        child: AppShape.clip(
+                          AppTokens.smallRadius,
+                          SizedBox.square(
                             dimension: 64,
                             child: MediaCover(
                               image: item.image!.url,
@@ -300,7 +300,7 @@ Future<void> showAnnouncement(
   final controller = ref.read(operationsProvider.notifier);
   controller.report('announcement', item.id, 'impression');
   unawaited(controller.markRead(item.id).catchError((Object _) {}));
-  final wide = MediaQuery.sizeOf(context).width >= 840;
+  final wide = MediaQuery.sizeOf(context).width >= AppTokens.expanded;
   Widget detail(BuildContext sheet) => _AnnouncementDetail(
     item: item,
     onAction: item.action == null
@@ -313,8 +313,8 @@ Future<void> showAnnouncement(
     onClose: () => Navigator.pop(sheet),
   );
   if (wide) {
-    await showDialog<void>(
-      context: context,
+    await showAppDialog<void>(
+      context,
       builder: (dialog) => Dialog(
         clipBehavior: Clip.antiAlias,
         child: ConstrainedBox(
@@ -325,15 +325,7 @@ Future<void> showAnnouncement(
     );
     return;
   }
-  await showModalBottomSheet<void>(
-    context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    constraints: const BoxConstraints(maxWidth: 680),
-    builder: detail,
-  );
+  await showAppSheet<void>(context, maxWidth: 680, builder: detail);
 }
 
 class _AnnouncementDetail extends StatelessWidget {
