@@ -28,6 +28,7 @@ class AppLoading extends StatelessWidget {
     this.height,
     this.radius,
     this.color,
+    this.value,
   });
 
   const AppLoading.list({super.key, this.itemCount = 5})
@@ -35,28 +36,32 @@ class AppLoading extends StatelessWidget {
       width = null,
       height = null,
       radius = null,
-      color = null;
+      color = null,
+      value = null;
 
   const AppLoading.cards({super.key, this.itemCount = 3})
     : variant = AppLoadingVariant.cards,
       width = null,
       height = null,
       radius = null,
-      color = null;
+      color = null,
+      value = null;
 
   const AppLoading.masonry({super.key, this.itemCount = 6})
     : variant = AppLoadingVariant.masonry,
       width = null,
       height = null,
       radius = null,
-      color = null;
+      color = null,
+      value = null;
 
   const AppLoading.section({super.key, this.height = 120})
     : variant = AppLoadingVariant.section,
       itemCount = 1,
       width = null,
       radius = null,
-      color = null;
+      color = null,
+      value = null;
 
   const AppLoading.box({
     super.key,
@@ -65,9 +70,10 @@ class AppLoading extends StatelessWidget {
     this.radius,
   }) : variant = AppLoadingVariant.box,
        itemCount = 1,
-       color = null;
+       color = null,
+       value = null;
 
-  const AppLoading.inline({super.key, double size = 18, this.color})
+  const AppLoading.inline({super.key, double size = 18, this.color, this.value})
     : variant = AppLoadingVariant.inline,
       itemCount = 1,
       width = size,
@@ -80,6 +86,7 @@ class AppLoading extends StatelessWidget {
   final double? height;
   final double? radius;
   final Color? color;
+  final double? value;
 
   static final Animatable<double> _shimmerTween = Tween<double>(
     begin: -1.2,
@@ -101,7 +108,11 @@ class AppLoading extends StatelessWidget {
         return SizedBox(
           width: dim,
           height: height ?? dim,
-          child: CircularProgressIndicator(strokeWidth: 2, color: color),
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: color,
+            value: value,
+          ),
         );
       case AppLoadingVariant.list:
       case AppLoadingVariant.cards:

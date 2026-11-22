@@ -6,6 +6,7 @@ import 'package:asasfans_next/features/content/presentation/fanart_detail_page.d
 import 'package:asasfans_next/features/content/presentation/fanart_card.dart';
 import 'package:asasfans_next/features/content/presentation/video_card.dart';
 import 'package:asasfans_next/features/creator/presentation/creator_link.dart';
+import 'package:asasfans_next/shared/widgets/app_pressable.dart';
 import 'package:asasfans_next/shared/widgets/media_card_surface.dart';
 import 'package:asasfans_next/shared/widgets/media_cover.dart';
 import 'package:flutter/material.dart';
@@ -33,7 +34,7 @@ void main() {
   void expectCreatorBand(WidgetTester tester, Finder card) {
     final link = find.descendant(
       of: find.descendant(of: card, matching: find.byType(CreatorLink)),
-      matching: find.byType(InkWell),
+      matching: find.byType(AppPressable),
     );
     final more = find.descendant(
       of: card,
@@ -66,7 +67,7 @@ void main() {
       find
           .descendant(
             of: find.descendant(of: card, matching: find.byType(CreatorLink)),
-            matching: find.byType(InkWell),
+            matching: find.byType(AppPressable),
           )
           .first,
     );

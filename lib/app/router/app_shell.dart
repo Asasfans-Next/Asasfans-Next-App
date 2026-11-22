@@ -490,8 +490,6 @@ class _AppShellState extends ConsumerState<AppShell>
         showAppToast(context, message);
       },
     );
-    final routeIsCurrent = ModalRoute.of(context)?.isCurrent ?? true;
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= AppTokens.expanded;
@@ -525,10 +523,7 @@ class _AppShellState extends ConsumerState<AppShell>
         _wide = wide;
         _hasMusic = hasMusic;
         final flying = _from != null;
-
-        _scheduleObstructionUpdate(
-          hasBottomChrome: (showDock || showMini || showBar) && routeIsCurrent,
-        );
+        final hasBottomChrome = showDock || showMini || showBar;
 
         // On a keyboard: ⌘F / Ctrl+F searches, ⌘1–5 / Ctrl+1–5 picks a
         // section, as the dock or the rail would, and ⌘→ / ⌘← (Ctrl on
@@ -654,6 +649,12 @@ class _AppShellState extends ConsumerState<AppShell>
                           ),
                         ),
                         if (flying) _flightCard(),
+                        _BottomChromeRouteTracker(
+                          hasBottomChrome: hasBottomChrome,
+                          onUpdate: (active) => _scheduleObstructionUpdate(
+                            hasBottomChrome: active,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -743,6 +744,23 @@ class _AppShellState extends ConsumerState<AppShell>
         ),
       ],
     );
+  }
+}
+
+class _BottomChromeRouteTracker extends StatelessWidget {
+  const _BottomChromeRouteTracker({
+    required this.hasBottomChrome,
+    required this.onUpdate,
+  });
+
+  final bool hasBottomChrome;
+  final ValueChanged<bool> onUpdate;
+
+  @override
+  Widget build(BuildContext context) {
+    final routeIsCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    onUpdate(hasBottomChrome && routeIsCurrent);
+    return const SizedBox.shrink();
   }
 }
 

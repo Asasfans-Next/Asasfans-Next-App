@@ -352,6 +352,10 @@ class _AppPressableState extends State<AppPressable>
       ),
     );
 
+    if (widget.semanticLabel == null && widget.selected == null) {
+      return content;
+    }
+
     return Semantics(
       label: widget.semanticLabel,
       selected: widget.selected,

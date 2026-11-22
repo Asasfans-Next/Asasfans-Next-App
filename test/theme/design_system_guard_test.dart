@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// Wave 0 runs in statistics-only mode. Flip to `true` at the end of Wave 1.5
-/// so any new or remaining unallowlisted occurrence in `lib/features/` fails.
-const enforceDesignSystemGuard = false;
+/// Enforced from the end of Wave 1.5: any unallowlisted legacy UI pattern
+/// in `lib/features/` fails this test.
+const enforceDesignSystemGuard = true;
 
 class GuardRule {
   const GuardRule(this.name, this.pattern);
@@ -62,6 +62,11 @@ final guardRules = <GuardRule>[
 /// Documented exceptions where non-UI code legitimately uses a guarded token.
 const designSystemAllowlist = <GuardAllowEntry>[
   GuardAllowEntry(
+    file: 'lib/features/content/presentation/dynamic_feed_view.dart',
+    pattern: 'Duration(milliseconds:',
+    reason: 'Converts exclusive server end dates to inclusive calendar-day bounds in date range picker and display.',
+  ),
+  GuardAllowEntry(
     file: 'lib/features/library/data/library_codec.dart',
     pattern: 'Duration(milliseconds:',
     reason: 'Decodes persisted media duration milliseconds from JSON snapshots.',
@@ -80,6 +85,11 @@ const designSystemAllowlist = <GuardAllowEntry>[
     file: 'lib/features/music/data/music_queue_store.dart',
     pattern: 'Duration(milliseconds:',
     reason: 'Restores saved playback position milliseconds from local JSON.',
+  ),
+  GuardAllowEntry(
+    file: 'lib/features/music/presentation/music_player_surfaces.dart',
+    pattern: 'Duration(milliseconds:',
+    reason: 'Converts slider millisecond values to media seek positions and progress labels.',
   ),
 ];
 

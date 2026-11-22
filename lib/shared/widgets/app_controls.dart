@@ -247,8 +247,13 @@ class _AppButtonState extends State<AppButton>
     final scaled = AnimatedBuilder(
       animation: _pressController,
       child: inner,
-      builder: (context, child) =>
-          Transform.scale(scale: 1.0 - 0.03 * _pressController.value, child: child),
+      builder: (context, child) {
+        final v = _pressController.value;
+        return Transform.scale(
+          scale: !_pressed && v.abs() <= 1e-3 ? 1.0 : 1.0 - 0.03 * v,
+          child: child,
+        );
+      },
     );
     return widget.tooltip == null
         ? scaled

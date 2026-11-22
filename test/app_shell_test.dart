@@ -1,5 +1,6 @@
 import 'package:asasfans_next/app/asasfans_app.dart';
 import 'package:asasfans_next/shared/theme/app_icons.dart';
+import 'package:asasfans_next/shared/widgets/app_list.dart';
 import 'package:asasfans_next/shared/widgets/glass/app_glass_navigation.dart';
 import 'package:asasfans_next/features/mine/presentation/mine_page.dart';
 import 'package:flutter/material.dart';
@@ -130,7 +131,7 @@ void main() {
         tester
             .widget<Switch>(
               find.descendant(
-                of: find.widgetWithText(ListTile, '订阅优先'),
+                of: find.widgetWithText(AppRow, '订阅优先'),
                 matching: find.byType(Switch),
               ),
             )
