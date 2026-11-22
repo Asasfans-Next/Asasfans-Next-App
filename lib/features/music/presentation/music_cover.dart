@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_states.dart';
 
 /// The colours a song's cover runs through, first singer first.
 List<Color> musicColors(List<String> members) {
@@ -40,7 +43,7 @@ class MusicCover extends StatelessWidget {
     final colors = musicColors(members);
     final note = glyph
         ? Icon(
-            Icons.music_note_rounded,
+            AppIcons.music,
             size: size * .42,
             color: Colors.white.withValues(alpha: .9),
           )
@@ -149,7 +152,7 @@ class _MusicCoverButtonState extends State<MusicCoverButton> {
     const size = MusicCoverButton.size;
     final mark =
         widget.mark ??
-        (_hovered && widget.onTap != null ? Icons.play_arrow_rounded : null);
+        (_hovered && widget.onTap != null ? AppIcons.play : null);
     final hit = math.max(size, AppTokens.touchTarget(context));
     // One node with the tap on it: a screen reader reaches play and pause
     // here, and a keyboard focuses and presses it as any button.
@@ -159,14 +162,12 @@ class _MusicCoverButtonState extends State<MusicCoverButton> {
       label: widget.label,
       onTap: widget.onTap,
       excludeSemantics: true,
-      child: InkWell(
+      child: AppPressable(
         onTap: widget.onTap,
         onHover: (hovered) => setState(() => _hovered = hovered),
-        // The cover's own marks show the press; the ring is for focus.
-        splashColor: Colors.transparent,
-        highlightColor: Colors.transparent,
-        hoverColor: Colors.transparent,
-        borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+        // The cover's own marks show hover and press; the ring is for focus.
+        enableHoverPlate: false,
+        radius: AppTokens.controlRadius,
         child: SizedBox.square(
           dimension: hit,
           child: Center(
@@ -190,10 +191,9 @@ class _MusicCoverButtonState extends State<MusicCoverButton> {
                     child: SizedBox.square(
                       dimension: size,
                       child: widget.loading
-                          ? const Padding(
-                              padding: EdgeInsets.all(12),
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
+                          ? const Center(
+                              child: AppLoading.inline(
+                                size: 16,
                                 color: Colors.white,
                               ),
                             )

@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_pressable.dart';
 import '../application/music_audio_handler.dart';
 import 'music_player_surfaces.dart';
 
@@ -70,9 +72,10 @@ class _MusicQueueState extends State<MusicQueue> {
               ? colors.primaryContainer.withValues(alpha: .45)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(AppTokens.controlRadius),
-          child: InkWell(
+          child: AppPressable(
             onTap: () => handler.skipToQueueItem(index),
-            borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+            radius: AppTokens.controlRadius,
+            pressScale: 0.985,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
               child: Row(
@@ -86,7 +89,7 @@ class _MusicQueueState extends State<MusicQueue> {
                   AppButton.icon(
                     tooltip: '移出队列',
                     onPressed: () => handler.removeTrack(index),
-                    icon: const Icon(Icons.close_rounded, size: 18),
+                    icon: const Icon(AppIcons.close, size: 18),
                   ),
                   ReorderableDragStartListener(
                     index: at,
@@ -95,7 +98,7 @@ class _MusicQueueState extends State<MusicQueue> {
                       child: SizedBox.square(
                         dimension: 40,
                         child: Icon(
-                          Icons.drag_handle_rounded,
+                          AppIcons.dragHandle,
                           size: 20,
                           color: colors.onSurfaceVariant,
                         ),

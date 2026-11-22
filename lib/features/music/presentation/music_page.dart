@@ -6,8 +6,12 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../../../shared/widgets/page_heading.dart';
 import '../../../shared/widgets/keyword_marks.dart';
@@ -81,7 +85,9 @@ class _MusicPageState extends ConsumerState<MusicPage> {
   List<MusicTitle> _titles = const [];
   MusicTally? _tally;
 
-  void _apply(MusicQuery query) => setState(() => _query = query);
+  void _apply(MusicQuery query) {
+    if (mounted) setState(() => _query = query);
+  }
 
   /// A title left by a global search's 查看全部, taken up once.
   void _takeKeyword(String? keyword) {
@@ -161,7 +167,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
       body: LayoutBuilder(
         builder: (context, constraints) {
           final gutter = AppTokens.gutter(constraints.maxWidth);
-          final narrow = constraints.maxWidth < 600;
+          final narrow = constraints.maxWidth < AppTokens.compact;
           final value = catalog.valueOrNull;
           if (value != null) _filter(value);
           final header = Padding(
@@ -182,7 +188,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                 _LibraryShortcuts(
                   entries: [
                     (
-                      Icons.favorite_rounded,
+                      AppIcons.favoriteOn,
                       '收藏的歌',
                       '收藏',
                       kept == null ? null : '$kept 首',
@@ -190,7 +196,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                       '/music/favorites',
                     ),
                     (
-                      Icons.library_music_rounded,
+                      AppIcons.playlists,
                       '歌单',
                       '歌单',
                       playlists == null ? null : '$playlists 个',
@@ -198,7 +204,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                       '/music/playlists',
                     ),
                     (
-                      Icons.history_rounded,
+                      AppIcons.history,
                       '最近播放',
                       '最近',
                       recent == null ? null : '$recent 首',
@@ -206,7 +212,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                       '/music/recent',
                     ),
                     (
-                      Icons.download_done_rounded,
+                      AppIcons.downloaded,
                       '已下载',
                       '已下载',
                       downloaded == null ? null : '$downloaded 首',
@@ -263,10 +269,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                         AnimatedRotation(
                           turns: _moreOpen ? .5 : 0,
                           duration: appMotion(context, AppTokens.controlMotion),
-                          child: const Icon(
-                            Icons.expand_more_rounded,
-                            size: 18,
-                          ),
+                          child: const Icon(AppIcons.expand, size: 18),
                         ),
                       ],
                     ),
@@ -275,42 +278,38 @@ class _MusicPageState extends ConsumerState<MusicPage> {
             ),
           );
           final years = _years(value);
-          final yearMenu = MenuAnchor(
-            menuChildren: [
+          final yearMenu = AppMenu(
+            items: [
               for (final year in [null, ...years])
-                MenuItemButton(
-                  trailingIcon: year == _query.year
-                      ? const Icon(Icons.check_rounded, size: 18)
-                      : null,
-                  onPressed: () => _apply(
+                AppMenuItem(
+                  label: year == null ? '全部年份' : '$year 年',
+                  selected: year == _query.year,
+                  onSelected: () => _apply(
                     year == null
                         ? _query.copyWith(clearYear: true)
                         : _query.copyWith(year: year),
                   ),
-                  child: Text(year == null ? '全部年份' : '$year 年'),
                 ),
             ],
-            builder: (context, menu, _) => AppButton.withIcon(
+            builder: (context, toggle, _) => AppButton.withIcon(
               tonal: true,
               selected: _query.year != null,
-              onPressed: years.isEmpty
-                  ? null
-                  : () => menu.isOpen ? menu.close() : menu.open(),
-              icon: const Icon(Icons.calendar_today_rounded),
+              onPressed: years.isEmpty ? null : toggle,
+              icon: const Icon(AppIcons.year),
               label: Text(_query.year == null ? '全部年份' : '${_query.year} 年'),
             ),
           );
           final order = AppButton.withIcon(
             tonal: true,
             onPressed: () => _apply(_query.copyWith(oldest: !_query.oldest)),
-            icon: const Icon(Icons.swap_vert_rounded),
+            icon: const Icon(AppIcons.sortOrder),
             label: Text(_query.oldest ? '最早在前' : '最新在前'),
           );
           final ranked = AppButton.withIcon(
             tonal: true,
             selected: _query.ranked,
             onPressed: () => _apply(_query.copyWith(ranked: !_query.ranked)),
-            icon: const Icon(Icons.leaderboard_rounded),
+            icon: const Icon(AppIcons.ranking),
             label: const Text('唱得最多'),
           );
           final shuffle = AppButton.withIcon(
@@ -320,7 +319,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                 : () => ref
                       .read(musicAudioHandlerProvider)
                       .playTracks(_shown, shuffle: true),
-            icon: const Icon(Icons.shuffle_rounded),
+            icon: const Icon(AppIcons.shuffle),
             label: const Text('随机播放'),
           );
           final title = Text.rich(
@@ -410,7 +409,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                 ],
               ),
             ),
-            _ => const Center(child: CircularProgressIndicator()),
+            _ => const AppLoading(),
           };
           final handler = ref.read(musicAudioHandlerProvider);
           return RefreshIndicator(
@@ -547,9 +546,9 @@ class _TallyCard extends StatelessWidget {
             const SizedBox(height: 12),
             // Each singer's part of every performance; a duet counts for
             // both, so the parts add up to more than the whole.
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: SizedBox(
+            AppShape.clip(
+              AppTokens.pillRadius,
+              SizedBox(
                 height: 8,
                 child: Row(
                   spacing: 2,
@@ -622,12 +621,13 @@ class _LibraryShortcuts extends StatelessWidget {
       return AppCard(
         padding: EdgeInsets.zero,
         // Each library in its badge's colour, fading from the badge.
-        child: Ink(
-          decoration: BoxDecoration(
-            gradient: MemberTone.of(tone, theme.brightness).glow,
-          ),
-          child: InkWell(
-            onTap: () => context.go(path),
+        child: AppPressable(
+          onTap: () => context.go(path),
+          radius: AppTokens.cardRadius,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: MemberTone.of(tone, theme.brightness).glow,
+            ),
             child: Padding(
               padding: compact
                   ? const EdgeInsets.fromLTRB(10, 10, 8, 10)
@@ -726,80 +726,79 @@ class _TitleTile extends StatelessWidget {
     final colors = theme.colorScheme;
     return Padding(
       padding: const EdgeInsets.all(4),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: () => showMusicVersions(context, title.title, title.versions),
-          borderRadius: BorderRadius.circular(AppTokens.controlRadius),
-          child: Ink(
-            decoration: BoxDecoration(
-              color: playing
-                  ? colors.primaryContainer.withValues(alpha: .55)
-                  : null,
-              borderRadius: BorderRadius.circular(AppTokens.controlRadius),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(0, 4, 8, 4),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 36,
-                    child: Text(
-                      '$rank',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: rank <= 3
-                            ? colors.primary
-                            : colors.onSurfaceVariant,
-                        fontFeatures: AppTheme.tabular,
+      child: AppPressable(
+        onTap: () => showMusicVersions(context, title.title, title.versions),
+        radius: AppTokens.controlRadius,
+        pressScale: 0.985,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: playing
+                ? colors.primaryContainer.withValues(alpha: .55)
+                : null,
+            borderRadius: BorderRadius.circular(AppTokens.controlRadius),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, 4, 8, 4),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 36,
+                  child: Text(
+                    '$rank',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: rank <= 3
+                          ? colors.primary
+                          : colors.onSurfaceVariant,
+                      fontFeatures: AppTheme.tabular,
+                    ),
+                  ),
+                ),
+                MusicCoverButton(
+                  members: title.members,
+                  label: '播放所有版本',
+                  mark: playing ? AppIcons.nowPlaying : null,
+                  onTap: onPlay,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text.rich(
+                        keywordMarks(
+                          title.title,
+                          keyword,
+                          TextStyle(color: colors.primary),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          height: 1.35,
+                          fontWeight: FontWeight.w600,
+                          color: playing ? colors.primary : null,
+                        ),
                       ),
-                    ),
-                  ),
-                  MusicCoverButton(
-                    members: title.members,
-                    label: '播放所有版本',
-                    mark: playing ? Icons.graphic_eq_rounded : null,
-                    onTap: onPlay,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text.rich(
-                          keywordMarks(
-                            title.title,
-                            keyword,
-                            TextStyle(color: colors.primary),
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontSize: 15,
-                            color: playing ? colors.primary : null,
-                          ),
+                      const SizedBox(height: 1),
+                      Text(
+                        '唱过 ${title.versions.length} 次 · 最近 ${title.latest.dateLabel}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontFeatures: AppTheme.tabular,
                         ),
-                        const SizedBox(height: 1),
-                        Text(
-                          '唱过 ${title.versions.length} 次 · 最近 ${title.latest.dateLabel}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            fontFeatures: AppTheme.tabular,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 20,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ],
-              ),
+                ),
+                Icon(
+                  AppIcons.disclosure,
+                  size: 20,
+                  color: colors.onSurfaceVariant,
+                ),
+              ],
             ),
           ),
         ),

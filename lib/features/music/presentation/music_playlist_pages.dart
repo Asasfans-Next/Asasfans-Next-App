@@ -6,9 +6,14 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_panel.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../library/application/library_providers.dart';
 import '../../library/domain/library_models.dart';
 import '../../library/presentation/library_common.dart';
@@ -68,8 +73,10 @@ class _PlaylistRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
+    return AppPressable(
       onTap: onTap,
+      radius: AppTokens.controlRadius,
+      pressScale: 0.985,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
         child: Row(
@@ -84,7 +91,10 @@ class _PlaylistRow extends StatelessWidget {
                     playlist.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(fontSize: 15),
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(height: 1),
                   Text(
@@ -99,7 +109,7 @@ class _PlaylistRow extends StatelessWidget {
             ),
             trailing ??
                 Icon(
-                  Icons.chevron_right_rounded,
+                  AppIcons.disclosure,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
           ],
@@ -131,11 +141,9 @@ class MusicPlaylistsPage extends ConsumerWidget {
     Widget content(BuildContext context) {
       final items = playlists.valueOrNull;
       if (items == null) {
-        return Center(
-          child: playlists.hasError
-              ? Text('歌单读取失败', style: theme.textTheme.titleMedium)
-              : const CircularProgressIndicator(),
-        );
+        return playlists.hasError
+            ? Center(child: Text('歌单读取失败', style: theme.textTheme.titleMedium))
+            : const AppLoading();
       }
       if (items.isEmpty) {
         return Center(
@@ -149,7 +157,7 @@ class MusicPlaylistsPage extends ConsumerWidget {
                 AppButton.withIcon(
                   primary: true,
                   onPressed: create,
-                  icon: const Icon(Icons.add_rounded),
+                  icon: const Icon(AppIcons.add),
                   label: const Text('新建歌单'),
                 ),
               ],
@@ -192,7 +200,7 @@ class MusicPlaylistsPage extends ConsumerWidget {
             AppButton.withIcon(
               tonal: true,
               onPressed: create,
-              icon: const Icon(Icons.add_rounded),
+              icon: const Icon(AppIcons.add),
               label: const Text('新建'),
             ),
         ],
@@ -235,6 +243,7 @@ class _MusicPlaylistPageState extends ConsumerState<MusicPlaylistPage> {
   }
 
   Future<void> _rename(MusicPlaylist playlist) async {
+    if (!mounted) return;
     final repository = ref.read(libraryRepositoryProvider);
     final name = await requestLibraryName(
       context,
@@ -247,6 +256,7 @@ class _MusicPlaylistPageState extends ConsumerState<MusicPlaylistPage> {
   }
 
   Future<void> _delete(MusicPlaylist playlist) async {
+    if (!mounted) return;
     final repository = ref.read(libraryRepositoryProvider);
     final router = GoRouter.of(context);
     if (!await confirmLibraryAction(
@@ -286,14 +296,14 @@ class _MusicPlaylistPageState extends ConsumerState<MusicPlaylistPage> {
 
     Widget content(BuildContext context) {
       if (playlist == null || !stored.hasValue) {
-        return Center(
-          child: playlists.isLoading || stored.isLoading
-              ? const CircularProgressIndicator()
-              : Text(
+        return playlists.isLoading || stored.isLoading
+            ? const AppLoading()
+            : Center(
+                child: Text(
                   playlist == null ? '这个歌单已经删除' : '歌单读取失败',
                   style: theme.textTheme.titleMedium,
                 ),
-        );
+              );
       }
       final insets = pageInsets(context, top: 8);
       final arranging = _arranging != null;
@@ -328,7 +338,7 @@ class _MusicPlaylistPageState extends ConsumerState<MusicPlaylistPage> {
                                 onPressed: tracks.isEmpty
                                     ? null
                                     : () => play(shuffle: false),
-                                icon: const Icon(Icons.play_arrow_rounded),
+                                icon: const Icon(AppIcons.play),
                                 label: const Text('播放全部'),
                               ),
                               AppButton.withIcon(
@@ -336,7 +346,7 @@ class _MusicPlaylistPageState extends ConsumerState<MusicPlaylistPage> {
                                 onPressed: tracks.isEmpty
                                     ? null
                                     : () => play(shuffle: true),
-                                icon: const Icon(Icons.shuffle_rounded),
+                                icon: const Icon(AppIcons.shuffle),
                                 label: const Text('随机播放'),
                               ),
                               AppButton.withIcon(
@@ -350,9 +360,7 @@ class _MusicPlaylistPageState extends ConsumerState<MusicPlaylistPage> {
                                             : [...tracks],
                                       ),
                                 icon: Icon(
-                                  arranging
-                                      ? Icons.check_rounded
-                                      : Icons.swap_vert_rounded,
+                                  arranging ? AppIcons.check : AppIcons.reorder,
                                 ),
                                 label: Text(arranging ? '完成' : '整理'),
                               ),
@@ -426,24 +434,22 @@ class _MusicPlaylistPageState extends ConsumerState<MusicPlaylistPage> {
         title: Text(playlist?.name ?? '歌单'),
         actions: [
           if (playlist != null)
-            MenuAnchor(
-              menuChildren: [
-                MenuItemButton(
-                  leadingIcon: const Icon(Icons.edit_rounded),
-                  onPressed: () => unawaited(_rename(playlist)),
-                  child: const Text('重命名'),
+            AppMenu(
+              tooltip: '歌单操作',
+              icon: AppIcons.more,
+              items: [
+                AppMenuItem(
+                  icon: AppIcons.edit,
+                  label: '重命名',
+                  onSelected: () => unawaited(_rename(playlist)),
                 ),
-                MenuItemButton(
-                  leadingIcon: const Icon(Icons.delete_rounded),
-                  onPressed: () => unawaited(_delete(playlist)),
-                  child: const Text('删除歌单'),
+                AppMenuItem(
+                  icon: AppIcons.delete,
+                  label: '删除歌单',
+                  destructive: true,
+                  onSelected: () => unawaited(_delete(playlist)),
                 ),
               ],
-              builder: (context, menu, _) => AppButton.icon(
-                tooltip: '歌单操作',
-                onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-                icon: const Icon(Icons.more_horiz_rounded),
-              ),
             ),
         ],
       ),
@@ -488,7 +494,10 @@ class _ArrangeRow extends StatelessWidget {
                     track.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(fontSize: 15),
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(height: 1),
                   Text(
@@ -506,7 +515,7 @@ class _ArrangeRow extends StatelessWidget {
             AppButton.icon(
               tooltip: '移出歌单',
               onPressed: onRemove,
-              icon: const Icon(Icons.close_rounded, size: 18),
+              icon: const Icon(AppIcons.close, size: 18),
             ),
             ReorderableDragStartListener(
               index: index,
@@ -515,7 +524,7 @@ class _ArrangeRow extends StatelessWidget {
                 child: SizedBox.square(
                   dimension: 40,
                   child: Icon(
-                    Icons.drag_handle_rounded,
+                    AppIcons.dragHandle,
                     size: 20,
                     color: colors.onSurfaceVariant,
                   ),
@@ -535,18 +544,16 @@ Future<void> showMusicPlaylistPicker(BuildContext context, MusicTrack track) =>
       context: context,
       maxWidth: 480,
       heightFactor: .6,
-      builder: (_) => _PlaylistPicker(
-        track: track,
-        messenger: ScaffoldMessenger.of(context),
-      ),
+      builder: (_) =>
+          _PlaylistPicker(track: track, toast: captureAppToast(context)),
     );
 
 class _PlaylistPicker extends ConsumerWidget {
-  const _PlaylistPicker({required this.track, required this.messenger});
+  const _PlaylistPicker({required this.track, required this.toast});
   final MusicTrack track;
 
-  /// The page's own, which outlives the panel.
-  final ScaffoldMessengerState messenger;
+  /// Captures the toast host from the caller, which outlives the panel.
+  final AppToastCallback toast;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -555,7 +562,7 @@ class _PlaylistPicker extends ConsumerWidget {
     final theme = Theme.of(context);
     void done(String name) {
       Navigator.of(context).pop();
-      messenger.showSnackBar(SnackBar(content: Text('已加入歌单 $name')));
+      toast('已加入歌单 $name');
     }
 
     Future<void> add(MusicPlaylist playlist) async {
@@ -594,16 +601,11 @@ class _PlaylistPicker extends ConsumerWidget {
           child: Row(
             spacing: 8,
             children: [
-              const Expanded(
-                child: Text(
-                  '加入歌单',
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
-                ),
-              ),
+              Expanded(child: Text('加入歌单', style: theme.textTheme.titleLarge)),
               AppButton.withIcon(
                 tonal: true,
                 onPressed: () => unawaited(create()),
-                icon: const Icon(Icons.add_rounded),
+                icon: const Icon(AppIcons.add),
                 label: const Text('新建歌单'),
               ),
             ],
@@ -661,6 +663,6 @@ class MusicPlaylistButton extends StatelessWidget {
   Widget build(BuildContext context) => AppButton.icon(
     tooltip: '加入歌单',
     onPressed: () => unawaited(showMusicPlaylistPicker(context, track)),
-    icon: const Icon(Icons.library_add_rounded),
+    icon: const Icon(AppIcons.addToPlaylist),
   );
 }

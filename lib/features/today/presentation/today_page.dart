@@ -13,8 +13,10 @@ import '../../../core/network/api_failure.dart';
 import '../../../core/time/local_date_provider.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/resume_when_visible.dart';
 import '../../../shared/widgets/sliver_content_masonry.dart';
 import '../../../shared/widgets/retry_button.dart';
@@ -96,7 +98,7 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
     if (preferences.loading && !preferences.ready) {
       return const Scaffold(
         backgroundColor: Colors.transparent,
-        body: Center(child: CircularProgressIndicator()),
+        body: AppLoading(),
       );
     }
     final settings = preferences.values;
@@ -113,18 +115,15 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
         AppButton.icon(
           tooltip: '搜索',
           onPressed: () => context.push('/search'),
-          icon: const Icon(Icons.search_rounded),
+          icon: const Icon(AppIcons.search),
         ),
         const UpdatesBellButton(),
         AppButton.icon(
           tooltip: '刷新今日',
           onPressed: _refreshing ? null : () => _refresh(true),
           icon: _refreshing
-              ? const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.refresh_rounded),
+              ? const AppLoading.inline(size: 20)
+              : const Icon(AppIcons.refresh),
         ),
       ],
     );
@@ -545,7 +544,7 @@ class _WorksSection extends ConsumerWidget {
               onPressed: items.isLoading
                   ? null
                   : () => ref.invalidate(todayFanartProvider),
-              icon: const Icon(Icons.refresh_rounded, size: 20),
+              icon: const Icon(AppIcons.refresh, size: 20),
             ),
             const SizedBox(width: 4),
             // The same draw, without end: the lead way in.
@@ -694,7 +693,7 @@ class _MusicDay extends ConsumerWidget {
           final button = AppButton.withIcon(
             primary: true,
             onPressed: () => play(0),
-            icon: const Icon(Icons.play_arrow_rounded),
+            icon: const Icon(AppIcons.play),
             label: const Text('播放这天'),
           );
           // The button keeps to the date's line; a narrow card drops the
@@ -787,10 +786,7 @@ class _MusicDay extends ConsumerWidget {
                               fontFeatures: AppTheme.tabular,
                             ),
                           ),
-                          avatar: const Icon(
-                            Icons.play_arrow_rounded,
-                            size: 18,
-                          ),
+                          avatar: const Icon(AppIcons.play, size: 18),
                           selected: false,
                           onSelected: (_) => unawaited(
                             ref
@@ -895,7 +891,7 @@ class _AllHidden extends StatelessWidget {
     children: [
       const _EmptySection('首页模块都已隐藏'),
       AppButton.withIcon(
-        icon: const Icon(Icons.tune_rounded),
+        icon: const Icon(AppIcons.preferences),
         label: const Text('在“我的 · 设置”中显示模块'),
         onPressed: () => context.go('/mine/settings'),
       ),
@@ -908,12 +904,7 @@ class _SectionLoading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const SizedBox(
     height: 100,
-    child: Center(
-      child: SizedBox.square(
-        dimension: 24,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      ),
-    ),
+    child: Center(child: AppLoading.inline(size: 24)),
   );
 }
 

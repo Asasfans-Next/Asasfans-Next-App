@@ -4,8 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../application/music_providers.dart';
 import '../../../shared/widgets/member_tone.dart';
 import 'music_widgets.dart';
@@ -34,30 +38,18 @@ class MusicDownloadsPage extends ConsumerWidget {
           .playTracks(tracks, start: start, shuffle: shuffle),
     );
     Future<void> deleteAll() async {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text('删除全部 ${items.length} 首下载？'),
-          content: Text('释放 ${_size(downloads.bytes)}，之后播放这些歌需要联网。'),
-          actions: [
-            AppButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            AppButton(
-              primary: true,
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('删除'),
-            ),
-          ],
-        ),
+      final toast = captureAppToast(context);
+      final confirmed = await showAppConfirm(
+        context,
+        title: '删除全部 ${items.length} 首下载？',
+        message: '释放 ${_size(downloads.bytes)}，之后播放这些歌需要联网。',
+        confirmLabel: '删除',
+        destructive: true,
       );
-      if (confirmed != true) return;
+      if (!confirmed) return;
       final failure = await downloads.deleteAll();
-      if (failure != null && context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(failure)));
+      if (failure != null) {
+        toast(failure);
       }
     }
 
@@ -65,7 +57,7 @@ class MusicDownloadsPage extends ConsumerWidget {
     Widget content(BuildContext context) {
       final Widget body;
       if (!downloads.loaded) {
-        body = const Center(child: CircularProgressIndicator());
+        body = const AppLoading();
       } else if (downloads.failed || items.isEmpty) {
         body = Center(
           child: Padding(
@@ -87,7 +79,7 @@ class MusicDownloadsPage extends ConsumerWidget {
                   child: Row(
                     children: [
                       const ToneBadge(
-                        icon: Icons.download_done_rounded,
+                        icon: AppIcons.downloaded,
                         member: '贝拉',
                         size: 56,
                       ),
@@ -111,19 +103,19 @@ class MusicDownloadsPage extends ConsumerWidget {
                                 AppButton.withIcon(
                                   primary: true,
                                   onPressed: () => play(shuffle: false),
-                                  icon: const Icon(Icons.play_arrow_rounded),
+                                  icon: const Icon(AppIcons.play),
                                   label: const Text('播放全部'),
                                 ),
                                 AppButton.withIcon(
                                   tonal: true,
                                   onPressed: () => play(shuffle: true),
-                                  icon: const Icon(Icons.shuffle_rounded),
+                                  icon: const Icon(AppIcons.shuffle),
                                   label: const Text('随机播放'),
                                 ),
                                 AppButton.withIcon(
                                   tonal: true,
                                   onPressed: () => unawaited(deleteAll()),
-                                  icon: const Icon(Icons.delete_sweep_rounded),
+                                  icon: const Icon(AppIcons.clearAll),
                                   label: const Text('全部删除'),
                                 ),
                               ],
