@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../application/main_account_providers.dart';
 
@@ -33,7 +36,8 @@ class MainAccountCard extends ConsumerWidget {
     );
     return AppCard(
       padding: EdgeInsets.zero,
-      child: InkWell(
+      child: AppPressable(
+        radius: AppTokens.cardRadius,
         onTap: open,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
@@ -79,7 +83,7 @@ class MainAccountCard extends ConsumerWidget {
                     button
                   else if (!login)
                     Icon(
-                      Icons.chevron_right_rounded,
+                      AppIcons.disclosure,
                       size: 20,
                       color: colors.onSurfaceVariant,
                     ),
@@ -122,13 +126,14 @@ class AccountAvatar extends StatelessWidget {
         ),
         child: initial == null
             ? Icon(
-                Icons.person_rounded,
+                AppIcons.user,
                 size: size * .5,
                 color: theme.colorScheme.onSurfaceVariant,
               )
             : Text(
                 initial,
-                style: TextStyle(
+                // Initial glyph scales proportionally to the circular avatar size.
+                style: theme.textTheme.headlineSmall?.copyWith(
                   fontSize: size * .42,
                   fontWeight: FontWeight.w800,
                   color: tone.text,

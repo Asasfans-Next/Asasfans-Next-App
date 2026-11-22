@@ -8,6 +8,7 @@ import 'package:asasfans_next/core/platform/external_link_service.dart';
 import 'package:asasfans_next/features/release/data/release_source.dart';
 import 'package:asasfans_next/features/release/domain/app_release.dart';
 import 'package:asasfans_next/features/release/presentation/release_check.dart';
+import 'package:asasfans_next/shared/widgets/app_dialog.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -211,7 +212,7 @@ void main() {
         TargetPlatform.windows: 'windows',
       }[platform];
       expect(links.opened, [Uri.parse('https://len5010.top/download?p=$name')]);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(AppDialog), findsNothing);
     }, variant: TargetPlatformVariant({platform}));
   }
 }

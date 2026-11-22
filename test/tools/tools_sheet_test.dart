@@ -2,6 +2,7 @@ import 'package:asasfans_next/app/providers.dart';
 import 'package:asasfans_next/core/platform/external_link_service.dart';
 import 'package:asasfans_next/features/tools/domain/community_tool.dart';
 import 'package:asasfans_next/features/tools/presentation/tools_sheet.dart';
+import 'package:asasfans_next/shared/widgets/app_pressable.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,7 +60,7 @@ void main() {
         );
         expect(label, findsOneWidget);
         final tile = find
-            .ancestor(of: label, matching: find.byType(InkWell))
+            .ancestor(of: label, matching: find.byType(AppPressable))
             .first;
         icons.add(
           tester

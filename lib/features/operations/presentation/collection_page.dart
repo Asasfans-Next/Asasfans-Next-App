@@ -4,8 +4,13 @@ import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
 import '../../../core/domain/content_identity.dart';
 import '../../../core/network/api_failure.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_routes.dart';
+import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/media_image_policy.dart';
 import '../../content/presentation/fanart_image_viewer.dart';
 import '../../handoff/application/handoff_providers.dart';
@@ -47,7 +52,7 @@ class _FanartCollectionPageState extends ConsumerState<FanartCollectionPage> {
         .when(
           // A failed refresh keeps what was loaded, as the feeds do.
           skipError: true,
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const AppLoading(),
           error: (error, _) => Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -69,9 +74,9 @@ class _FanartCollectionPageState extends ConsumerState<FanartCollectionPage> {
             builder: (context, constraints) {
               final padding = pageInsets(context, horizontal: 20);
               final width = constraints.maxWidth - padding.horizontal;
-              final columns = width >= 1040
+              final columns = width >= AppTokens.expanded
                   ? 3
-                  : width >= 680
+                  : width >= AppTokens.medium
                   ? 2
                   : 1;
               final entries = collection.filteredEntries(
@@ -80,15 +85,14 @@ class _FanartCollectionPageState extends ConsumerState<FanartCollectionPage> {
               );
               return RefreshIndicator(
                 onRefresh: () async {
+                  final toast = captureAppToast(context);
                   final provider = collectionProvider(widget.collectionId);
                   ref.invalidate(provider);
                   try {
                     await ref.read(provider.future);
                   } on Object {
                     if (!context.mounted) return;
-                    ScaffoldMessenger.maybeOf(
-                      context,
-                    )?.showSnackBar(const SnackBar(content: Text('专题刷新失败')));
+                    toast('专题刷新失败');
                   }
                 },
                 child: CustomScrollView(
@@ -103,10 +107,7 @@ class _FanartCollectionPageState extends ConsumerState<FanartCollectionPage> {
                           children: [
                             Text(
                               collection.title,
-                              style: const TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                              ),
+                              style: Theme.of(context).textTheme.headlineSmall,
                             ),
                             const SizedBox(height: 20),
                             ConstrainedBox(
@@ -135,23 +136,22 @@ class _FanartCollectionPageState extends ConsumerState<FanartCollectionPage> {
                                     ),
                                     Row(
                                       children: [
-                                        Container(
-                                          width: 40,
-                                          height: 40,
-                                          decoration: BoxDecoration(
+                                        DecoratedBox(
+                                          decoration: ShapeDecoration(
                                             color: Theme.of(
                                               context,
                                             ).colorScheme.surfaceContainerHigh,
-                                            borderRadius: BorderRadius.circular(
-                                              10,
-                                            ),
+                                            shape: AppShape.small,
                                           ),
-                                          child: Icon(
-                                            Icons.newspaper_rounded,
-                                            size: 22,
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.primary,
+                                          child: SizedBox.square(
+                                            dimension: 40,
+                                            child: Icon(
+                                              AppIcons.collectionCover,
+                                              size: 22,
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.primary,
+                                            ),
                                           ),
                                         ),
                                         const SizedBox(width: 12),
@@ -176,7 +176,7 @@ class _FanartCollectionPageState extends ConsumerState<FanartCollectionPage> {
                                             collection.sourceUrl,
                                           ),
                                           icon: const Icon(
-                                            Icons.open_in_new_rounded,
+                                            AppIcons.externalLink,
                                             size: 18,
                                           ),
                                           label: const Text('查看原帖'),
@@ -209,16 +209,13 @@ class _FanartCollectionPageState extends ConsumerState<FanartCollectionPage> {
                               textInputAction: TextInputAction.search,
                               decoration: const InputDecoration(
                                 hintText: '搜索物料或作者',
-                                prefixIcon: Icon(Icons.search_rounded),
+                                prefixIcon: Icon(AppIcons.search),
                               ),
                             ),
                             const SizedBox(height: 20),
                             Text(
                               '物料 ${entries.length}',
-                              style: const TextStyle(
-                                fontSize: 19,
-                                fontWeight: FontWeight.w700,
-                              ),
+                              style: Theme.of(context).textTheme.titleLarge,
                             ),
                           ],
                         ),
@@ -282,14 +279,13 @@ class _CollectionCardState extends ConsumerState<_CollectionCard> {
   }
 
   void _openImages(List<Uri> images) {
-    Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute<void>(
-        builder: (_) => FanartImageViewer(
-          images: images,
-          initial: _selected,
-          onOpenOriginal: (url) =>
-              _openCollectionLink(context, ref, widget.collectionId, url),
-        ),
+    pushRootPage<void>(
+      context,
+      FanartImageViewer(
+        images: images,
+        initial: _selected,
+        onOpenOriginal: (url) =>
+            _openCollectionLink(context, ref, widget.collectionId, url),
       ),
     );
   }
@@ -298,7 +294,8 @@ class _CollectionCardState extends ConsumerState<_CollectionCard> {
   Widget build(BuildContext context) {
     final entry = widget.entry;
     final images = entry.galleryImages(widget.group);
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return AppCard(
       padding: EdgeInsets.zero,
       child: Column(
@@ -311,22 +308,19 @@ class _CollectionCardState extends ConsumerState<_CollectionCard> {
               children: [
                 Text(
                   entry.groups.join(' · '),
-                  style: TextStyle(color: colors.primary, fontSize: 12),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  entry.title,
-                  style: const TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.primary,
                   ),
                 ),
+                const SizedBox(height: 8),
+                Text(entry.title, style: theme.textTheme.titleLarge),
               ],
             ),
           ),
           if (images.isNotEmpty) ...[
             LayoutBuilder(
-              builder: (context, constraints) => InkWell(
+              builder: (context, constraints) => AppPressable(
+                shape: const RoundedRectangleBorder(),
                 onTap: () => _openImages(images),
                 child: Semantics(
                   button: true,
@@ -367,23 +361,21 @@ class _CollectionCardState extends ConsumerState<_CollectionCard> {
                     selected: index == _selected,
                     button: true,
                     label: '第 ${index + 1} 张',
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(
-                        AppTokens.smallRadius,
-                      ),
+                    child: AppPressable(
+                      radius: AppTokens.smallRadius,
                       onTap: () => setState(() => _selected = index),
                       child: Container(
                         width: 56,
                         padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(
+                        decoration: ShapeDecoration(
+                          shape: AppShape.border(
                             AppTokens.smallRadius,
-                          ),
-                          border: Border.all(
-                            color: index == _selected
-                                ? colors.primary
-                                : colors.outlineVariant,
-                            width: 2,
+                            side: BorderSide(
+                              color: index == _selected
+                                  ? colors.primary
+                                  : colors.outlineVariant,
+                              width: 2,
+                            ),
                           ),
                         ),
                         child: Image(
@@ -396,7 +388,7 @@ class _CollectionCardState extends ConsumerState<_CollectionCard> {
                           ),
                           fit: BoxFit.contain,
                           errorBuilder: (_, _, _) =>
-                              const Icon(Icons.broken_image_rounded, size: 20),
+                              const Icon(AppIcons.imageError, size: 20),
                         ),
                       ),
                     ),
@@ -429,7 +421,7 @@ class _CollectionCardState extends ConsumerState<_CollectionCard> {
                 if (images.isNotEmpty)
                   AppButton.withIcon(
                     onPressed: () => _openImages(images),
-                    icon: const Icon(Icons.zoom_in_rounded),
+                    icon: const Icon(AppIcons.enlargeImage),
                     label: const Text('查看大图'),
                   ),
                 AppButton.withIcon(
@@ -458,7 +450,7 @@ class _CollectionCardState extends ConsumerState<_CollectionCard> {
                     channel: 'fanart',
                     query: {'collectionId': widget.collectionId},
                   ),
-                  icon: const Icon(Icons.open_in_new_rounded),
+                  icon: const Icon(AppIcons.externalLink),
                   label: Text(entry.isVideo ? '看原视频' : '看原动态'),
                 ),
               ],
@@ -476,6 +468,7 @@ Future<void> _openCollectionLink(
   String collectionId,
   Uri url,
 ) async {
+  final toast = captureAppToast(context);
   final result = await ref
       .read(handoffCoordinatorProvider)
       .open(
@@ -484,11 +477,7 @@ Future<void> _openCollectionLink(
         channel: 'fanart',
         query: {'collectionId': collectionId},
       );
-  if (!result.accepted &&
-      result.outcome != HandoffOutcome.duplicate &&
-      context.mounted) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('无法打开链接')));
+  if (!result.accepted && result.outcome != HandoffOutcome.duplicate) {
+    toast('无法打开链接');
   }
 }

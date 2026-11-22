@@ -15,8 +15,12 @@ import '../../../app/providers.dart';
 import '../../../core/config/app_version.dart';
 import '../../release/application/release_providers.dart';
 import '../../release/presentation/release_check.dart';
+import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_routes.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/media_cover.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../../../shared/widgets/page_heading.dart';
@@ -41,11 +45,11 @@ class MinePage extends ConsumerWidget {
 
   static const _library = [
     ('收藏', 'saved', AppIcons.saved),
-    ('稍后看', 'later', Icons.watch_later_rounded),
-    ('历史记录', 'history', Icons.history_rounded),
-    ('继续观看', 'continue', Icons.play_circle_rounded),
+    ('稍后看', 'later', AppIcons.watchLater),
+    ('历史记录', 'history', AppIcons.history),
+    ('继续观看', 'continue', AppIcons.continueWatching),
     ('时间书签', 'bookmarks', AppIcons.bookmark),
-    ('应用内更新', 'updates', Icons.notifications_none_rounded),
+    ('应用内更新', 'updates', AppIcons.updates),
   ];
 
   /// Each entry's badge takes one of the support colours in turn, so a
@@ -80,30 +84,32 @@ class MinePage extends ConsumerWidget {
           // recent row, and the two groups, side by side once both fit.
           final width = constraints.maxWidth - gutter * 2;
           final paired = width >= _groupWidth * 1.4 + _columnGap;
-          final manage = _Group(
-            title: '管理',
+          final manage = AppSection(
+            header: '管理',
+            dividerIndent: _Link.textStart,
             children: links(const [
-              ('订阅管理', 'subscriptions', Icons.person_add_alt_rounded),
-              ('关注日程', 'calendar-follows', Icons.event_available_rounded),
-              ('内容规则', 'rules', Icons.filter_alt_rounded),
-              ('备份与恢复', 'backup', Icons.backup_rounded),
+              ('订阅管理', 'subscriptions', AppIcons.subscribe),
+              ('关注日程', 'calendar-follows', AppIcons.calendarFollows),
+              ('内容规则', 'rules', AppIcons.rules),
+              ('备份与恢复', 'backup', AppIcons.backup),
             ]),
           );
-          final app = _Group(
-            title: '应用',
+          final app = AppSection(
+            header: '应用',
+            dividerIndent: _Link.textStart,
             children: [
               // Only Android has the floating ball; elsewhere the row would be
               // an empty slot between dividers.
               if (Platform.isAndroid) const ReturnEntryTile(),
               _Link(
                 label: '设置',
-                icon: Icons.tune_rounded,
+                icon: AppIcons.preferences,
                 onTap: () => context.go('/mine/settings'),
               ),
               // A text way into the tools, beside the floating button.
               _Link(
                 label: '工具与相关站点',
-                icon: Icons.handyman_rounded,
+                icon: AppIcons.tools,
                 tone: 'A-SOUL',
                 onTap: () => showToolsSheet(context),
               ),
@@ -111,14 +117,14 @@ class MinePage extends ConsumerWidget {
               const _AnnouncementLink(),
               _Link(
                 label: '反馈与帮助',
-                icon: Icons.feedback_rounded,
+                icon: AppIcons.feedback,
                 tone: '乃琳',
                 onTap: () => context.go('/mine/support'),
               ),
               // Who made it, whom it thanks, and the licences, on one page.
               _Link(
                 label: '关于',
-                icon: Icons.info_rounded,
+                icon: AppIcons.info,
                 tone: '嘉然',
                 onTap: () => context.go('/mine/about'),
               ),
@@ -148,7 +154,7 @@ class MinePage extends ConsumerWidget {
                     AppButton.icon(
                       tooltip: '设置',
                       onPressed: () => context.go('/mine/settings'),
-                      icon: const Icon(Icons.settings_rounded),
+                      icon: const Icon(AppIcons.settings),
                     ),
                   ],
                 ),
@@ -158,8 +164,8 @@ class MinePage extends ConsumerWidget {
                 const SizedBox(height: AppTokens.sectionGap),
                 bounded(
                   _contentWidth,
-                  const _Group(
-                    title: '账号',
+                  const AppSection(
+                    header: '账号',
                     children: [LocalLoginCleanupTile()],
                   ),
                 ),
@@ -261,11 +267,12 @@ class _LibraryGrid extends StatelessWidget {
       // Each card carries its badge's colour, fading from the badge.
       return AppCard(
         padding: EdgeInsets.zero,
-        child: Ink(
+        child: DecoratedBox(
           decoration: BoxDecoration(
             gradient: MemberTone.of(tone, theme.brightness).glow,
           ),
-          child: InkWell(
+          child: AppPressable(
+            radius: AppTokens.cardRadius,
             onTap: () => onOpen(path),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 56),
@@ -282,7 +289,7 @@ class _LibraryGrid extends StatelessWidget {
                               ToneBadge(icon: icon, member: tone, size: 40),
                               const Spacer(),
                               Icon(
-                                Icons.chevron_right_rounded,
+                                AppIcons.disclosure,
                                 size: 20,
                                 color: colors.onSurfaceVariant,
                               ),
@@ -395,21 +402,18 @@ class _RecentSection extends ConsumerWidget {
               final image = item.images.firstOrNull;
               return SizedBox(
                 width: _recentWidth,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(AppTokens.smallRadius),
-                  onTap: () => Navigator.of(context, rootNavigator: true).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => SavedContentPage(item: item),
-                    ),
+                child: AppPressable(
+                  radius: AppTokens.smallRadius,
+                  onTap: () => pushRootPage<void>(
+                    context,
+                    SavedContentPage(item: item),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(
-                          AppTokens.smallRadius,
-                        ),
-                        child: image == null
+                      AppShape.clip(
+                        AppTokens.smallRadius,
+                        image == null
                             ? AspectRatio(
                                 aspectRatio: 1,
                                 child: ColoredBox(
@@ -419,8 +423,8 @@ class _RecentSection extends ConsumerWidget {
                                   child: item.body.isEmpty
                                       ? Icon(
                                           item.kind == LibraryMediaKind.video
-                                              ? Icons.play_circle_rounded
-                                              : Icons.article_rounded,
+                                              ? AppIcons.video
+                                              : AppIcons.article,
                                           color: theme.colorScheme.outline,
                                         )
                                       : Padding(
@@ -466,7 +470,7 @@ class _ReleaseLink extends ConsumerWidget {
     final newer = check?.valueOrNull;
     return _Link(
       label: '检查更新',
-      icon: Icons.system_update_rounded,
+      icon: AppIcons.appUpdate,
       tone: newer == null ? null : '嘉然',
       detail: switch (check) {
         AsyncLoading() => '正在检查…',
@@ -487,7 +491,7 @@ class _AnnouncementLink extends ConsumerWidget {
     final unread = ref.read(operationsProvider.notifier).unread;
     return _Link(
       label: '公告',
-      icon: Icons.campaign_rounded,
+      icon: AppIcons.announcement,
       tone: '贝拉',
       detail: unread == 0 ? null : '$unread 条未读',
       highlight: unread > 0,
@@ -502,7 +506,7 @@ class _Link extends StatelessWidget {
     required this.icon,
     required this.onTap,
     this.tone,
-    this.trailing = Icons.chevron_right_rounded,
+    this.trailing = AppIcons.disclosure,
     this.detail,
     this.highlight = false,
   });
@@ -518,50 +522,33 @@ class _Link extends StatelessWidget {
   final String? detail;
   final bool highlight;
 
-  // The same left inset as the page's tiles and account card.
-  static const _inset = 16.0;
   static const _badge = 32.0;
-  static const _gap = 14.0;
 
   /// Where a row's label starts, and so where the hairline above it does.
-  static const textStart = _inset + _badge + _gap;
+  static const textStart = 16.0 + _badge + AppTokens.rowLeadingGap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
+    return AppRow(
+      leading: ToneBadge(icon: icon, member: tone, size: _badge),
+      title: Text(label),
+      value: detail == null
+          ? null
+          : Text(
+              detail!,
+              style: highlight
+                  ? TextStyle(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w600,
+                    )
+                  : null,
+            ),
+      showChevron: trailing == AppIcons.disclosure,
+      trailing: trailing == AppIcons.disclosure
+          ? null
+          : Icon(trailing, size: 17),
       onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 54),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(_inset, 8, 12, 8),
-          child: Row(
-            children: [
-              ToneBadge(icon: icon, member: tone, size: _badge),
-              const SizedBox(width: _gap),
-              Expanded(child: Text(label, style: theme.textTheme.bodyLarge)),
-              if (detail != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 12, right: 4),
-                  child: Text(
-                    detail!,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: highlight
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.onSurfaceVariant,
-                      fontWeight: highlight ? FontWeight.w600 : null,
-                    ),
-                  ),
-                ),
-              Icon(
-                trailing,
-                size: trailing == Icons.chevron_right_rounded ? 20 : 17,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -583,12 +570,15 @@ class SettingsPage extends StatelessWidget {
           child: ListView(
             padding: pageInsets(context, top: 4),
             children: [
-              const _Group(title: '外观与首页', children: [PreferencesControls()]),
+              const AppSection(
+                header: '外观与首页',
+                children: [PreferencesControls()],
+              ),
               const SizedBox(height: AppTokens.sectionGap),
-              _Group(
-                title: '音乐',
-                // The list tile's title: 16 in, a 24 icon and a 12 gap.
-                indent: 52,
+              AppSection(
+                header: '音乐',
+                // The row's title: 16 in, a 24 icon and a 12 gap.
+                dividerIndent: AppTokens.rowInset.left + 24 + AppTokens.rowLeadingGap,
                 children: [
                   const Padding(
                     padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -601,8 +591,8 @@ class SettingsPage extends StatelessWidget {
                         preferencesControllerProvider.notifier,
                       );
                       final on = state.values.musicLoudnessEnabled;
-                      return ListTile(
-                        leading: const Icon(Icons.graphic_eq_rounded),
+                      return AppRow(
+                        leading: const Icon(AppIcons.loudness),
                         title: const Text('响度均衡'),
                         onTap: state.canEdit
                             ? () => controller.setMusicLoudnessEnabled(!on)
@@ -620,60 +610,25 @@ class SettingsPage extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: AppTokens.sectionGap),
-              const _Group(title: '日历', children: [CalendarReminderSettings()]),
+              const AppSection(
+                header: '日历',
+                children: [CalendarReminderSettings()],
+              ),
               const SizedBox(height: AppTokens.sectionGap),
-              AppCard(
-                padding: EdgeInsets.zero,
-                child: _Link(
-                  label: '免责声明',
-                  icon: Icons.info_rounded,
-                  onTap: () => context.go('/mine/settings/disclaimer'),
-                ),
+              AppSection(
+                children: [
+                  _Link(
+                    label: '免责声明',
+                    icon: AppIcons.info,
+                    onTap: () => context.go('/mine/settings/disclaimer'),
+                  ),
+                ],
               ),
             ],
           ),
         ),
       ),
     ),
-  );
-}
-
-/// A titled group of rows on one quiet surface.
-class _Group extends StatelessWidget {
-  const _Group({
-    required this.title,
-    required this.children,
-    this.indent = _Link.textStart,
-  });
-  final String title;
-  final List<Widget> children;
-
-  /// Where the hairlines between rows start: under the rows' labels.
-  final double indent;
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      // Level with the page's other headings and the card's own edge.
-      Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Semantics(
-          header: true,
-          child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-        ),
-      ),
-      AppCard(
-        padding: EdgeInsets.zero,
-        child: Column(
-          children: [
-            for (var index = 0; index < children.length; index++) ...[
-              if (index > 0) Divider(height: 1, indent: indent),
-              children[index],
-            ],
-          ],
-        ),
-      ),
-    ],
   );
 }
 
@@ -685,13 +640,12 @@ class AboutPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     Future<void> open(String url) async {
+      final toast = captureAppToast(context);
       final opened = await ref
           .read(externalLinkServiceProvider)
           .open(Uri.parse(url));
-      if (!opened && context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('无法打开 $url')));
+      if (!opened) {
+        toast('无法打开 $url');
       }
     }
 
@@ -701,7 +655,7 @@ class AboutPage extends ConsumerWidget {
           label: entry.$1,
           icon: entry.$3,
           tone: MinePage.tones[index % MinePage.tones.length],
-          trailing: Icons.open_in_new_rounded,
+          trailing: AppIcons.externalLink,
           onTap: () => open(entry.$2),
         ),
     ];
@@ -720,55 +674,58 @@ class AboutPage extends ConsumerWidget {
               children: [
                 const _AppIdentity(),
                 const SizedBox(height: 20),
-                _Group(
-                  title: '作者 · LEN5010',
+                AppSection(
+                  header: '作者 · LEN5010',
+                  dividerIndent: _Link.textStart,
                   children: rows(const [
                     (
                       'GitHub 主页',
                       'https://github.com/LEN5010',
-                      Icons.code_rounded,
+                      AppIcons.developer,
                     ),
                     (
                       '哔哩哔哩主页',
                       'https://space.bilibili.com/107261543',
-                      Icons.live_tv_rounded,
+                      AppIcons.bilibiliChannel,
                     ),
                     (
                       '项目仓库',
                       'https://github.com/LEN5010/Asasfans-Next',
-                      Icons.source_rounded,
+                      AppIcons.repository,
                     ),
                   ]),
                 ),
                 const SizedBox(height: 20),
-                _Group(
-                  title: '致谢',
+                AppSection(
+                  header: '致谢',
+                  dividerIndent: _Link.textStart,
                   children: rows(const [
                     (
                       '原项目 A-SoulFan/as-as-fans',
                       'https://github.com/A-SoulFan/as-as-fans',
-                      Icons.history_edu_rounded,
+                      AppIcons.legacyProject,
                     ),
                     (
                       'jiarandiana0307 维护的 Fork（2025）',
                       'https://github.com/jiarandiana0307/as-as-fans',
-                      Icons.fork_right_rounded,
+                      AppIcons.forkRepo,
                     ),
-                    ('枝江站', 'https://asoul.love/', Icons.favorite_rounded),
+                    ('枝江站', 'https://asoul.love/', AppIcons.favoriteOn),
                     (
                       'ASOUL 录音棚',
                       'https://studio.asoul.us.kg/',
-                      Icons.mic_none_rounded,
+                      AppIcons.vocalStudio,
                     ),
                   ]),
                 ),
                 const SizedBox(height: 20),
-                _Group(
-                  title: '许可',
+                AppSection(
+                  header: '许可',
+                  dividerIndent: _Link.textStart,
                   children: [
                     _Link(
                       label: '开源许可',
-                      icon: Icons.gavel_rounded,
+                      icon: AppIcons.licenses,
                       onTap: () => showLicensePage(
                         context: context,
                         applicationName: 'Asasfans Next',
@@ -797,9 +754,9 @@ class _AppIdentity extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       child: Row(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppTokens.controlRadius),
-            child: Image.asset(
+          AppShape.clip(
+            AppTokens.controlRadius,
+            Image.asset(
               'assets/brand/asasfans.png',
               width: 56,
               height: 56,

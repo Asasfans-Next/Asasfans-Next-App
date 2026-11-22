@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../application/preferences_controller.dart';
 
 class StartupDisclaimerGate extends ConsumerWidget {
@@ -20,7 +21,7 @@ class StartupDisclaimerGate extends ConsumerWidget {
     return Scaffold(
       body: Center(
         child: state.failure == null
-            ? const CircularProgressIndicator()
+            ? const AppLoading()
             : Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(
@@ -103,6 +104,7 @@ class _DisclaimerPageState extends ConsumerState<DisclaimerPage> {
                     constraints: const BoxConstraints(maxWidth: 480),
                     child: AppCard(
                       padding: EdgeInsets.all(
+                        // Narrow-card padding threshold inside the max-480 card.
                         constraints.maxWidth < 400 ? 24 : 32,
                       ),
                       child: Column(
@@ -115,11 +117,9 @@ class _DisclaimerPageState extends ConsumerState<DisclaimerPage> {
                               runSpacing: 16,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(
-                                    AppTokens.smallRadius,
-                                  ),
-                                  child: Image.asset(
+                                AppShape.clip(
+                                  AppTokens.smallRadius,
+                                  Image.asset(
                                     'assets/brand/asasfans.png',
                                     width: 44,
                                     height: 44,
@@ -128,9 +128,7 @@ class _DisclaimerPageState extends ConsumerState<DisclaimerPage> {
                                 ),
                                 Text(
                                   '免责声明',
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.w800,
+                                  style: theme.textTheme.headlineSmall?.copyWith(
                                     height: 1.2,
                                   ),
                                 ),

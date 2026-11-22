@@ -6,8 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/config/app_version.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../application/operations_controller.dart';
 import '../domain/app_operations.dart';
 
@@ -35,39 +37,36 @@ class SupportPage extends ConsumerWidget {
                     Text('反馈问题', style: Theme.of(context).textTheme.titleLarge),
                     AppButton.withIcon(
                       onPressed: () async {
+                        final toast = captureAppToast(context);
                         await Clipboard.setData(
                           ClipboardData(
                             text:
                                 'App：Asasfans Next $appVersion\n系统：${Platform.operatingSystem} ${Platform.operatingSystemVersion}\n\n问题描述：\n\n操作步骤：\n\n预期结果：\n',
                           ),
                         );
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('已复制反馈模板')),
-                          );
-                        }
+                        toast('已复制反馈模板');
                       },
-                      icon: const Icon(Icons.copy_rounded),
+                      icon: const Icon(AppIcons.copy),
                       label: const Text('复制反馈模板'),
                       tonal: true,
                     ),
                     AppButton.withIcon(
                       onPressed: () => _open(context, ref, support.feedback),
-                      icon: const Icon(Icons.feedback_rounded),
+                      icon: const Icon(AppIcons.feedback),
                       label: const Text('提交反馈'),
                       primary: true,
                     ),
                     if (support.contact != null)
                       AppButton.withIcon(
                         onPressed: () => _open(context, ref, support.contact!),
-                        icon: const Icon(Icons.alternate_email_rounded),
+                        icon: const Icon(AppIcons.contact),
                         label: const Text('联系开发者'),
                         tonal: true,
                       ),
                     if (support.help != null)
                       AppButton.withIcon(
                         onPressed: () => _open(context, ref, support.help!),
-                        icon: const Icon(Icons.help_rounded),
+                        icon: const Icon(AppIcons.help),
                         label: const Text('帮助与下载'),
                         tonal: true,
                       ),
@@ -82,11 +81,10 @@ class SupportPage extends ConsumerWidget {
   }
 
   Future<void> _open(BuildContext context, WidgetRef ref, Uri uri) async {
+    final toast = captureAppToast(context);
     final opened = await ref.read(externalLinkServiceProvider).open(uri);
-    if (!opened && context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('无法打开链接')));
+    if (!opened) {
+      toast('无法打开链接');
     }
   }
 }

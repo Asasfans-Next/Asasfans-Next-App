@@ -8,6 +8,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_panel.dart';
+import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../domain/community_tool.dart';
 
@@ -74,11 +75,15 @@ class _ToolsSheetState extends ConsumerState<ToolsSheet> {
               prefixIcon: const Icon(AppIcons.search, size: 20),
               // A pill, as every search field is.
               border: const OutlineInputBorder(
-                borderRadius: BorderRadius.all(Radius.circular(999)),
+                borderRadius: BorderRadius.all(
+                  Radius.circular(AppTokens.pillRadius),
+                ),
                 borderSide: BorderSide.none,
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: const BorderRadius.all(Radius.circular(999)),
+                borderRadius: const BorderRadius.all(
+                  Radius.circular(AppTokens.pillRadius),
+                ),
                 borderSide: BorderSide(
                   color: Theme.of(context).colorScheme.primary,
                 ),
@@ -229,12 +234,14 @@ class _ToolTile extends StatelessWidget {
     final tone = _tones[communityTools.indexOf(tool) % _tones.length];
     return Tooltip(
       message: tool.url,
-      child: Material(
-        color: colors.surfaceContainerHigh.withValues(alpha: .6),
-        borderRadius: BorderRadius.circular(AppTokens.cardRadius),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
+      child: AppPressable(
+        shape: AppShape.card,
+        onTap: onTap,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: colors.surfaceContainerHigh.withValues(alpha: .6),
+            shape: AppShape.card,
+          ),
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Row(
@@ -251,7 +258,6 @@ class _ToolTile extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          fontSize: 14,
                           height: 1.35,
                           fontWeight: FontWeight.w600,
                         ),
@@ -279,19 +285,19 @@ class _ToolTile extends StatelessWidget {
 }
 
 IconData _toolIcon(String id) => switch (id) {
-  'studio' => Icons.headphones_rounded,
-  'calendar' => Icons.calendar_month_rounded,
-  'dynamics' => Icons.dynamic_feed_rounded,
-  'fanart' => Icons.palette_rounded,
-  'navigation' => Icons.explore_rounded,
-  'cnki' => Icons.fingerprint_rounded,
-  'book' => Icons.edit_note_rounded,
-  'rank' => Icons.leaderboard_rounded,
-  'wiki' => Icons.menu_book_rounded,
-  'recordings' => Icons.video_library_rounded,
-  'bili-tools' => Icons.build_rounded,
-  'subtitles' => Icons.subtitles_rounded,
-  'aicu' => Icons.manage_search_rounded,
-  'vtbs' => Icons.groups_rounded,
-  _ => Icons.open_in_new_rounded,
+  'studio' => AppIcons.studio,
+  'calendar' => AppIcons.calendar,
+  'dynamics' => AppIcons.dynamics,
+  'fanart' => AppIcons.fanart,
+  'navigation' => AppIcons.directory,
+  'cnki' => AppIcons.duplicateCheck,
+  'book' => AppIcons.anthology,
+  'rank' => AppIcons.ranking,
+  'wiki' => AppIcons.wiki,
+  'recordings' => AppIcons.recordings,
+  'bili-tools' => AppIcons.creatorTools,
+  'subtitles' => AppIcons.subtitles,
+  'aicu' => AppIcons.commentSearch,
+  'vtbs' => AppIcons.communityData,
+  _ => AppIcons.externalLink,
 };

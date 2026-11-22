@@ -3,7 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../application/main_account_providers.dart';
 import '../data/tappo_api.dart';
@@ -22,13 +26,12 @@ class TappoCard extends ConsumerWidget {
       color: colors.onSurfaceVariant,
     );
     Future<void> download() async {
+      final toast = captureAppToast(context);
       final opened = await ref
           .read(externalLinkServiceProvider)
           .open(TappoApi.downloads);
-      if (!opened && context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('暂时无法打开下载页')));
+      if (!opened) {
+        toast('暂时无法打开下载页');
       }
     }
 
@@ -43,10 +46,12 @@ class TappoCard extends ConsumerWidget {
             height: 48,
             child: FilledButton.icon(
               onPressed: download,
-              icon: const Icon(Icons.download_rounded, size: 20),
-              label: const Text(
+              icon: const Icon(AppIcons.download, size: 20),
+              label: Text(
                 '下载 AsoulTappo',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),
@@ -64,12 +69,7 @@ class TappoCard extends ConsumerWidget {
       ),
       _ => const Padding(
         padding: EdgeInsets.symmetric(vertical: 12),
-        child: Center(
-          child: SizedBox.square(
-            dimension: 22,
-            child: CircularProgressIndicator(strokeWidth: 2.5),
-          ),
-        ),
+        child: Center(child: AppLoading.inline(size: 22)),
       ),
     };
     return AppCard(
@@ -79,7 +79,7 @@ class TappoCard extends ConsumerWidget {
         children: [
           Row(
             children: [
-              const ToneBadge(icon: Icons.pets_rounded, member: '贝拉'),
+              const ToneBadge(icon: AppIcons.companion, member: '贝拉'),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -137,9 +137,9 @@ class _Progress extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(3),
-          child: LinearProgressIndicator(
+        AppShape.clip(
+          AppTokens.pillRadius,
+          LinearProgressIndicator(
             value: total <= 0 ? 0 : (current / total).clamp(0, 1),
             minHeight: 6,
             color: color,

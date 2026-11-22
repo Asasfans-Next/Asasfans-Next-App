@@ -11,8 +11,11 @@ import '../../../core/time/local_date_provider.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/keyword_marks.dart';
 import '../../../shared/widgets/page_heading.dart';
 import '../../../shared/widgets/retry_button.dart';
@@ -97,9 +100,7 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
       await ref.read(recentSearchesProvider.notifier).clear();
     } on Object {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(const SnackBar(content: Text('最近搜索清除失败')));
+      showAppToast(context, '最近搜索清除失败');
     }
   }
 
@@ -156,12 +157,14 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
                             ),
                       // A pill, as every search field is.
                       border: const OutlineInputBorder(
-                        borderRadius: BorderRadius.all(Radius.circular(999)),
+                        borderRadius: BorderRadius.all(
+                          Radius.circular(AppTokens.pillRadius),
+                        ),
                         borderSide: BorderSide.none,
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: const BorderRadius.all(
-                          Radius.circular(999),
+                          Radius.circular(AppTokens.pillRadius),
                         ),
                         borderSide: BorderSide(
                           color: theme.colorScheme.primary,
@@ -272,12 +275,7 @@ class _Group extends StatelessWidget {
               ),
               _ => const Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
-                child: Center(
-                  child: SizedBox.square(
-                    dimension: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                ),
+                child: Center(child: AppLoading.inline(size: 24)),
               ),
             },
           ),
@@ -448,7 +446,7 @@ class _NovelResults extends ConsumerWidget {
               child: Column(
                 children: [
                   for (final item in items.take(5))
-                    ListTile(
+                    AppRow(
                       onTap: () => openNovel(context, item),
                       title: Text.rich(
                         keywordMarks(
@@ -475,7 +473,7 @@ class _NovelResults extends ConsumerWidget {
                           fontFeatures: AppTheme.tabular,
                         ),
                       ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
+                      showChevron: true,
                     ),
                 ],
               ),
