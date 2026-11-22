@@ -41,6 +41,47 @@ class MusicRecent extends ChangeNotifier {
     _save();
   }
 
+  /// Removes a single song [id] from the list and the file. Should the file
+  /// fail to update, restores the entry at its relative position and rethrows.
+  Future<void> remove(String id) async {
+    if (!_loaded) await load();
+    final before = _plays;
+    final index = before.indexWhere((play) => play.track.id == id);
+    if (index == -1) return;
+    final removed = before[index];
+    final afterIds = {
+      for (var i = index + 1; i < before.length; i++) before[i].track.id,
+    };
+    _plays = [
+      for (final play in before)
+        if (play.track.id != id) play,
+    ];
+    _notify();
+    final run = _writing.then((_) => _store.write(_plays));
+    _writing = run.catchError((Object _) {});
+    try {
+      await run;
+    } on Object {
+      if (!_plays.any((play) => play.track.id == id)) {
+        final insertAt = _plays.indexWhere(
+          (play) => afterIds.contains(play.track.id),
+        );
+        _plays = [
+          if (insertAt < 0) ...[
+            ..._plays,
+            removed,
+          ] else ...[
+            ..._plays.take(insertAt),
+            removed,
+            ..._plays.skip(insertAt),
+          ],
+        ].take(limit).toList();
+        _notify();
+      }
+      rethrow;
+    }
+  }
+
   /// Empties the list and the file. A song that starts meanwhile stays;
   /// should the file not change, what was cleared comes back and this
   /// throws, so the list never claims what the next run will not show.

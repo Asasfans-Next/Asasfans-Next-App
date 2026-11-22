@@ -94,6 +94,8 @@ void main() {
       ).read(libraryRepositoryProvider);
 
       // From a song's menu into a playlist made on the spot.
+      await tester.ensureVisible(find.text(_song(1).title));
+      await tester.pumpAndSettle();
       await tester.longPress(find.text(_song(1).title));
       await tester.pumpAndSettle();
       await tester.tap(find.text('加入歌单'));
@@ -126,6 +128,11 @@ void main() {
       await tester.pumpAndSettle();
 
       // The entry card counts it and leads to it.
+      tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .jumpTo(0);
+      await tester.pumpAndSettle();
       expect(find.text('1 个'), findsOneWidget);
       await tester.tap(find.text('1 个'));
       await tester.pumpAndSettle();

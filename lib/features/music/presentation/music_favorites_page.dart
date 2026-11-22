@@ -7,6 +7,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../library/application/library_providers.dart';
 import '../../library/domain/library_models.dart';
@@ -71,100 +72,114 @@ class MusicFavoritesPage extends ConsumerWidget {
     }
 
     final tracks = [for (final item in state.items) item.track];
+    final showInitialSkeleton =
+        state.loading && !state.ready && state.items.isEmpty;
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: const AppPageBar(title: Text('收藏的歌')),
-      body: LibraryPagedList<MusicFavorite>(
-        state: state,
-        pager: ref.read(musicFavoritesProvider.notifier),
-        empty: '还没有收藏的歌',
-        dividerIndent: MusicSongTile.dividerIndent,
-        emptyHint: '点歌曲旁的心形收藏',
-        header: count == null || count == 0
-            ? null
-            : Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                child: AppCard(
-                  child: Row(
-                    children: [
-                      const ToneBadge(
-                        icon: AppIcons.favoriteOn,
-                        member: '嘉然',
-                        size: 56,
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+      body: showInitialSkeleton
+          ? Builder(
+              builder: (context) => SingleChildScrollView(
+                padding: pageInsets(context, top: 8),
+                child: const AppLoading.list(),
+              ),
+            )
+          : LibraryPagedList<MusicFavorite>(
+              state: state,
+              pager: ref.read(musicFavoritesProvider.notifier),
+              empty: '还没有收藏的歌',
+              dividerIndent: MusicSongTile.dividerIndent,
+              emptyHint: '点歌曲旁的心形收藏',
+              header: count == null || count == 0
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                      child: AppCard(
+                        child: Row(
                           children: [
-                            Text(
-                              '$count 首',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: AppTheme.tabular,
-                              ),
+                            const ToneBadge(
+                              icon: AppIcons.favoriteOn,
+                              member: '嘉然',
+                              size: 56,
                             ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                AppButton.withIcon(
-                                  primary: true,
-                                  onPressed: () =>
-                                      unawaited(playAll(shuffle: false)),
-                                  icon: const Icon(AppIcons.play),
-                                  label: const Text('播放全部'),
-                                ),
-                                AppButton.withIcon(
-                                  tonal: true,
-                                  onPressed: () =>
-                                      unawaited(playAll(shuffle: true)),
-                                  icon: const Icon(AppIcons.shuffle),
-                                  label: const Text('随机播放'),
-                                ),
-                                if (batch case (:final done, :final total))
-                                  AppButton.withIcon(
-                                    tonal: true,
-                                    onPressed: ref
-                                        .read(musicDownloadsProvider)
-                                        .cancelAll,
-                                    icon: const Icon(AppIcons.close),
-                                    label: Text('取消下载 $done/$total'),
-                                  )
-                                else if (allSaved)
-                                  const AppButton.withIcon(
-                                    tonal: true,
-                                    onPressed: null,
-                                    icon: Icon(AppIcons.downloaded),
-                                    label: Text('已全部下载'),
-                                  )
-                                else
-                                  AppButton.withIcon(
-                                    tonal: true,
-                                    onPressed: () => unawaited(downloadAll()),
-                                    icon: const Icon(AppIcons.download),
-                                    label: const Text('下载全部'),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '$count 首',
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          fontFeatures: AppTheme.tabular,
+                                        ),
                                   ),
-                              ],
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      AppButton.withIcon(
+                                        primary: true,
+                                        onPressed: () =>
+                                            unawaited(playAll(shuffle: false)),
+                                        icon: const Icon(AppIcons.play),
+                                        label: const Text('播放全部'),
+                                      ),
+                                      AppButton.withIcon(
+                                        tonal: true,
+                                        onPressed: () =>
+                                            unawaited(playAll(shuffle: true)),
+                                        icon: const Icon(AppIcons.shuffle),
+                                        label: const Text('随机播放'),
+                                      ),
+                                      if (batch case (
+                                        :final done,
+                                        :final total,
+                                      ))
+                                        AppButton.withIcon(
+                                          tonal: true,
+                                          onPressed: ref
+                                              .read(musicDownloadsProvider)
+                                              .cancelAll,
+                                          icon: const Icon(AppIcons.close),
+                                          label: Text('取消下载 $done/$total'),
+                                        )
+                                      else if (allSaved)
+                                        const AppButton.withIcon(
+                                          tonal: true,
+                                          onPressed: null,
+                                          icon: Icon(AppIcons.downloaded),
+                                          label: Text('已全部下载'),
+                                        )
+                                      else
+                                        AppButton.withIcon(
+                                          tonal: true,
+                                          onPressed: () =>
+                                              unawaited(downloadAll()),
+                                          icon: const Icon(AppIcons.download),
+                                          label: const Text('下载全部'),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+              itemBuilder: (context, item) => MusicSongTile(
+                track: item.track,
+                selected: item.track.id == currentId,
+                onPlay: () => unawaited(
+                  ref
+                      .read(musicAudioHandlerProvider)
+                      .playTracks(tracks, start: tracks.indexOf(item.track)),
                 ),
               ),
-        itemBuilder: (context, item) => MusicSongTile(
-          track: item.track,
-          selected: item.track.id == currentId,
-          onPlay: () => unawaited(
-            ref
-                .read(musicAudioHandlerProvider)
-                .playTracks(tracks, start: tracks.indexOf(item.track)),
-          ),
-        ),
-      ),
+            ),
     );
   }
 }
