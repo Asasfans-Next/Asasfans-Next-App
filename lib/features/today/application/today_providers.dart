@@ -118,23 +118,95 @@ final todayClipsProvider = FutureProvider.autoDispose<List<CommunityVideo>>((
   return List.unmodifiable(items);
 });
 
+/// Error from the latest Today calendar refresh when the displayed snapshot
+/// stayed intact (either because force-refresh threw before invalidation, or
+/// because the calendar repository fell back to stale cached data).
+final todayScheduleRefreshErrorProvider = StateProvider.autoDispose<Object?>((
+  ref,
+) {
+  ref.watch(localDateProvider);
+  return null;
+});
+
+/// Error from the latest Today music refresh when the catalogue repository
+/// fell back to its cached copy with a warning instead of throwing.
+final todayMusicRefreshErrorProvider = StateProvider.autoDispose<Object?>(
+  (ref) => null,
+);
+
+Future<void> _refreshTodayCalendar(
+  Ref ref,
+  DateTime month, {
+  required bool force,
+  required bool Function() isDisposed,
+}) async {
+  if (!isDisposed()) {
+    ref.read(todayScheduleRefreshErrorProvider.notifier).state = null;
+  }
+  if (force) {
+    try {
+      await ref.read(refreshCalendarProvider)(month);
+    } catch (error) {
+      if (!isDisposed()) {
+        ref.read(todayScheduleRefreshErrorProvider.notifier).state = error;
+      }
+      return;
+    }
+    try {
+      final snapshot = await ref.read(monthEventsProvider(month).future);
+      if (!isDisposed() && snapshot.isStale) {
+        ref.read(todayScheduleRefreshErrorProvider.notifier).state =
+            const ApiFailure(ApiFailureKind.offline);
+      }
+    } catch (error) {
+      if (!isDisposed()) {
+        ref.read(todayScheduleRefreshErrorProvider.notifier).state = error;
+      }
+    }
+    return;
+  }
+  ref.invalidate(monthEventsProvider(month));
+  try {
+    final snapshot = await ref.read(monthEventsProvider(month).future);
+    if (!isDisposed() && snapshot.isStale) {
+      ref.read(todayScheduleRefreshErrorProvider.notifier).state =
+          const ApiFailure(ApiFailureKind.offline);
+    }
+  } catch (_) {
+    // The owning AsyncValue keeps its previous snapshot and error.
+  }
+}
+
+Future<void> _refreshTodayMusic(
+  Ref ref, {
+  required bool Function() isDisposed,
+}) async {
+  if (!isDisposed()) {
+    ref.read(todayMusicRefreshErrorProvider.notifier).state = null;
+  }
+  try {
+    final catalog = await ref.refresh(musicCatalogProvider.future);
+    if (!isDisposed() && catalog.warning != null) {
+      ref.read(todayMusicRefreshErrorProvider.notifier).state =
+          const ApiFailure(ApiFailureKind.offline);
+    }
+  } catch (_) {
+    // The owning AsyncValue keeps its previous catalogue and error.
+  }
+}
+
 /// Each module owns its error state. A failed source must not prevent refresh
 /// of the other modules or surface several page-level snackbars at once.
 final refreshTodayProvider = Provider<Future<void> Function(bool)>((ref) {
+  var disposed = false;
+  ref.onDispose(() => disposed = true);
+  bool isDisposed() => disposed;
   return (forceCalendar) async {
     final preferences = ref.read(preferencesControllerProvider);
     if (preferences.loading && !preferences.ready) return;
     final settings = preferences.values;
     final day = ref.read(localDateProvider);
     final month = DateTime.utc(day.year, day.month);
-    Future<void> calendar() async {
-      if (forceCalendar) {
-        await ref.read(refreshCalendarProvider)(month);
-      } else {
-        ref.invalidate(monthEventsProvider(month));
-        await ref.read(monthEventsProvider(month).future);
-      }
-    }
 
     await Future.wait([
       if (settings.shows(HomeSection.fanart))
@@ -143,11 +215,63 @@ final refreshTodayProvider = Provider<Future<void> Function(bool)>((ref) {
         _settle(ref.refresh(todayClipsProvider.future)),
       if (settings.shows(HomeSection.history))
         _settle(ref.refresh(onThisDayProvider.future)),
-      if (settings.shows(HomeSection.calendar)) _settle(calendar()),
+      if (settings.shows(HomeSection.calendar))
+        _settle(
+          _refreshTodayCalendar(
+            ref,
+            month,
+            force: forceCalendar,
+            isDisposed: isDisposed,
+          ),
+        ),
       // The song list is large and changes about weekly: only a pull or
       // the refresh button asks for it again, not a return to the app.
       if (forceCalendar && settings.shows(HomeSection.music))
-        _settle(ref.refresh(musicCatalogProvider.future)),
+        _settle(_refreshTodayMusic(ref, isDisposed: isDisposed)),
+    ]);
+  };
+});
+
+/// Retries only the visible Today modules that currently hold a stale refresh
+/// error, leaving already-fresh modules untouched.
+final retryFailedTodayProvider = Provider<Future<void> Function()>((ref) {
+  var disposed = false;
+  ref.onDispose(() => disposed = true);
+  bool isDisposed() => disposed;
+  return () async {
+    final preferences = ref.read(preferencesControllerProvider);
+    if (preferences.loading && !preferences.ready) return;
+    final settings = preferences.values;
+    final day = ref.read(localDateProvider);
+    final month = DateTime.utc(day.year, day.month);
+
+    final retryFanart =
+        settings.shows(HomeSection.fanart) &&
+        ref.read(todayFanartProvider).hasError;
+    final retryClips =
+        settings.shows(HomeSection.clips) &&
+        ref.read(todayClipsProvider).hasError;
+    final retryHistory =
+        settings.shows(HomeSection.history) &&
+        ref.read(onThisDayProvider).hasError;
+    final retryCalendar =
+        settings.shows(HomeSection.calendar) &&
+        (ref.read(todayScheduleProvider).hasError ||
+            ref.read(todayScheduleRefreshErrorProvider) != null);
+    final retryMusic =
+        settings.shows(HomeSection.music) &&
+        (ref.read(musicCatalogProvider).hasError ||
+            ref.read(todayMusicRefreshErrorProvider) != null);
+
+    await Future.wait([
+      if (retryFanart) _settle(ref.refresh(todayFanartProvider.future)),
+      if (retryClips) _settle(ref.refresh(todayClipsProvider.future)),
+      if (retryHistory) _settle(ref.refresh(onThisDayProvider.future)),
+      if (retryCalendar)
+        _settle(
+          _refreshTodayCalendar(ref, month, force: true, isDisposed: isDisposed),
+        ),
+      if (retryMusic) _settle(_refreshTodayMusic(ref, isDisposed: isDisposed)),
     ]);
   };
 });
