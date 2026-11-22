@@ -1,10 +1,21 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
+import '../../app/theme/app_theme.dart';
 import '../../app/theme/app_tokens.dart';
+import '../theme/app_icons.dart';
+import 'app_haptics.dart';
 import 'app_motion.dart';
 import 'glass/app_glass_scope.dart';
+import 'glass/app_glass_style.dart';
+
+bool _canAnimate(BuildContext context) =>
+    AppGlassScope.of(context).canAnimate &&
+    !MediaQuery.disableAnimationsOf(context);
 
 /// Ordinary page actions. Every control is a pill, or a circle when it is
 /// only an icon; containers (cards, menus, panels) keep rounded corners, so
@@ -15,7 +26,7 @@ import 'glass/app_glass_scope.dart';
 ///
 /// Material and geometry are independent: repeated controls never allocate
 /// glass layers, even when navigation uses glass.
-class AppButton extends StatelessWidget {
+class AppButton extends StatefulWidget {
   const AppButton({
     super.key,
     required this.onPressed,
@@ -74,79 +85,174 @@ class AppButton extends StatelessWidget {
   final bool tonal;
 
   @override
+  State<AppButton> createState() => _AppButtonState();
+}
+
+class _AppButtonState extends State<AppButton>
+    with SingleTickerProviderStateMixin {
+  late final WidgetStatesController _states = WidgetStatesController()
+    ..addListener(_handleStatesChanged);
+  late final AnimationController _pressController =
+      AnimationController.unbounded(value: 0, vsync: this);
+  bool _pressed = false;
+
+  void _handleStatesChanged() {
+    final nextPressed =
+        widget.onPressed != null && _states.value.contains(WidgetState.pressed);
+    if (_pressed == nextPressed) return;
+    _pressed = nextPressed;
+    if (!mounted) return;
+    if (nextPressed) {
+      if (!_canAnimate(context)) {
+        _pressController.stop();
+        _pressController.value = 1;
+      } else {
+        unawaited(
+          _pressController.animateTo(
+            1,
+            duration: AppTokens.pressMotion,
+            curve: AppCurves.standard,
+          ),
+        );
+      }
+    } else {
+      unawaited(
+        _pressController.springTo(context, 0, spring: AppSprings.snappy),
+      );
+    }
+  }
+
+  @override
+  void didUpdateWidget(AppButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onPressed == null && _pressed) {
+      _pressed = false;
+      _pressController.stop();
+      _pressController.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _states
+      ..removeListener(_handleStatesChanged)
+      ..dispose();
+    _pressController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final target = filled
+    final target = widget.filled
         ? AppSegments.heightFor(context)
         : AppTokens.controlTarget(context);
-    final background = primary
+    final background = widget.primary
         ? colors.primary
-        : selected
+        : widget.selected
         ? colors.primaryContainer
-        : filled
+        : widget.filled
         ? Theme.of(context).inputDecorationTheme.fillColor
-        : tonal
+        : widget.tonal
         ? colors.surfaceContainerHigh
         : Colors.transparent;
-    final button = TextButton(
-      onPressed: onPressed,
-      style: TextButton.styleFrom(
-        minimumSize: Size(target, target),
-        // Desktop compact density would shrink the circle below the field.
-        fixedSize: filled && iconOnly ? Size.square(target) : null,
-        visualDensity: filled ? VisualDensity.standard : null,
-        padding: iconOnly
-            ? const EdgeInsets.all(4)
-            // An avatar sits in the pill's rounded end; an icon a little in.
-            : EdgeInsetsDirectional.fromSTEB(
-                leading == null ? 14 : (leading is Icon ? 12 : 4),
-                4,
-                14,
-                4,
-              ),
-        foregroundColor: primary
-            ? colors.onPrimary
-            : selected
-            ? colors.onPrimaryContainer
-            : colors.onSurface,
-        backgroundColor: background,
-        disabledForegroundColor: colors.onSurface.withValues(alpha: .38),
-        disabledBackgroundColor: background == Colors.transparent
-            ? Colors.transparent
-            : colors.onSurface.withValues(alpha: .08),
-        // From the theme, so labels keep its typeface and fallbacks.
-        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-          fontSize: 14,
-          height: 1.3,
-          fontWeight: primary || selected ? FontWeight.w600 : FontWeight.w500,
-        ),
-        shape: iconOnly ? const CircleBorder() : const StadiumBorder(),
-        // The theme's choice: padded (48 dp hit area around the 40 dp look)
-        // on touch platforms, compact on pointer platforms, and compact where
-        // a surrounding control is the touch surface (see ContentSearchControl).
-        tapTargetSize: Theme.of(context).materialTapTargetSize,
-        animationDuration: AppGlassScope.of(context).canAnimate
-            ? AppTokens.pressMotion
-            : Duration.zero,
+    final foreground = widget.primary
+        ? colors.onPrimary
+        : widget.selected
+        ? colors.onPrimaryContainer
+        : colors.onSurface;
+    final baseStyle = TextButton.styleFrom(
+      minimumSize: Size(target, target),
+      // Desktop compact density would shrink the circle below the field.
+      fixedSize: widget.filled && widget.iconOnly ? Size.square(target) : null,
+      visualDensity: widget.filled ? VisualDensity.standard : null,
+      padding: widget.iconOnly
+          ? const EdgeInsets.all(4)
+          // An avatar sits in the pill's rounded end; an icon a little in.
+          : EdgeInsetsDirectional.fromSTEB(
+              widget.leading == null ? 14 : (widget.leading is Icon ? 12 : 4),
+              4,
+              14,
+              4,
+            ),
+      foregroundColor: foreground,
+      backgroundColor: background,
+      disabledForegroundColor: colors.onSurface.withValues(alpha: .38),
+      disabledBackgroundColor: background == Colors.transparent
+          ? Colors.transparent
+          : colors.onSurface.withValues(alpha: .08),
+      // From the theme, so labels keep its typeface and fallbacks.
+      textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+        fontSize: 14,
+        height: 1.3,
+        fontWeight: widget.primary || widget.selected
+            ? FontWeight.w600
+            : FontWeight.w500,
       ),
+      shape: widget.iconOnly ? AppShape.circle : AppShape.pill,
+      splashFactory: NoSplash.splashFactory,
+      // The theme's choice: padded (48 dp hit area around the 40 dp look)
+      // on touch platforms, compact on pointer platforms, and compact where
+      // a surrounding control is the touch surface (see ContentSearchControl).
+      tapTargetSize: Theme.of(context).materialTapTargetSize,
+      animationDuration: _canAnimate(context)
+          ? AppTokens.pressMotion
+          : Duration.zero,
+    );
+    final style = baseStyle.copyWith(
+      overlayColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.pressed)) {
+          return foreground.withValues(alpha: .10);
+        }
+        if (states.contains(WidgetState.hovered)) {
+          return foreground.withValues(alpha: .06);
+        }
+        return Colors.transparent;
+      }),
+      side: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.focused) &&
+            FocusManager.instance.highlightMode ==
+                FocusHighlightMode.traditional) {
+          return BorderSide(
+            color: widget.primary ? colors.onSurface : colors.primary,
+            width: 2,
+          );
+        }
+        return null;
+      }),
+    );
+    final inner = TextButton(
+      statesController: _states,
+      onPressed: widget.onPressed,
+      style: style,
       child: IconTheme.merge(
         data: const IconThemeData(size: 20),
-        child: leading == null
-            ? child
+        child: widget.leading == null
+            ? widget.child
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconTheme.merge(
                     data: const IconThemeData(size: 18),
-                    child: leading!,
+                    child: widget.leading!,
                   ),
                   const SizedBox(width: 6),
-                  Flexible(child: child),
+                  Flexible(child: widget.child),
                 ],
               ),
       ),
     );
-    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
+    // Keep Transform.scale in the tree at v == 0 as well so TextButton never
+    // remounts or loses its FocusNode across press transitions.
+    final scaled = AnimatedBuilder(
+      animation: _pressController,
+      child: inner,
+      builder: (context, child) =>
+          Transform.scale(scale: 1.0 - 0.03 * _pressController.value, child: child),
+    );
+    return widget.tooltip == null
+        ? scaled
+        : Tooltip(message: widget.tooltip!, child: scaled);
   }
 }
 
@@ -163,6 +269,7 @@ class AppChoice extends StatelessWidget {
   final Widget? avatar;
   final bool selected;
   final ValueChanged<bool>? onSelected;
+
   @override
   Widget build(BuildContext context) => Semantics(
     selected: selected,
@@ -170,29 +277,196 @@ class AppChoice extends StatelessWidget {
       selected: selected,
       tonal: true,
       leading: avatar,
-      onPressed: onSelected == null ? null : () => onSelected!(!selected),
+      onPressed: onSelected == null
+          ? null
+          : () {
+              unawaited(AppHaptics.selection(context));
+              onSelected!(!selected);
+            },
       child: label,
     ),
   );
 }
 
-class AppSegments<T> extends StatelessWidget {
+class AppSegments<T> extends StatefulWidget {
   const AppSegments({
     super.key,
     required this.values,
     required this.labelOf,
     required this.selected,
     required this.onChanged,
+    this.glassDragThumb,
   });
+
+  /// Wave 1 keeps `false` for baseline parity; Wave 1.9 flips this to `true`
+  /// so dragging the thumb on standard/premium tiers morphs it into a slightly
+  /// enlarged glass pill (`docs/ui-overhaul.md` 3.5).
+  static const bool useGlassDragThumb = false;
+
   final List<T> values;
   final String Function(T) labelOf;
   final T selected;
   final ValueChanged<T>? onChanged;
+  final bool? glassDragThumb;
 
   static double heightFor(BuildContext context) => math.max(
     math.max(AppTokens.controlHeight, AppTokens.controlTarget(context)),
     MediaQuery.textScalerOf(context).scale(14) * 1.3 + 16,
   );
+
+  @override
+  State<AppSegments<T>> createState() => _AppSegmentsState<T>();
+}
+
+class _AppSegmentsState<T> extends State<AppSegments<T>>
+    with TickerProviderStateMixin {
+  late final AnimationController _thumbController =
+      AnimationController.unbounded(
+        value: _fractionFor(widget.selected),
+        vsync: this,
+      );
+  late final AnimationController _dragController =
+      AnimationController.unbounded(value: 0, vsync: this);
+  bool _dragging = false;
+  int _dragIndex = 0;
+
+  double _fractionFor(T value) {
+    final count = widget.values.length;
+    if (count <= 1) return 0;
+    final idx = widget.values.indexOf(value);
+    return (idx < 0 ? 0 : idx) / (count - 1);
+  }
+
+  int _indexFromFraction(double fraction) {
+    final count = widget.values.length;
+    if (count <= 1) return 0;
+    return (fraction * (count - 1)).round().clamp(0, count - 1);
+  }
+
+  @override
+  void didUpdateWidget(AppSegments<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_dragging &&
+        (widget.selected != oldWidget.selected ||
+            widget.values.length != oldWidget.values.length)) {
+      unawaited(
+        _thumbController.springTo(
+          context,
+          _fractionFor(widget.selected),
+          spring: AppSprings.snappy,
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _thumbController.dispose();
+    _dragController.dispose();
+    super.dispose();
+  }
+
+  void _handleDragStart(
+    DragStartDetails details,
+    double trackWidth,
+    TextDirection direction,
+  ) {
+    if (widget.onChanged == null || widget.values.length <= 1) return;
+    _dragging = true;
+    _dragIndex = math.max(0, widget.values.indexOf(widget.selected));
+    if (!_canAnimate(context)) {
+      _dragController.stop();
+      _dragController.value = 1;
+    } else {
+      unawaited(
+        _dragController.animateTo(
+          1,
+          duration: AppTokens.pressMotion,
+          curve: AppCurves.standard,
+        ),
+      );
+    }
+    _updateDragPosition(details.localPosition.dx, trackWidth, direction);
+  }
+
+  void _updateDragPosition(
+    double localDx,
+    double trackWidth,
+    TextDirection direction,
+  ) {
+    final count = widget.values.length;
+    if (count <= 1) return;
+    final innerWidth = math.max(1.0, trackWidth - 8);
+    final thumbWidth = innerWidth / count;
+    final maxTravel = math.max(1.0, innerWidth - thumbWidth);
+    final effectiveX = direction == TextDirection.rtl
+        ? trackWidth - localDx
+        : localDx;
+    final fraction = ((effectiveX - 4 - thumbWidth / 2) / maxTravel).clamp(
+      0.0,
+      1.0,
+    );
+    _thumbController.stop();
+    _thumbController.value = fraction;
+    final nearest = _indexFromFraction(fraction);
+    if (nearest != _dragIndex) {
+      _dragIndex = nearest;
+      unawaited(AppHaptics.selection(context));
+    }
+  }
+
+  void _handleDragEnd(
+    DragEndDetails details,
+    double trackWidth,
+    TextDirection direction,
+  ) {
+    if (!_dragging) return;
+    _dragging = false;
+    final count = widget.values.length;
+    final innerWidth = math.max(1.0, trackWidth - 8);
+    final thumbWidth = innerWidth / count;
+    final maxTravel = math.max(1.0, innerWidth - thumbWidth);
+    final rawVel = details.primaryVelocity ?? 0;
+    final signedVel = direction == TextDirection.rtl ? -rawVel : rawVel;
+    final normVel = signedVel / maxTravel;
+
+    var targetIndex = _indexFromFraction(_thumbController.value);
+    if (signedVel.abs() > 260) {
+      targetIndex = (targetIndex + (signedVel > 0 ? 1 : -1)).clamp(
+        0,
+        count - 1,
+      );
+    }
+    if (targetIndex != _dragIndex) {
+      unawaited(AppHaptics.selection(context));
+    }
+    unawaited(
+      _thumbController.springTo(
+        context,
+        count <= 1 ? 0 : targetIndex / (count - 1),
+        spring: AppSprings.snappy,
+        velocity: normVel,
+      ),
+    );
+    unawaited(_dragController.springTo(context, 0, spring: AppSprings.snappy));
+    final chosen = widget.values[targetIndex];
+    if (chosen != widget.selected) {
+      widget.onChanged?.call(chosen);
+    }
+  }
+
+  void _handleDragCancel() {
+    if (!_dragging) return;
+    _dragging = false;
+    unawaited(
+      _thumbController.springTo(
+        context,
+        _fractionFor(widget.selected),
+        spring: AppSprings.snappy,
+      ),
+    );
+    unawaited(_dragController.springTo(context, 0, spring: AppSprings.snappy));
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -203,66 +477,69 @@ class AppSegments<T> extends StatelessWidget {
         fontWeight: FontWeight.w700,
       );
       var labelWidth = 0.0;
-      for (final value in values) {
+      for (final value in widget.values) {
         final painter = TextPainter(
-          text: TextSpan(text: labelOf(value), style: style),
+          text: TextSpan(text: widget.labelOf(value), style: style),
           textDirection: Directionality.of(context),
           textScaler: MediaQuery.textScalerOf(context),
         )..layout();
         labelWidth = math.max(labelWidth, painter.width);
         painter.dispose();
       }
-      if (constraints.maxWidth < (labelWidth + 16) * values.length + 8) {
+      if (constraints.maxWidth < (labelWidth + 16) * widget.values.length + 8) {
         return AppButton(
-          onPressed: onChanged == null
+          onPressed: widget.onChanged == null
               ? null
               : () async {
                   final choice = await showDialog<T>(
                     context: context,
                     builder: (context) => SimpleDialog(
                       children: [
-                        for (final value in values)
+                        for (final value in widget.values)
                           Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: 4,
                             ),
                             child: AppButton(
-                              selected: value == selected,
+                              selected: value == widget.selected,
                               onPressed: () => Navigator.pop(context, value),
-                              child: Text(labelOf(value)),
+                              child: Text(widget.labelOf(value)),
                             ),
                           ),
                       ],
                     ),
                   );
                   if (choice != null && context.mounted) {
-                    onChanged?.call(choice);
+                    if (choice != widget.selected) {
+                      unawaited(AppHaptics.selection(context));
+                    }
+                    widget.onChanged?.call(choice);
                   }
                 },
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(labelOf(selected)),
+              Text(widget.labelOf(widget.selected)),
               const SizedBox(width: 8),
-              const Icon(Icons.expand_more_rounded, size: 18),
+              const Icon(AppIcons.expand, size: 18),
             ],
           ),
         );
       }
-      return _segments(context);
+      return _segments(context, constraints.maxWidth);
     },
   );
 
-  Widget _segments(BuildContext context) {
+  Widget _segments(BuildContext context, double availableWidth) {
     final policy = AppGlassScope.of(context);
     final colors = Theme.of(context).colorScheme;
+    final direction = Directionality.of(context);
     final height = math.max(
       AppTokens.controlTarget(context),
       MediaQuery.textScalerOf(context).scale(14) * 1.3 + 16,
     );
     final hit = math.max(height, AppTokens.touchTarget(context));
-    final selectedIndex = values.indexOf(selected);
     // From the theme, so the labels keep its typeface and fallbacks.
     final label = Theme.of(context).textTheme.labelLarge!;
     final selectedStyle = label.copyWith(
@@ -275,92 +552,151 @@ class AppSegments<T> extends StatelessWidget {
       fontWeight: FontWeight.w500,
       color: colors.onSurfaceVariant,
     );
-    final duration = policy.canAnimate
+    final duration = _canAnimate(context)
         ? AppTokens.controlMotion
         : Duration.zero;
     final dark = colors.brightness == Brightness.dark;
-    // Looks [height] tall; on touch the segments are hit across a 48 dp
-    // band, as AppButton is, so the track sits centred in it.
-    final control = SizedBox(
-      height: hit,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: (hit - height) / 2),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(height / 2),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                // A raised thumb that slides to the choice, as on the
-                // archive site: the page's own surface over the track.
-                child: AnimatedAlign(
-                  alignment: AlignmentDirectional(
-                    -1 + 2 * selectedIndex / (values.length - 1),
-                    0,
-                  ),
+    final useGlassLift =
+        widget.glassDragThumb ?? AppSegments.useGlassDragThumb;
+    final thumbRadius = height / 2 - 4;
+
+    Widget buildSolidThumb({bool lifted = false}) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: dark
+            ? colors.surfaceContainerHighest
+            : colors.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(thumbRadius),
+        border: lifted
+            ? Border.all(color: colors.primary.withValues(alpha: .35))
+            : null,
+        boxShadow: dark
+            ? null
+            : [
+                BoxShadow(
+                  color: Color(lifted ? 0x26000000 : 0x1A000000),
+                  blurRadius: lifted ? 6 : 3,
+                  offset: Offset(0, lifted ? 2 : 1),
+                ),
+              ],
+      ),
+      child: const SizedBox.expand(),
+    );
+
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final value in widget.values)
+          Expanded(
+            child: Semantics(
+              selected: value == widget.selected,
+              child: TextButton(
+                onPressed: widget.onChanged == null
+                    ? null
+                    : () {
+                        if (value != widget.selected) {
+                          unawaited(AppHaptics.selection(context));
+                        }
+                        widget.onChanged!(value);
+                      },
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: AppShape.pill,
+                  splashFactory: NoSplash.splashFactory,
+                ),
+                child: AnimatedDefaultTextStyle(
                   duration: duration,
-                  curve: AppCurves.enter,
-                  child: FractionallySizedBox(
-                    widthFactor: 1 / values.length,
-                    heightFactor: 1,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: dark
-                            ? colors.surfaceContainerHighest
-                            : colors.surfaceContainerLowest,
-                        borderRadius: BorderRadius.circular(height / 2 - 4),
-                        boxShadow: dark
-                            ? null
-                            : const [
-                                BoxShadow(
-                                  color: Color(0x1A000000),
-                                  blurRadius: 3,
-                                  offset: Offset(0, 1),
-                                ),
-                              ],
-                      ),
-                    ),
-                  ),
+                  curve: AppCurves.standard,
+                  style: value == widget.selected ? selectedStyle : normalStyle,
+                  child: Text(widget.labelOf(value)),
                 ),
               ),
             ),
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+      ],
+    );
+
+    // Looks [height] tall; on touch the segments are hit across a 48 dp
+    // band, as AppButton is, so the track sits centred in it.
+    Widget control = SizedBox(
+      height: hit,
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_thumbController, _dragController]),
+        builder: (context, _) {
+          final t = widget.values.length <= 1 ? 0.5 : _thumbController.value;
+          final dragLift = _dragController.value.clamp(0.0, 1.0);
+          final showGlassThumb =
+              useGlassLift && dragLift > 0.05 && policy.usesLiquid;
+          final thumbScale = useGlassLift ? 1.0 + 0.06 * dragLift : 1.0;
+
+          final Widget thumbBody = showGlassThumb
+              ? AdaptiveGlass(
+                  quality: AppGlassStyle.qualityOf(context),
+                  shape: LiquidRoundedSuperellipse(borderRadius: thumbRadius),
+                  settings: AppGlassStyle.settings(
+                    colors.brightness,
+                    shadow: true,
+                  ),
+                  child: const SizedBox.expand(),
+                )
+              : buildSolidThumb(lifted: useGlassLift && dragLift > 0.05);
+
+          final alignedThumb = IgnorePointer(
+            child: Align(
+              alignment: AlignmentDirectional(-1 + 2 * t, 0),
+              child: FractionallySizedBox(
+                widthFactor: 1 / math.max(1, widget.values.length),
+                heightFactor: 1,
+                child: thumbScale == 1.0
+                    ? thumbBody
+                    : Transform.scale(scale: thumbScale, child: thumbBody),
+              ),
+            ),
+          );
+
+          return Stack(
+            fit: StackFit.expand,
+            clipBehavior: Clip.none,
             children: [
-              for (final value in values)
-                Expanded(
-                  child: Semantics(
-                    selected: value == selected,
-                    child: TextButton(
-                      onPressed: onChanged == null
-                          ? null
-                          : () => onChanged!(value),
-                      style: TextButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        shape: const StadiumBorder(),
-                      ),
-                      child: AnimatedDefaultTextStyle(
-                        duration: duration,
-                        curve: AppCurves.standard,
-                        style: value == selected ? selectedStyle : normalStyle,
-                        child: Text(labelOf(value)),
-                      ),
-                    ),
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: (hit - height) / 2),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(height / 2),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: alignedThumb,
                   ),
                 ),
+              ),
+              row,
             ],
-          ),
-        ],
+          );
+        },
       ),
     );
-    return Opacity(opacity: onChanged == null ? .5 : 1, child: control);
+
+    if (widget.onChanged != null && widget.values.length > 1) {
+      control = GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragStart: (details) =>
+            _handleDragStart(details, availableWidth, direction),
+        onHorizontalDragUpdate: (details) => _updateDragPosition(
+          details.localPosition.dx,
+          availableWidth,
+          direction,
+        ),
+        onHorizontalDragEnd: (details) =>
+            _handleDragEnd(details, availableWidth, direction),
+        onHorizontalDragCancel: _handleDragCancel,
+        child: control,
+      );
+    }
+
+    return Opacity(opacity: widget.onChanged == null ? .5 : 1, child: control);
   }
 }
 
@@ -371,16 +707,299 @@ class AppSwitch extends StatelessWidget {
     required this.value,
     required this.onChanged,
     required this.label,
+    this.capsuleStyle,
   });
+
+  /// Wave 1 keeps `false` so existing pages and `find.byType(Switch)` tests
+  /// remain unchanged; Wave 1.9 flips this to `true` (wider capsule thumb).
+  static const bool useCapsuleSwitch = false;
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final String label;
+  final bool? capsuleStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    if (capsuleStyle ?? useCapsuleSwitch) {
+      return _CapsuleAppSwitch(
+        value: value,
+        onChanged: onChanged,
+        label: label,
+      );
+    }
+    return Semantics(
+      label: label,
+      child: Switch(
+        value: value,
+        onChanged: onChanged == null
+            ? null
+            : (next) {
+                unawaited(AppHaptics.selection(context));
+                onChanged!(next);
+              },
+      ),
+    );
+  }
+}
+
+class _CapsuleAppSwitch extends StatefulWidget {
+  const _CapsuleAppSwitch({
+    required this.value,
+    required this.onChanged,
+    required this.label,
+  });
+
   final bool value;
   final ValueChanged<bool>? onChanged;
   final String label;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: label,
-    child: Switch(value: value, onChanged: onChanged),
+  State<_CapsuleAppSwitch> createState() => _CapsuleAppSwitchState();
+}
+
+class _CapsuleAppSwitchState extends State<_CapsuleAppSwitch>
+    with TickerProviderStateMixin {
+  static const double _trackWidth = 56.0;
+  static const double _trackHeight = 28.0;
+  static const double _thumbRestWidth = 34.0;
+  static const double _thumbPressedWidth = 38.0;
+  static const double _thumbHeight = 24.0;
+  static const double _inset = 2.0;
+
+  late final AnimationController _position = AnimationController.unbounded(
+    value: widget.value ? 1 : 0,
+    vsync: this,
   );
+  late final AnimationController _press = AnimationController.unbounded(
+    value: 0,
+    vsync: this,
+  );
+  bool _dragging = false;
+  bool _dragSide = false;
+  bool _showFocus = false;
+
+  @override
+  void didUpdateWidget(_CapsuleAppSwitch oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_dragging && widget.value != oldWidget.value) {
+      unawaited(
+        _position.springTo(
+          context,
+          widget.value ? 1 : 0,
+          spring: AppSprings.snappy,
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _position.dispose();
+    _press.dispose();
+    super.dispose();
+  }
+
+  void _setPress(bool down) {
+    if (!mounted) return;
+    if (down) {
+      if (!_canAnimate(context)) {
+        _press.stop();
+        _press.value = 1;
+      } else {
+        unawaited(
+          _press.animateTo(
+            1,
+            duration: AppTokens.pressMotion,
+            curve: AppCurves.standard,
+          ),
+        );
+      }
+    } else {
+      unawaited(_press.springTo(context, 0, spring: AppSprings.snappy));
+    }
+  }
+
+  void _toggle() {
+    if (widget.onChanged == null) return;
+    unawaited(AppHaptics.selection(context));
+    widget.onChanged!(!widget.value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final highContrast = MediaQuery.highContrastOf(context);
+    final direction = Directionality.of(context);
+    final enabled = widget.onChanged != null;
+    final hitHeight = math.max(_trackHeight, AppTokens.touchTarget(context));
+    final hitWidth = math.max(_trackWidth, AppTokens.touchTarget(context));
+
+    Widget track = AnimatedBuilder(
+      animation: Listenable.merge([_position, _press]),
+      builder: (context, _) {
+        final rawPos = _position.value;
+        final clampedPos = rawPos.clamp(0.0, 1.0);
+        final pressT = _press.value.clamp(0.0, 1.0);
+        final thumbWidth =
+            _thumbRestWidth + (_thumbPressedWidth - _thumbRestWidth) * pressT;
+        final maxTravel = _trackWidth - _inset * 2 - thumbWidth;
+        final thumbStart = _inset + maxTravel * rawPos;
+
+        final offTrack = colors.surfaceContainerHighest;
+        final onTrack = AppTheme.dianaPink;
+        final trackColor = Color.lerp(offTrack, onTrack, clampedPos)!;
+        final borderColor = highContrast
+            ? colors.outline
+            : Color.lerp(
+                colors.outlineVariant,
+                Colors.transparent,
+                clampedPos,
+              )!;
+
+        return SizedBox(
+          width: hitWidth,
+          height: hitHeight,
+          child: Center(
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: trackColor,
+                shape: StadiumBorder(
+                  side: _showFocus
+                      ? BorderSide(color: colors.primary, width: 2)
+                      : BorderSide(color: borderColor),
+                ),
+              ),
+              child: SizedBox(
+                width: _trackWidth,
+                height: _trackHeight,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    PositionedDirectional(
+                      start: thumbStart,
+                      top: _inset,
+                      width: thumbWidth,
+                      height: _thumbHeight,
+                      child: DecoratedBox(
+                        decoration: const ShapeDecoration(
+                          color: Colors.white,
+                          shape: StadiumBorder(),
+                          shadows: [
+                            BoxShadow(
+                              color: Color(0x26000000),
+                              blurRadius: 4,
+                              offset: Offset(0, 1.5),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    if (enabled) {
+      track = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _setPress(true),
+        onTapUp: (_) => _setPress(false),
+        onTapCancel: () {
+          if (!_dragging) _setPress(false);
+        },
+        onTap: _toggle,
+        onHorizontalDragStart: (details) {
+          _dragging = true;
+          _dragSide = widget.value;
+          _setPress(true);
+        },
+        onHorizontalDragUpdate: (details) {
+          final travel = _trackWidth - _inset * 2 - _thumbPressedWidth;
+          final delta =
+              (direction == TextDirection.rtl
+                  ? -details.primaryDelta!
+                  : details.primaryDelta!) /
+              math.max(1, travel);
+          final next = (_position.value + delta).clamp(0.0, 1.0);
+          _position.stop();
+          _position.value = next;
+          final nextSide = next >= 0.5;
+          if (nextSide != _dragSide) {
+            _dragSide = nextSide;
+            unawaited(AppHaptics.selection(context));
+          }
+        },
+        onHorizontalDragEnd: (details) {
+          _dragging = false;
+          _setPress(false);
+          final rawVel = details.primaryVelocity ?? 0;
+          final signedVel = direction == TextDirection.rtl ? -rawVel : rawVel;
+          final nextValue = signedVel.abs() > 220
+              ? signedVel > 0
+              : _position.value >= 0.5;
+          if (nextValue != _dragSide) {
+            unawaited(AppHaptics.selection(context));
+          }
+          unawaited(
+            _position.springTo(
+              context,
+              nextValue ? 1 : 0,
+              spring: AppSprings.snappy,
+              velocity: signedVel / 24,
+            ),
+          );
+          if (nextValue != widget.value) {
+            widget.onChanged?.call(nextValue);
+          }
+        },
+        onHorizontalDragCancel: () {
+          _dragging = false;
+          _setPress(false);
+          unawaited(
+            _position.springTo(
+              context,
+              widget.value ? 1 : 0,
+              spring: AppSprings.snappy,
+            ),
+          );
+        },
+        child: FocusableActionDetector(
+          mouseCursor: SystemMouseCursors.click,
+          onShowFocusHighlight: (show) {
+            if (_showFocus != show) setState(() => _showFocus = show);
+          },
+          shortcuts: const <ShortcutActivator, Intent>{
+            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+          },
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                _toggle();
+                return null;
+              },
+            ),
+          },
+          child: track,
+        ),
+      );
+    } else {
+      track = Opacity(opacity: .5, child: track);
+    }
+
+    return Semantics(
+      label: widget.label,
+      toggled: widget.value,
+      enabled: enabled,
+      onTap: enabled ? _toggle : null,
+      child: ExcludeSemantics(child: track),
+    );
+  }
 }
 
 /// A quiet content card: the content surface, a hairline and the card's
@@ -399,31 +1018,34 @@ class AppCard extends StatelessWidget {
   /// The card's surface, hairline and lift. A list drawn as one card by a
   /// DecoratedSliver passes [lift] false: its shadow would only show at the
   /// far ends, and the box it blurs runs the whole length of the list.
-  static BoxDecoration decorationOf(
+  static Decoration decorationOf(
     BuildContext context, {
     Color? color,
     bool lift = true,
   }) {
     final colors = Theme.of(context).colorScheme;
-    return BoxDecoration(
+    final highContrast = MediaQuery.highContrastOf(context);
+    return ShapeDecoration(
       color: color ?? colors.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(AppTokens.cardRadius),
-      border: Border.all(color: colors.outlineVariant.withValues(alpha: .7)),
-      boxShadow: lift ? AppTokens.cardShadow(colors.brightness) : null,
+      shape: AppShape.card.copyWith(
+        side: BorderSide(
+          color: highContrast
+              ? colors.outline
+              : colors.outlineVariant.withValues(alpha: .7),
+        ),
+      ),
+      shadows: lift ? AppTokens.cardShadow(colors.brightness) : null,
     );
   }
 
   @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(AppTokens.cardRadius);
-    return DecoratedBox(
-      decoration: decorationOf(context, color: color),
-      child: Material(
-        type: MaterialType.transparency,
-        borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
-        child: Padding(padding: padding, child: child),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: decorationOf(context, color: color),
+    child: Material(
+      type: MaterialType.transparency,
+      shape: AppShape.card,
+      clipBehavior: Clip.antiAlias,
+      child: Padding(padding: padding, child: child),
+    ),
+  );
 }

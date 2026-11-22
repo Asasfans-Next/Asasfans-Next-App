@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme/app_tokens.dart';
 import 'glass/app_glass_scope.dart';
 
+/// Whether animations should run in [context], honoring both [AppGlassScope]
+/// (lifecycle + accessibility) and bare [MediaQuery.disableAnimationsOf].
+bool _canAnimateIn(BuildContext context) =>
+    AppGlassScope.of(context).canAnimate &&
+    !MediaQuery.disableAnimationsOf(context);
+
 /// A motion duration that becomes instant when the system disables animation.
 Duration appMotion(BuildContext context, Duration duration) =>
-    AppGlassScope.of(context).canAnimate ? duration : Duration.zero;
+    _canAnimateIn(context) ? duration : Duration.zero;
 
 /// The app's three curves, after Material 3's: [standard] for things that
 /// change in place, [enter] for things arriving (fast, then settling) and
@@ -15,6 +22,83 @@ abstract final class AppCurves {
   static const standard = Cubic(.2, 0, 0, 1);
   static const enter = Cubic(.05, .7, .1, 1);
   static const exit = Cubic(.3, 0, .8, .15);
+}
+
+/// Shared spring presets (`docs/ui-overhaul.md` 3.3 & 6.2). Bounce stays <= 0.3
+/// and interrupted gestures inherit velocity via [animateTo] / [springTo].
+abstract final class AppSprings {
+  /// 0.5s, bounce 0.0 — sheets, page/player expand & dismiss, layout shifts.
+  static final SpringDescription smooth =
+      SpringDescription.withDurationAndBounce(
+        duration: const Duration(milliseconds: 500),
+        bounce: 0.0,
+      );
+
+  /// 0.4s, bounce 0.15 — selection thumb, tab indicator, menu morph, gesture settle.
+  static final SpringDescription snappy =
+      SpringDescription.withDurationAndBounce(
+        duration: const Duration(milliseconds: 400),
+        bounce: 0.15,
+      );
+
+  /// 0.5s, bounce 0.30 — small confirmations (favorite, star); never large surfaces.
+  static final SpringDescription bouncy =
+      SpringDescription.withDurationAndBounce(
+        duration: const Duration(milliseconds: 500),
+        bounce: 0.30,
+      );
+
+  /// Drives [controller] to [target] via [SpringSimulation], inheriting
+  /// [velocity] (defaults to `controller.velocity`) when interrupted.
+  /// Immediately jumps to [target] when `!AppGlassScope.of(context).canAnimate`
+  /// or `MediaQuery.disableAnimationsOf(context)`.
+  static TickerFuture animateTo(
+    AnimationController controller,
+    BuildContext context,
+    double target, {
+    SpringDescription? spring,
+    double? velocity,
+  }) {
+    final clampedTarget = target.clamp(
+      controller.lowerBound,
+      controller.upperBound,
+    );
+    if (!_canAnimateIn(context)) {
+      controller.stop();
+      controller.value = clampedTarget;
+      return TickerFuture.complete();
+    }
+    final initialVelocity = velocity ?? controller.velocity;
+    if ((controller.value - clampedTarget).abs() <
+            Tolerance.defaultTolerance.distance &&
+        initialVelocity.abs() < Tolerance.defaultTolerance.velocity) {
+      controller.stop();
+      controller.value = clampedTarget;
+      return TickerFuture.complete();
+    }
+    final simulation = SpringSimulation(
+      spring ?? snappy,
+      controller.value,
+      clampedTarget,
+      initialVelocity,
+    );
+    return controller.animateWith(simulation);
+  }
+}
+
+extension AppSpringController on AnimationController {
+  TickerFuture springTo(
+    BuildContext context,
+    double target, {
+    SpringDescription? spring,
+    double? velocity,
+  }) => AppSprings.animateTo(
+    this,
+    context,
+    target,
+    spring: spring,
+    velocity: velocity,
+  );
 }
 
 /// The branch [AsyncValue.when] shows: a refresh keeps its data phase, so
@@ -89,7 +173,7 @@ class _AppEntranceState extends State<AppEntrance>
         curve: AppCurves.enter,
       ),
     );
-    if (!AppGlassScope.of(context).canAnimate) {
+    if (!_canAnimateIn(context)) {
       _controller.value = 1;
       return;
     }

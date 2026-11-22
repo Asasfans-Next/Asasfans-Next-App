@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../app/theme/app_tokens.dart';
+import '../theme/app_icons.dart';
 import 'app_controls.dart';
 import 'app_motion.dart';
-import 'glass/app_glass_scope.dart';
+import 'app_pressable.dart';
 
 /// One stable content surface. Hover/focus changes its border, never its size.
 class MediaCardSurface extends StatefulWidget {
@@ -25,8 +26,7 @@ class _MediaCardSurfaceState extends State<MediaCardSurface> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppTokens.cardRadius),
+    final shape = AppShape.card.copyWith(
       side: BorderSide(
         color: focused
             ? colors.primary
@@ -36,29 +36,33 @@ class _MediaCardSurfaceState extends State<MediaCardSurface> {
         width: focused ? 2 : 1,
       ),
     );
-    final motion = AppGlassScope.of(context).canAnimate
-        ? AppTokens.pressMotion
-        : Duration.zero;
+    final motion = appMotion(context, AppTokens.pressMotion);
     final shadow = AppTokens.cardShadow(colors.brightness);
-    // A light press-in; layout keeps the card's size, only paint scales.
-    // Under the pointer the card lifts a little further off the page.
-    return AnimatedScale(
-      scale: pressed ? .98 : 1,
-      duration: motion,
-      curve: AppCurves.standard,
+    // Press-in scale (0.97 in 120ms) and spring release come from AppPressable;
+    // layout keeps the card's size, only paint scales.
+    return AppPressable(
+      onTap: widget.onTap,
+      onLongPress: widget.onMore,
+      onSecondaryTap: widget.onMore,
+      shape: AppShape.card,
+      enableHoverPlate: false,
+      enableFocusRing: false,
+      onHighlightChanged: (value) => setState(() => pressed = value),
+      onHover: (value) => setState(() => hover = value),
+      onFocusChange: (value) => setState(() => focused = value),
       child: AnimatedContainer(
         duration: motion * 2,
         curve: AppCurves.standard,
         foregroundDecoration: ShapeDecoration(shape: shape),
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: pressed
               ? Color.alphaBlend(
                   colors.primary.withValues(alpha: .035),
                   colors.surfaceContainerLow,
                 )
               : colors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(AppTokens.cardRadius),
-          boxShadow: [
+          shape: AppShape.card,
+          shadows: [
             for (final layer in shadow)
               hover
                   ? layer.copyWith(
@@ -70,19 +74,9 @@ class _MediaCardSurfaceState extends State<MediaCardSurface> {
         ),
         child: Material(
           color: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppTokens.cardRadius),
-          ),
+          shape: AppShape.card,
           clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: widget.onTap,
-            onLongPress: widget.onMore,
-            onSecondaryTap: widget.onMore,
-            onHighlightChanged: (value) => setState(() => pressed = value),
-            onHover: (value) => setState(() => hover = value),
-            onFocusChange: (value) => setState(() => focused = value),
-            child: widget.child,
-          ),
+          child: widget.child,
         ),
       ),
     );
@@ -128,9 +122,7 @@ class _MediaActionRegionState extends State<MediaActionRegion> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final motion = AppGlassScope.of(context).canAnimate
-        ? AppTokens.pressMotion
-        : Duration.zero;
+    final motion = appMotion(context, AppTokens.pressMotion);
     // Without a tap there is nothing to activate: no focus stop, no hover
     // and no press, so resting a pointer on prose changes nothing.
     final tappable = widget.onTap != null;
@@ -143,10 +135,17 @@ class _MediaActionRegionState extends State<MediaActionRegion> {
         : hovered
         ? .065
         : 0.0;
-    return AnimatedScale(
-      scale: pressed && tappable && widget.pressScale ? .97 : 1,
-      duration: motion,
-      curve: AppCurves.standard,
+    return AppPressable(
+      canRequestFocus: tappable,
+      pressScale: tappable && widget.pressScale ? 0.97 : 1.0,
+      enableHoverPlate: false,
+      enableFocusRing: false,
+      onTap: widget.onTap,
+      onLongPress: widget.onMore,
+      onSecondaryTap: widget.onMore,
+      onHover: tappable ? (value) => setState(() => hovered = value) : null,
+      onHighlightChanged: (value) => setState(() => pressed = value),
+      onFocusChange: (value) => setState(() => focused = value),
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: plate),
         duration: motion * 2,
@@ -159,24 +158,7 @@ class _MediaActionRegionState extends State<MediaActionRegion> {
           ),
           child: child,
         ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            canRequestFocus: tappable,
-            // States are the plate and ring, never a block over the words.
-            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-            splashFactory: NoSplash.splashFactory,
-            onTap: widget.onTap,
-            onLongPress: widget.onMore,
-            onSecondaryTap: widget.onMore,
-            onHover: tappable
-                ? (value) => setState(() => hovered = value)
-                : null,
-            onHighlightChanged: (value) => setState(() => pressed = value),
-            onFocusChange: (value) => setState(() => focused = value),
-            child: widget.child,
-          ),
-        ),
+        child: widget.child,
       ),
     );
   }
@@ -195,10 +177,23 @@ class _RegionStatePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const outset = MediaActionRegion.outset;
-    final shape = RRect.fromRectAndRadius(
-      (Offset.zero & size).inflate(outset),
-      Radius.circular(radius + outset),
-    );
+    final outerRect = (Offset.zero & size).inflate(outset);
+    final corner = Radius.circular(radius + outset);
+    if (AppShape.useContinuousCurvature) {
+      final shape = RSuperellipse.fromRectAndRadius(outerRect, corner);
+      if (fill.a > 0) canvas.drawRSuperellipse(shape, Paint()..color = fill);
+      if (ring != null) {
+        canvas.drawRSuperellipse(
+          shape.deflate(1),
+          Paint()
+            ..color = ring!
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2,
+        );
+      }
+      return;
+    }
+    final shape = RRect.fromRectAndRadius(outerRect, corner);
     if (fill.a > 0) canvas.drawRRect(shape, Paint()..color = fill);
     if (ring != null) {
       canvas.drawRRect(
@@ -226,6 +221,6 @@ class MediaMoreButton extends StatelessWidget {
   Widget build(BuildContext context) => AppButton.icon(
     tooltip: '更多操作',
     onPressed: onPressed,
-    icon: const Icon(Icons.more_horiz_rounded, size: 20),
+    icon: const Icon(AppIcons.more, size: 20),
   );
 }
