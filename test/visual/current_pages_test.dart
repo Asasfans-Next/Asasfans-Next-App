@@ -529,7 +529,11 @@ void main() {
       await tester.tap(find.text('删除歌单'));
       await settleVisual(tester, rounds: 3);
       await shoot(tester, 'dialog-confirm', view);
-      await tester.tap(find.text('取消'));
+      if (find.text('取消').evaluate().isNotEmpty) {
+        await tester.tap(find.text('取消'));
+      } else {
+        await tester.tapAt(const Offset(16, 16));
+      }
       await settleVisual(tester, rounds: 2);
     });
   }

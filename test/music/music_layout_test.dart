@@ -1289,7 +1289,7 @@ void main() {
       await tester.pumpAndSettle();
       await swipeRowLeft('歌单歌曲1');
       expect(find.text('删除「歌单歌曲1」的下载？'), findsOneWidget);
-      await tester.tap(find.text('取消'));
+      await tester.tapAt(const Offset(16, 16));
       await tester.pumpAndSettle();
       expect(downloads.of('301'), isNotNull);
 
