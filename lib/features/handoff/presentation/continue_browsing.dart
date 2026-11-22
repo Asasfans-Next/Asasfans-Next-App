@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../../content/domain/community_video_repository.dart';
 import '../../content/domain/dynamic_repository.dart';
@@ -108,7 +110,8 @@ class ContinueBrowsingRow extends ConsumerWidget {
           padding: const EdgeInsets.only(top: AppTokens.itemGap),
           child: AppCard(
             padding: EdgeInsets.zero,
-            child: InkWell(
+            child: AppPressable(
+              radius: AppTokens.cardRadius,
               onTap: () {
                 final request = handoff.resumeBrowsing();
                 if (request == null) return;
@@ -123,7 +126,7 @@ class ContinueBrowsingRow extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
                 child: Row(
                   children: [
-                    const ToneBadge(icon: Icons.history_rounded, member: '嘉然'),
+                    const ToneBadge(icon: AppIcons.history, member: '嘉然'),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Semantics(
@@ -157,7 +160,7 @@ class ContinueBrowsingRow extends ConsumerWidget {
                     AppButton.icon(
                       tooltip: '不再显示继续挑选',
                       onPressed: handoff.forgetBrowsing,
-                      icon: const Icon(Icons.close_rounded, size: 18),
+                      icon: const Icon(AppIcons.close, size: 18),
                     ),
                   ],
                 ),

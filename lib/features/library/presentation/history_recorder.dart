@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/widgets/app_toast.dart';
 import '../application/library_providers.dart';
 import '../domain/library_models.dart';
 
@@ -60,11 +61,11 @@ class _HistoryRecorderState extends ConsumerState<HistoryRecorder> {
           .recordHistory(item, HistoryAction.detail);
     } catch (_) {
       if (mounted && generation == _generation) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('历史记录保存失败'),
-            action: SnackBarAction(label: '重试', onPressed: _record),
-          ),
+        showAppToast(
+          context,
+          '历史记录保存失败',
+          actionLabel: '重试',
+          onAction: _record,
         );
       }
     }

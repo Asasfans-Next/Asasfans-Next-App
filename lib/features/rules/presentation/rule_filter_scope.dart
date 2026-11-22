@@ -1,7 +1,10 @@
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_panel.dart';
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_states.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/feed_visibility.dart';
@@ -72,12 +75,7 @@ class _RuleFilterScopeState<T> extends ConsumerState<RuleFilterScope<T>> {
     // its scroll position and looks like a refresh.
     final policy = current.loading ? _lastReady ?? current : current;
     if (policy.loading) {
-      const status = Center(
-        child: SizedBox.square(
-          dimension: 24,
-          child: CircularProgressIndicator(),
-        ),
-      );
+      const status = Center(child: AppLoading.inline(size: 24));
       return unavailableBuilder?.call(status) ?? status;
     }
     if (!policy.ready) {
@@ -128,7 +126,7 @@ class RuleStatusBar<T> extends StatelessWidget {
             ),
           if (hidden.isNotEmpty)
             AppButton.withIcon(
-              icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
+              icon: const Icon(AppIcons.rulesFiltered, size: 16),
               label: Text('已屏蔽 ${hidden.length}'),
               onPressed: () => showAppPanel<void>(
                 context: context,
@@ -160,7 +158,7 @@ class _HiddenItems<T> extends StatelessWidget {
           itemCount: items.length,
           itemBuilder: (_, index) {
             final entry = items[index];
-            return ListTile(
+            return AppRow(
               title: Text(
                 entry.subject.displayTitle,
                 maxLines: 2,

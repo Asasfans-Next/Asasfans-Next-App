@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/platform/return_entry_service.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../application/handoff_providers.dart';
 
@@ -51,13 +54,11 @@ class _ReturnEntryTileState extends ConsumerState<ReturnEntryTile> {
       if (granted || !context.mounted) return;
       // enable() returns false both for a refusal and for a permission request
       // still in flight; the permission screen's return settles the switch.
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请在系统设置里允许显示在其他应用上层，回来后会自动打开')),
-      );
+      showAppToast(context, '请在系统设置里允许显示在其他应用上层，回来后会自动打开');
     }
 
     final theme = Theme.of(context);
-    return InkWell(
+    return AppPressable(
       onTap: tooOld ? null : () => toggle(!controller.enabled),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 54),
@@ -65,7 +66,7 @@ class _ReturnEntryTileState extends ConsumerState<ReturnEntryTile> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           child: Row(
             children: [
-              const ToneBadge(icon: Icons.u_turn_left_rounded, member: '贝拉'),
+              const ToneBadge(icon: AppIcons.returnOverlay, member: '贝拉'),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_dialog.dart';
 
 import '../domain/content_rules.dart';
 import '../domain/rules_repository.dart';
@@ -11,8 +12,8 @@ Future<RuleChange?> editRule(
   RulesRepository repository, {
   ContentRule? previous,
   RuleDraft? initial,
-}) => showDialog<RuleChange>(
-  context: context,
+}) => showAppDialog<RuleChange>(
+  context,
   builder: (_) =>
       _RuleEditor(repository: repository, previous: previous, initial: initial),
 );
@@ -86,7 +87,7 @@ class _RuleEditorState extends State<_RuleEditor> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
-    child: AlertDialog(
+    child: AppDialog(
       title: Text(widget.previous == null ? '添加屏蔽规则' : '编辑规则'),
       content: SizedBox(
         width: 380,

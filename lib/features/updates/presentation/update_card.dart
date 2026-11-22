@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_list.dart';
+import '../../../shared/widgets/app_menu.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -41,8 +45,9 @@ class UpdateCard extends ConsumerWidget {
     final coordinator = ref.watch(handoffCoordinatorProvider);
     final unread = !event.read;
     return LayoutBuilder(
-      builder: (context, constraints) => ListTile(
+      builder: (context, constraints) => AppRow(
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        leadingWidth: 40,
         leading: _Badge(event: event, unread: unread),
         title: Text(
           event.title,
@@ -64,34 +69,28 @@ class UpdateCard extends ConsumerWidget {
           ),
         ),
         onTap: () => _open(context, ref),
-        trailing: constraints.maxWidth < 560
-            ? PopupMenuButton<String>(
+        trailing: constraints.maxWidth < AppTokens.compact
+            ? AppMenu(
                 tooltip: '更新操作',
-                icon: const Icon(Icons.more_horiz_rounded),
-                onSelected: (action) {
-                  switch (action) {
-                    case 'open':
-                      _open(context, ref);
-                    case 'read':
-                      controller.markRead([event.id], read: unread);
-                    case 'archive':
-                      controller.archive([event.id], archived: !event.archived);
-                  }
-                },
-                itemBuilder: (_) => [
+                items: [
                   if (event.kind == UpdateKind.subscriptionVideo)
-                    PopupMenuItem(
-                      value: 'open',
+                    AppMenuItem(
+                      label: '去 B 站看',
                       enabled: !coordinator.busy,
-                      child: const Text('去 B 站看'),
+                      onSelected: () {
+                        if (context.mounted) _open(context, ref);
+                      },
                     ),
-                  PopupMenuItem(
-                    value: 'read',
-                    child: Text(unread ? '标记已读' : '标记未读'),
+                  AppMenuItem(
+                    label: unread ? '标记已读' : '标记未读',
+                    onSelected: () =>
+                        controller.markRead([event.id], read: unread),
                   ),
-                  PopupMenuItem(
-                    value: 'archive',
-                    child: Text(event.archived ? '移回收件箱' : '归档'),
+                  AppMenuItem(
+                    label: event.archived ? '移回收件箱' : '归档',
+                    onSelected: () => controller.archive([
+                      event.id,
+                    ], archived: !event.archived),
                   ),
                 ],
               )
@@ -105,16 +104,14 @@ class UpdateCard extends ConsumerWidget {
                       onPressed: coordinator.busy
                           ? null
                           : () => _open(context, ref),
-                      icon: const Icon(Icons.play_arrow_rounded),
+                      icon: const Icon(AppIcons.play),
                     ),
                   AppButton.icon(
                     tooltip: unread ? '标记已读' : '标记未读',
                     onPressed: () =>
                         controller.markRead([event.id], read: unread),
                     icon: Icon(
-                      unread
-                          ? Icons.mark_email_read_rounded
-                          : Icons.mark_email_unread_rounded,
+                      unread ? AppIcons.markRead : AppIcons.markUnread,
                     ),
                   ),
                   AppButton.icon(
@@ -123,9 +120,7 @@ class UpdateCard extends ConsumerWidget {
                       event.id,
                     ], archived: !event.archived),
                     icon: Icon(
-                      event.archived
-                          ? Icons.unarchive_rounded
-                          : Icons.archive_rounded,
+                      event.archived ? AppIcons.unarchive : AppIcons.archive,
                     ),
                   ),
                 ],
@@ -203,11 +198,11 @@ class _Badge extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final icon = switch (event.kind) {
-      UpdateKind.subscriptionVideo => Icons.subscriptions_rounded,
+      UpdateKind.subscriptionVideo => AppIcons.subscriptionVideo,
       UpdateKind.scheduleChange =>
         event.scheduleChange == ScheduleChange.cancelled
-            ? Icons.event_busy_rounded
-            : Icons.edit_calendar_rounded,
+            ? AppIcons.scheduleCancelled
+            : AppIcons.scheduleRescheduled,
     };
     return Badge(
       // A dot only for what is still waiting: a read entry is still listed, it

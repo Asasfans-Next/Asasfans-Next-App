@@ -2,7 +2,9 @@ import '../../../core/time/local_date_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../app/providers.dart';
 import '../../calendar/application/calendar_reminders.dart';
 import '../../calendar/domain/calendar_event.dart';
@@ -50,6 +52,7 @@ class _CalendarFollowButtonState extends ConsumerState<CalendarFollowButton> {
         : state.hasError
         ? () => ref.invalidate(provider)
         : () async {
+            final showToast = captureAppToast(context);
             setState(() => _busy = true);
             try {
               final repository = ref.read(libraryRepositoryProvider);
@@ -67,21 +70,17 @@ class _CalendarFollowButtonState extends ConsumerState<CalendarFollowButton> {
                 }
               }
             } catch (error) {
-              if (context.mounted) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text(libraryError(error))));
-              }
+              showToast(libraryError(error));
             } finally {
               if (mounted) setState(() => _busy = false);
             }
           };
     final icon = Icon(
       state.hasError
-          ? Icons.refresh_rounded
+          ? AppIcons.refresh
           : starred
-          ? Icons.star_rounded
-          : Icons.star_outline_rounded,
+          ? AppIcons.followOn
+          : AppIcons.follow,
       color: starred ? Theme.of(context).colorScheme.primary : null,
     );
     return widget.iconOnly

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/storage/storage_failure.dart';
@@ -16,15 +19,12 @@ Future<bool> libraryAction(
   BuildContext context,
   Future<void> Function() action,
 ) async {
+  final showToast = captureAppToast(context);
   try {
     await action();
     return true;
   } catch (error) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(libraryError(error))));
-    }
+    showToast(libraryError(error));
     return false;
   }
 }
@@ -45,6 +45,7 @@ Future<void> openContentSource(
   Map<String, Object?>? query,
   ReturnAnchor? anchor,
 }) async {
+  final showToast = captureAppToast(context);
   final repository = ref.read(libraryRepositoryProvider);
   final result = await ref
       .read(handoffCoordinatorProvider)
@@ -57,28 +58,20 @@ Future<void> openContentSource(
         openedContent: item.identity,
       );
   if (!result.accepted) {
-    if (context.mounted && result.outcome != HandoffOutcome.duplicate) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('无法打开链接')));
+    if (result.outcome != HandoffOutcome.duplicate) {
+      showToast('无法打开链接');
     }
     return;
   }
-  if (!result.contextSaved && context.mounted && returnTo != null) {
+  if (!result.contextSaved && returnTo != null) {
     // Say so rather than promising a restore that may not survive a cold start.
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('返回位置未保存，重新打开应用可能回到频道开头')));
+    showToast('返回位置未保存，重新打开应用可能回到频道开头');
   }
   try {
     // Only an accepted handoff is an external open. This is not playback.
     await repository.recordHistory(item, HistoryAction.external);
   } catch (_) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('历史记录保存失败')));
-    }
+    showToast('历史记录保存失败');
   }
 }
 
@@ -87,8 +80,8 @@ Future<String?> requestLibraryName(
   String initial = '',
   String title = '新建收藏夹',
   int maxLength = 64,
-}) => showDialog<String>(
-  context: context,
+}) => showAppDialog<String>(
+  context,
   builder: (_) =>
       _LibraryNameDialog(initial: initial, title: title, maxLength: maxLength),
 );
@@ -115,7 +108,7 @@ class _LibraryNameDialogState extends State<_LibraryNameDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => AppDialog(
     title: Text(widget.title),
     content: TextField(
       controller: _controller,
@@ -147,26 +140,7 @@ Future<bool> confirmLibraryAction(
   BuildContext context,
   String title, {
   String? body,
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: body == null ? null : Text(body),
-        actions: [
-          AppButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
-          ),
-          AppButton(
-            primary: true,
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('确认'),
-          ),
-        ],
-      ),
-    ) ??
-    false;
+}) => showAppConfirm(context, title: title, message: body);
 
 class LibraryAsync<T> extends StatelessWidget {
   const LibraryAsync({
@@ -180,7 +154,7 @@ class LibraryAsync<T> extends StatelessWidget {
   final Widget Function(T) builder;
   @override
   Widget build(BuildContext context) => value.when(
-    loading: () => const Center(child: CircularProgressIndicator()),
+    loading: () => const AppLoading(),
     error: (error, _) => Center(
       child: Padding(
         padding: const EdgeInsets.all(24),

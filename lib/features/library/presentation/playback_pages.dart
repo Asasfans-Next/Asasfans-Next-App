@@ -1,4 +1,9 @@
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_list.dart';
+import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_routes.dart';
 
 import 'package:flutter/material.dart';
 
@@ -45,7 +50,7 @@ class ContinueWatchingPage extends ConsumerWidget {
         actions: [
           AppButton.icon(
             tooltip: '清空播放进度',
-            icon: const Icon(Icons.delete_sweep_rounded),
+            icon: const Icon(AppIcons.clearAll),
             onPressed: state.items.isEmpty || state.loading
                 ? null
                 : () async {
@@ -70,14 +75,15 @@ class ContinueWatchingPage extends ConsumerWidget {
             final item = entry.item;
             final progress = entry.progress;
             final fraction = progress.fraction;
-            return ListTile(
+            return AppRow(
+              leadingWidth: 68,
               leading: SizedBox(
                 width: 68,
                 height: 48,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.play_circle_rounded),
+                    const Icon(AppIcons.continueWatching),
                     if (fraction != null) ...[
                       const SizedBox(height: 4),
                       LinearProgressIndicator(value: fraction, minHeight: 3),
@@ -98,14 +104,11 @@ class ContinueWatchingPage extends ConsumerWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
-              onTap: () => Navigator.of(context, rootNavigator: true).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => SavedContentPage(item: item),
-                ),
-              ),
+              onTap: () =>
+                  pushRootPage<void>(context, SavedContentPage(item: item)),
               trailing: AppButton.icon(
                 tooltip: '移除这条进度',
-                icon: const Icon(Icons.close_rounded),
+                icon: const Icon(AppIcons.close),
                 onPressed: () => libraryAction(
                   context,
                   () => repository.removeProgress(progress.part),
@@ -123,6 +126,7 @@ class BookmarksPage extends ConsumerWidget {
   const BookmarksPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final pageContext = context;
     final state = ref.watch(playbackBookmarksProvider);
     final pager = ref.read(playbackBookmarksProvider.notifier);
     final repository = ref.read(libraryRepositoryProvider);
@@ -142,11 +146,12 @@ class BookmarksPage extends ConsumerWidget {
             final range = bookmark.end == null
                 ? formatPosition(bookmark.start)
                 : '${formatPosition(bookmark.start)} – ${formatPosition(bookmark.end!)}';
-            return ListTile(
+            return AppRow(
+              leadingWidth: 68,
               leading: const SizedBox(
                 width: 68,
                 height: 48,
-                child: Icon(Icons.bookmark_rounded),
+                child: Icon(AppIcons.bookmark),
               ),
               title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
               subtitle: Text(
@@ -158,41 +163,42 @@ class BookmarksPage extends ConsumerWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
-              onTap: () => Navigator.of(context, rootNavigator: true).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => SavedContentPage(item: entry.item),
-                ),
+              onTap: () => pushRootPage<void>(
+                context,
+                SavedContentPage(item: entry.item),
               ),
-              trailing: PopupMenuButton<String>(
+              trailing: AppMenu(
                 tooltip: '管理书签',
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'edit', child: Text('编辑')),
-                  PopupMenuItem(value: 'remove', child: Text('删除书签')),
-                ],
-                onSelected: (value) async {
-                  if (value == 'remove') {
-                    await libraryAction(
-                      context,
+                items: [
+                  AppMenuItem(
+                    label: '编辑',
+                    onSelected: () async {
+                      if (!pageContext.mounted) return;
+                      final edited =
+                          await showAppDialog<({String title, String note})>(
+                            pageContext,
+                            builder: (_) => _BookmarkDialog(bookmark: bookmark),
+                          );
+                      if (edited != null && pageContext.mounted) {
+                        await libraryAction(
+                          pageContext,
+                          () => repository.updateBookmark(
+                            bookmark.id,
+                            title: edited.title,
+                            note: edited.note,
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                  AppMenuItem(
+                    label: '删除书签',
+                    onSelected: () => libraryAction(
+                      pageContext,
                       () => repository.removeBookmark(bookmark.id),
-                    );
-                    return;
-                  }
-                  final edited =
-                      await showDialog<({String title, String note})>(
-                        context: context,
-                        builder: (_) => _BookmarkDialog(bookmark: bookmark),
-                      );
-                  if (edited != null && context.mounted) {
-                    await libraryAction(
-                      context,
-                      () => repository.updateBookmark(
-                        bookmark.id,
-                        title: edited.title,
-                        note: edited.note,
-                      ),
-                    );
-                  }
-                },
+                    ),
+                  ),
+                ],
               ),
             );
           },
@@ -222,7 +228,7 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => AppDialog(
     title: Text(formatPosition(widget.bookmark.start)),
     content: Column(
       mainAxisSize: MainAxisSize.min,

@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../content/presentation/content_images.dart';
 import '../../../core/time/local_date_provider.dart';
 import '../../calendar/application/calendar_follow_selection.dart';
@@ -39,9 +42,7 @@ class _CalendarFollowsPageState extends ConsumerState<CalendarFollowsPage> {
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('日历刷新失败')));
+        showAppToast(context, '日历刷新失败');
       }
     } finally {
       if (mounted) setState(() => _refreshing = false);
@@ -90,7 +91,7 @@ class _CalendarFollowsPageState extends ConsumerState<CalendarFollowsPage> {
           AppButton.icon(
             tooltip: '刷新当前日历',
             onPressed: _refreshing ? null : _refresh,
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const Icon(AppIcons.refresh),
           ),
         ],
       ),
@@ -188,7 +189,7 @@ class _CalendarFollowsPageState extends ConsumerState<CalendarFollowsPage> {
           itemBuilder: (context, entry) => Row(
             children: [
               Expanded(
-                child: ListTile(
+                child: AppRow(
                   title: Text(
                     entry.event.title.isEmpty ? '未命名安排' : entry.event.title,
                     style: TextStyle(

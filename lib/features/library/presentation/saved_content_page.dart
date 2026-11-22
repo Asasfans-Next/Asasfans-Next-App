@@ -1,5 +1,7 @@
 import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_routes.dart';
 import '../../creator/presentation/creator_link.dart';
 
 import 'package:flutter/material.dart';
@@ -33,7 +35,7 @@ class SavedContentPage extends ConsumerWidget {
           AppButton.icon(
             tooltip: '打开原站',
             onPressed: () => openContentSource(context, ref, item),
-            icon: const Icon(Icons.open_in_new_rounded),
+            icon: const Icon(AppIcons.externalLink),
           ),
         ],
       ),
@@ -68,7 +70,7 @@ class SavedContentPage extends ConsumerWidget {
                         item,
                         returnTo: ReturnTarget.library,
                       ),
-                      icon: const Icon(Icons.smart_display_rounded),
+                      icon: const Icon(AppIcons.watchExternal),
                       label: const Text('在 B 站观看'),
                     ),
                   ),
@@ -78,20 +80,16 @@ class SavedContentPage extends ConsumerWidget {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 16),
                     child: GestureDetector(
-                      onTap: () =>
-                          Navigator.of(context, rootNavigator: true).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => FanartImageViewer(
-                                images: item.images,
-                                initial: index,
-                              ),
-                            ),
-                          ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(
-                          AppTokens.cardRadius,
+                      onTap: () => pushRootPage<void>(
+                        context,
+                        FanartImageViewer(
+                          images: item.images,
+                          initial: index,
                         ),
-                        child: Image(
+                      ),
+                      child: AppShape.clip(
+                        AppTokens.cardRadius,
+                        Image(
                           image: MediaImagePolicy.preview(
                             item.images[index],
                             logicalWidth: MediaQuery.sizeOf(context).width,

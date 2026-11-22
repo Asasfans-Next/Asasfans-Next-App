@@ -7,6 +7,8 @@ import 'package:asasfans_next/features/rules/domain/content_rules.dart';
 import 'package:asasfans_next/features/rules/presentation/rules_page.dart';
 import 'package:flutter/material.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
+import 'package:asasfans_next/shared/widgets/app_dialog.dart';
+import 'package:asasfans_next/shared/widgets/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -76,9 +78,7 @@ void main() {
     // Clear it before acting again: the delete queues its own snackbar behind
     // this one, and settling would run both lifetimes out, taking the undo
     // action away before it can be tapped.
-    ScaffoldMessenger.of(
-      tester.element(find.byType(AppSwitch).last),
-    ).removeCurrentSnackBar();
+    hideAppToast(tester.element(find.byType(AppSwitch).last));
     await tester.pumpAndSettle();
     writes.fail = false;
     await tester.tap(find.byTooltip('删除规则'));
@@ -102,7 +102,7 @@ void main() {
       await tester.enterText(find.byType(TextField), ' HELLO ');
       await tester.tap(find.text('保存'));
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(AppDialog), findsNothing);
       expect((await repository.load()).rules.single.draft.value, 'hello');
     },
   );
@@ -122,7 +122,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('添加规则'));
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(AppDialog), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
