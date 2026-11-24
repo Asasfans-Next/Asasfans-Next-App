@@ -1,34 +1,33 @@
 import 'dart:async';
 
-import '../../rules/application/feed_visibility.dart';
-import '../../rules/presentation/rule_filter_scope.dart';
-
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../../shared/widgets/feed_offset_memory.dart';
-
+import '../../../app/theme/app_tokens.dart';
+import '../../../core/domain/content_identity.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_states.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import '../../../shared/widgets/auto_fill_viewport.dart';
+import '../../../shared/widgets/feed_offset_memory.dart';
 import '../../../shared/widgets/feed_scroll_view.dart';
 import '../../../shared/widgets/media_grid_delegate.dart';
-import '../../../core/domain/content_identity.dart';
-import '../../handoff/application/handoff_providers.dart';
+import '../../../shared/widgets/query_summary.dart';
 import '../../handoff/application/handoff_coordinator.dart';
+import '../../handoff/application/handoff_providers.dart';
 import '../../handoff/domain/return_context.dart';
 import '../../handoff/presentation/anchor_restore.dart';
 import '../../handoff/presentation/watch_on_bilibili.dart';
-import 'video_card.dart';
+import '../../rules/application/feed_visibility.dart';
+import '../../rules/presentation/rule_filter_scope.dart';
 import '../application/community_feed_controller.dart';
 import '../application/content_providers.dart';
 import '../application/fanart_feed_controller.dart' show FeedStatus;
 import '../domain/community_video_repository.dart';
 import 'feed_status_footer.dart';
-import '../../../shared/widgets/query_summary.dart';
+import 'video_card.dart';
 
 /// Live clips list, backed by the community video index.
 ///
@@ -222,34 +221,6 @@ class _CommunityFeedViewState extends ConsumerState<CommunityFeedView>
       CommunityChannel.replays => '录播',
       _ => '视频',
     };
-    final placeholder = state.videos.isNotEmpty
-        ? null
-        : switch (state.status) {
-            FeedStatus.failed => FeedMessage(
-              icon: AppIcons.offline,
-              text: state.failure?.message ?? '内容加载失败',
-              failure: state.failure,
-              onRetry: _controller.refresh,
-            ),
-            FeedStatus.idle ||
-            FeedStatus.loadingFirstPage => const AppLoading(),
-            FeedStatus.endOfList || FeedStatus.stalled when hidden > 0 =>
-              FeedAllHiddenMessage(count: hidden),
-            FeedStatus.endOfList => FeedMessage.empty(
-              noun: noun,
-              filtered:
-                  state.query.order != CommunityVideoOrder.newest ||
-                  state.query.withinDays != null,
-              onClear: () => _applyQuery(
-                state.query.copyWith(
-                  order: CommunityVideoOrder.newest,
-                  clearDays: true,
-                ),
-              ),
-              onRefresh: _controller.refresh,
-            ),
-            _ => null,
-          };
     return LayoutBuilder(
       builder: (context, constraints) {
         final scaler = MediaQuery.textScalerOf(context);
@@ -262,6 +233,39 @@ class _CommunityFeedViewState extends ConsumerState<CommunityFeedView>
           textScale: scaler.scale(1),
         );
         final width = MediaGridDelegate.cellWidth(available, columns);
+        final gap = MediaGridDelegate.spacingFor(available);
+        final placeholder = state.videos.isNotEmpty
+            ? null
+            : switch (state.status) {
+                FeedStatus.failed => AppError(
+                  message: state.failure?.message ?? '内容加载失败',
+                  failure: state.failure,
+                  onRetry: _controller.refresh,
+                ),
+                FeedStatus.idle || FeedStatus.loadingFirstPage =>
+                  _VideoSkeleton(columns: columns, width: width, gap: gap),
+                FeedStatus.endOfList ||
+                FeedStatus.stalled when hidden > 0 => AppEmpty(
+                  icon: AppIcons.rulesFiltered,
+                  title: '已加载的 $hidden 条内容都被你的规则屏蔽',
+                  actionLabel: '查看内容规则',
+                  onAction: () => context.go('/mine/rules'),
+                ),
+                FeedStatus.endOfList => AppEmpty.filtered(
+                  noun: noun,
+                  filtered:
+                      state.query.order != CommunityVideoOrder.newest ||
+                      state.query.withinDays != null,
+                  onClear: () => _applyQuery(
+                    state.query.copyWith(
+                      order: CommunityVideoOrder.newest,
+                      clearDays: true,
+                    ),
+                  ),
+                  onRefresh: _controller.refresh,
+                ),
+                _ => null,
+              };
         return FeedScrollView(
           storageKey: PageStorageKey('community-${widget.channel.name}'),
           controller: _scrollController,
@@ -277,8 +281,8 @@ class _CommunityFeedViewState extends ConsumerState<CommunityFeedView>
                 // rebuilt and compared for every loaded video.
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
-                  mainAxisSpacing: MediaGridDelegate.spacingFor(available),
-                  crossAxisSpacing: MediaGridDelegate.spacingFor(available),
+                  mainAxisSpacing: gap,
+                  crossAxisSpacing: gap,
                   mainAxisExtent: VideoCard.extentForWidth(width, scaler),
                 ),
                 itemCount: state.videos.length,
@@ -319,6 +323,77 @@ class _CommunityFeedViewState extends ConsumerState<CommunityFeedView>
       },
     );
   }
+}
+
+/// Tiles of the grid's own shape while the first page loads.
+class _VideoSkeleton extends StatelessWidget {
+  const _VideoSkeleton({
+    required this.columns,
+    required this.width,
+    required this.gap,
+  });
+  final int columns;
+  final double width;
+  final double gap;
+
+  static const _rows = 3;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: '正在加载',
+    excludeSemantics: true,
+    child: Align(
+      alignment: AlignmentDirectional.topStart,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppTokens.gutter(MediaQuery.sizeOf(context).width),
+          4,
+          AppTokens.gutter(MediaQuery.sizeOf(context).width),
+          0,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: gap,
+          children: [
+            for (var row = 0; row < _rows; row++)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: gap,
+                children: [
+                  for (var column = 0; column < columns; column++)
+                    SizedBox(
+                      width: width,
+                      height: VideoCard.extentForWidth(
+                        width,
+                        MediaQuery.textScalerOf(context),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 10,
+                        children: [
+                          AppLoading.box(
+                            height: width / (16 / 9),
+                            radius: AppTokens.artworkRadius,
+                          ),
+                          const AppLoading.box(
+                            height: 14,
+                            radius: AppTokens.nestedThumbRadius,
+                          ),
+                          AppLoading.box(
+                            width: width * .56,
+                            height: 10,
+                            radius: AppTokens.nestedThumbRadius,
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// Kind, order and time window in one row: the kinds as chips, the rest as
@@ -425,14 +500,21 @@ class _FilterRow extends StatelessWidget {
               ),
             ),
         ],
-        builder: (context, toggle, _) => AppButton.icon(
-          tooltip: '筛选与排序',
-          selected:
-              query.order != CommunityVideoOrder.newest ||
-              query.withinDays != null,
-          icon: const Icon(AppIcons.filter),
-          onPressed: toggle,
-        ),
+        builder: (context, toggle, _) {
+          final count =
+              (query.order == CommunityVideoOrder.newest ? 0 : 1) +
+              (query.withinDays == null ? 0 : 1);
+          return AppButton.icon(
+            tooltip: '筛选与排序',
+            selected: count > 0,
+            icon: Badge(
+              isLabelVisible: count > 0,
+              label: Text('$count'),
+              child: const Icon(AppIcons.filter),
+            ),
+            onPressed: toggle,
+          );
+        },
       ),
       AppButton.icon(
         tooltip: '刷新',

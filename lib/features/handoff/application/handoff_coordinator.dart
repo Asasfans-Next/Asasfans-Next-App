@@ -46,6 +46,10 @@ abstract final class BilibiliTargets {
       id.isEmpty || !RegExp(r'^[0-9]+$').hasMatch(id)
       ? null
       : Uri(scheme: 'https', host: 't.bilibili.com', pathSegments: [id]);
+
+  static Uri? creator(String mid) => validBilibiliMid(mid)
+      ? Uri(scheme: 'https', host: 'space.bilibili.com', pathSegments: [mid])
+      : null;
 }
 
 /// Owns one trip out to Bilibili and the context needed to come back.
@@ -83,6 +87,9 @@ class HandoffCoordinator extends ChangeNotifier {
   /// alive afterwards. A write failure does not block the trip: the user came
   /// here to watch something, so the open proceeds and the caller reports the
   /// weaker guarantee.
+  ///
+  /// [picked] is whether something in the list was chosen; only then does the
+  /// list become the one 继续挑选 offers.
   Future<HandoffResult> open({
     required Uri? url,
     required ReturnTarget target,
@@ -90,6 +97,7 @@ class HandoffCoordinator extends ChangeNotifier {
     Map<String, Object?>? query,
     ReturnAnchor? anchor,
     ContentIdentity? openedContent,
+    bool picked = true,
   }) async {
     if (_busy) return const HandoffResult(HandoffOutcome.duplicate);
     if (url == null) return const HandoffResult(HandoffOutcome.rejected);
@@ -131,7 +139,8 @@ class HandoffCoordinator extends ChangeNotifier {
         );
       }
       await _entry?.dispatched(sessionId);
-      if (target == ReturnTarget.contentChannel &&
+      if (picked &&
+          target == ReturnTarget.contentChannel &&
           channel != null &&
           query?['collectionId'] == null) {
         _browsing = BrowseSnapshot(
@@ -151,6 +160,23 @@ class HandoffCoordinator extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  /// Hands a creator's space over with the same return as any other trip out.
+  /// No work was chosen, so 继续挑选 keeps the list it already had.
+  Future<HandoffResult> openCreator(
+    String mid, {
+    required ReturnTarget target,
+    String? channel,
+    Map<String, Object?>? query,
+    ReturnAnchor? anchor,
+  }) => open(
+    url: BilibiliTargets.creator(mid),
+    target: target,
+    channel: channel,
+    query: query,
+    anchor: anchor,
+    picked: false,
+  );
 
   /// The pending session, if the user has not returned through it yet.
   Future<ReturnContext?> pending() async {

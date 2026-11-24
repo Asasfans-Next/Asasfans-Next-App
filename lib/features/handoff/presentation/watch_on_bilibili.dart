@@ -32,6 +32,23 @@ class WatchOrigin {
   final ReturnAnchor? Function()? anchorOf;
 }
 
+/// The [WatchOrigin] of the card a link sits in, for links that are not given
+/// one of their own (a creator's name).
+class WatchOriginScope extends InheritedWidget {
+  const WatchOriginScope({
+    required this.origin,
+    required super.child,
+    super.key,
+  });
+  final WatchOrigin origin;
+
+  static WatchOrigin? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<WatchOriginScope>()?.origin;
+
+  @override
+  bool updateShouldNotify(WatchOriginScope oldWidget) => false;
+}
+
 /// Hands a video to Bilibili from any entry point.
 ///
 /// One function so a cover button, a detail page action and a context menu

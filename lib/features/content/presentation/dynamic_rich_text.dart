@@ -13,6 +13,7 @@ class DynamicRichText extends StatelessWidget {
     this.maxLines,
     this.style,
     this.selectable = true,
+    this.onMore,
   });
   final String text;
   final List<DynamicMedia> media;
@@ -23,7 +24,13 @@ class DynamicRichText extends StatelessWidget {
   /// wins the tap and the card would never open.
   final bool selectable;
 
+  /// The card's own actions. Selectable words keep the long press and the
+  /// right-click for themselves, so the selection menu leads to these too.
+  final VoidCallback? onMore;
+
   static final _tokens = RegExp(r'\[[^\]\n]{1,80}\]');
+  static const _stickerSize = 32.0;
+  static const _stickerGap = 2.0;
   static String stickerKey(String label) =>
       label.replaceAll(RegExp(r'^\[|\]$'), '').trim();
   static const _assets = {
@@ -32,8 +39,55 @@ class DynamicRichText extends StatelessWidget {
     '心宜和思诺的交响乐谱_晚安喵': 'assets/stickers/goodnight.png',
   };
 
-  @override
-  Widget build(BuildContext context) {
+  /// The share of its full height this text keeps when cut to [lines], or
+  /// null when it is no longer than [longerThan] lines at [width].
+  double? foldedShare(
+    BuildContext context, {
+    required double width,
+    required int lines,
+    required int longerThan,
+  }) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final style = DefaultTextStyle.of(context).style.merge(_style(context));
+    final spans = _spans(context);
+    // Text scales a sticker with the words around it.
+    final size = style.fontSize!;
+    final scale = scaler.scale(size) / size;
+    final painter =
+        TextPainter(
+          text: TextSpan(style: style, children: spans),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+          maxLines: longerThan,
+        )..setPlaceholderDimensions([
+          for (final _ in spans.whereType<WidgetSpan>())
+            PlaceholderDimensions(
+              size:
+                  const Size(_stickerSize + 2 * _stickerGap, _stickerSize) *
+                  scale,
+              alignment: PlaceholderAlignment.middle,
+            ),
+        ]);
+    try {
+      painter.layout(maxWidth: width);
+      if (!painter.didExceedMaxLines) return null;
+      painter
+        ..maxLines = lines
+        ..layout(maxWidth: width);
+      final folded = painter.height;
+      painter
+        ..maxLines = null
+        ..layout(maxWidth: width);
+      return folded / painter.height;
+    } finally {
+      painter.dispose();
+    }
+  }
+
+  TextStyle? _style(BuildContext context) =>
+      style ?? Theme.of(context).textTheme.bodyLarge;
+
+  List<InlineSpan> _spans(BuildContext context) {
     final emoji = {
       for (final item in media)
         if (item.kind == DynamicMediaKind.emoji &&
@@ -60,33 +114,33 @@ class DynamicRichText extends StatelessWidget {
             child: Tooltip(
               message: label,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
+                padding: const EdgeInsets.symmetric(horizontal: _stickerGap),
                 child: url != null
                     ? Image(
                         image: MediaImagePolicy.preview(
                           url,
-                          logicalWidth: 32,
+                          logicalWidth: _stickerSize,
                           devicePixelRatio: MediaQuery.devicePixelRatioOf(
                             context,
                           ),
                         ),
-                        width: 32,
-                        height: 32,
+                        width: _stickerSize,
+                        height: _stickerSize,
                         fit: BoxFit.contain,
                         semanticLabel: label,
                         errorBuilder: (_, _, _) => asset == null
                             ? const Icon(AppIcons.imageError, size: 24)
                             : Image.asset(
                                 asset,
-                                width: 32,
-                                height: 32,
+                                width: _stickerSize,
+                                height: _stickerSize,
                                 semanticLabel: label,
                               ),
                       )
                     : Image.asset(
                         asset!,
-                        width: 32,
-                        height: 32,
+                        width: _stickerSize,
+                        height: _stickerSize,
                         fit: BoxFit.contain,
                         semanticLabel: label,
                       ),
@@ -98,12 +152,36 @@ class DynamicRichText extends StatelessWidget {
       offset = match.end;
     }
     if (offset < text.length) spans.add(TextSpan(text: text.substring(offset)));
+    return spans;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final rich = Text.rich(
-      TextSpan(children: spans),
+      TextSpan(children: _spans(context)),
       maxLines: maxLines,
       overflow: maxLines == null ? TextOverflow.clip : TextOverflow.ellipsis,
-      style: style ?? Theme.of(context).textTheme.bodyLarge,
+      style: _style(context),
     );
-    return selectable ? SelectionArea(child: rich) : rich;
+    if (!selectable) return rich;
+    final more = onMore;
+    if (more == null) return SelectionArea(child: rich);
+    return SelectionArea(
+      contextMenuBuilder: (context, region) =>
+          AdaptiveTextSelectionToolbar.buttonItems(
+            anchors: region.contextMenuAnchors,
+            buttonItems: [
+              ...region.contextMenuButtonItems,
+              ContextMenuButtonItem(
+                label: '更多操作',
+                onPressed: () {
+                  region.hideToolbar();
+                  more();
+                },
+              ),
+            ],
+          ),
+      child: rich,
+    );
   }
 }

@@ -1,39 +1,39 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import '../../../core/domain/content_identity.dart';
-import '../../handoff/application/handoff_providers.dart';
-import '../../handoff/application/handoff_coordinator.dart';
-import '../../handoff/domain/return_context.dart';
-import '../../handoff/presentation/anchor_restore.dart';
-import 'content_search_control.dart';
-import 'saved_channel_bar.dart';
-import '../domain/saved_channel.dart';
-import '../../rules/application/feed_visibility.dart';
-import '../../rules/presentation/rule_filter_scope.dart';
-
 import 'package:flutter/material.dart';
-
-import '../../../shared/widgets/feed_offset_memory.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../../shared/widgets/auto_fill_viewport.dart';
+import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../core/domain/content_identity.dart';
 import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_motion.dart';
-import '../../../shared/widgets/app_states.dart';
-import '../../../shared/widgets/query_summary.dart';
-import '../../../shared/widgets/feed_scroll_view.dart';
 import '../../../shared/widgets/app_panel.dart';
-import '../../../shared/widgets/app_controls.dart';
-import 'content_images.dart';
-import 'dynamic_card.dart';
+import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/auto_fill_viewport.dart';
+import '../../../shared/widgets/feed_offset_memory.dart';
+import '../../../shared/widgets/feed_scroll_view.dart';
+import '../../../shared/widgets/query_summary.dart';
+import '../../handoff/application/handoff_coordinator.dart';
+import '../../handoff/application/handoff_providers.dart';
+import '../../handoff/domain/return_context.dart';
+import '../../handoff/presentation/anchor_restore.dart';
+import '../../rules/application/feed_visibility.dart';
+import '../../rules/presentation/rule_filter_scope.dart';
 import '../application/content_providers.dart';
 import '../application/dynamic_feed_controller.dart';
 import '../application/fanart_feed_controller.dart' show FeedStatus;
 import '../domain/dynamic_repository.dart';
+import '../domain/saved_channel.dart';
+import 'content_images.dart';
+import 'content_search_control.dart';
+import 'dynamic_card.dart';
 import 'feed_status_footer.dart';
+import 'saved_channel_bar.dart';
 
 /// Historical dynamics list with keyword search and auto-append.
 class DynamicFeedView extends ConsumerStatefulWidget {
@@ -208,17 +208,21 @@ class _DynamicFeedViewState extends ConsumerState<DynamicFeedView>
     final placeholder = state.items.isNotEmpty
         ? null
         : switch (state.status) {
-            FeedStatus.failed => FeedMessage(
-              icon: AppIcons.offline,
-              text: state.failure?.message ?? '内容加载失败',
+            FeedStatus.failed => AppError(
+              message: state.failure?.message ?? '内容加载失败',
               failure: state.failure,
               onRetry: _controller.refresh,
             ),
             FeedStatus.idle ||
-            FeedStatus.loadingFirstPage => const AppLoading(),
-            FeedStatus.endOfList || FeedStatus.stalled when hidden > 0 =>
-              FeedAllHiddenMessage(count: hidden),
-            FeedStatus.endOfList => FeedMessage.empty(
+            FeedStatus.loadingFirstPage => const _DynamicSkeleton(),
+            FeedStatus.endOfList ||
+            FeedStatus.stalled when hidden > 0 => AppEmpty(
+              icon: AppIcons.rulesFiltered,
+              title: '已加载的 $hidden 条内容都被你的规则屏蔽',
+              actionLabel: '查看内容规则',
+              onAction: () => context.go('/mine/rules'),
+            ),
+            FeedStatus.endOfList => AppEmpty.filtered(
               noun: '动态',
               filtered: state.query != const DynamicQuery(),
               onClear: () => _applyQuery(const DynamicQuery()),
@@ -276,20 +280,119 @@ class _DynamicFeedViewState extends ConsumerState<DynamicFeedView>
   }
 }
 
-class _DynamicFilterBar extends ConsumerStatefulWidget {
-  const _DynamicFilterBar({required this.query, required this.onChanged});
-  final DynamicQuery query;
-  final ValueChanged<DynamicQuery> onChanged;
-  @override
-  ConsumerState<_DynamicFilterBar> createState() => _DynamicFilterBarState();
-}
-
-class _DynamicFilterBarState extends ConsumerState<_DynamicFilterBar> {
-  bool _expanded = false;
+/// Entries of the feed's own shape while the first page loads.
+class _DynamicSkeleton extends StatelessWidget {
+  const _DynamicSkeleton();
 
   @override
   Widget build(BuildContext context) {
-    final query = widget.query;
+    Widget line(double share, double height) => FractionallySizedBox(
+      alignment: AlignmentDirectional.centerStart,
+      widthFactor: share,
+      child: AppLoading.box(
+        height: height,
+        radius: AppTokens.nestedThumbRadius,
+      ),
+    );
+    final gutter = AppTokens.gutter(MediaQuery.sizeOf(context).width);
+    return Semantics(
+      label: '正在加载',
+      excludeSemantics: true,
+      child: Align(
+        alignment: AlignmentDirectional.topStart,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: AppTokens.readingWidth + 2 * gutter,
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: gutter),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final last in const [.72, .46, .6]) ...[
+                  const SizedBox(height: AppTokens.cardPadding),
+                  Row(
+                    children: [
+                      const AppLoading.box(
+                        width: 38,
+                        height: 38,
+                        radius: AppTokens.pillRadius,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 6,
+                          children: [line(.32, 14), line(.5, 10)],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  line(1, 14),
+                  const SizedBox(height: 12),
+                  line(.94, 14),
+                  const SizedBox(height: 12),
+                  line(last, 14),
+                  const SizedBox(height: 28),
+                  const Divider(height: 1),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DynamicFilterBar extends ConsumerWidget {
+  const _DynamicFilterBar({required this.query, required this.onChanged});
+  final DynamicQuery query;
+  final ValueChanged<DynamicQuery> onChanged;
+
+  /// What the panel's four groups and its bars take at the default text size;
+  /// the popover is no taller than that, and scrolls past it.
+  static const _panelExtent = 720.0;
+
+  /// Opens over the feed instead of pushing it down: beside the button on a
+  /// wide window, a half-height sheet on a phone.
+  Future<void> _filter(
+    BuildContext context,
+    BuildContext button,
+    WidgetRef ref,
+  ) async {
+    final feed = ref.read(dynamicFeedControllerProvider);
+    final window = MediaQuery.sizeOf(context);
+    final next = await showAppSheet<DynamicQuery>(
+      context,
+      anchorContext: button,
+      detents: window.width >= AppTokens.expanded
+          ? [
+              math.min(
+                .9,
+                MediaQuery.textScalerOf(context).scale(_panelExtent) /
+                    window.height,
+              ),
+            ]
+          : const [.62, .92],
+      // A query applied from elsewhere replaces the draft being edited.
+      builder: (sheet) => ListenableBuilder(
+        listenable: feed,
+        builder: (_, _) => _DynamicFilterPanel(
+          key: ValueKey(feed.state.query),
+          query: feed.state.query,
+          onApply: (next) => Navigator.pop(sheet, next),
+          onClose: () => Navigator.pop(sheet),
+        ),
+      ),
+    );
+    if (next != null && context.mounted) onChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final members =
         ref.watch(dynamicMembersProvider).valueOrNull ??
         const <DynamicMember>[];
@@ -298,150 +401,119 @@ class _DynamicFilterBarState extends ConsumerState<_DynamicFilterBar> {
         .firstOrNull;
     final feed = ref.read(dynamicFeedControllerProvider);
     final isBusy = feed.state.isBusy;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth >= AppTokens.medium;
-        void apply(DynamicQuery next) {
-          setState(() => _expanded = false);
-          widget.onChanged(next);
-        }
-
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: ContentSearchControl.rowWidth,
-                  ),
-                  child: Row(
-                    spacing: 8,
-                    children: [
-                      Expanded(
-                        child: ContentSearchControl(
-                          value: query.keyword,
-                          hint: '搜索历史动态',
-                          expanded: true,
-                          onSubmitted: (keyword) =>
-                              apply(query.copyWith(keyword: keyword)),
-                          filter: AppButton.icon(
-                            tooltip: '筛选与排序',
-                            selected:
-                                _expanded || query != const DynamicQuery(),
-                            icon: const Icon(AppIcons.filter),
-                            onPressed: () async {
-                              if (wide) {
-                                setState(() => _expanded = !_expanded);
-                                return;
-                              }
-                              final next = await showAppPanel<DynamicQuery>(
-                                context: context,
-                                builder: (context) => _DynamicFilterPanel(
-                                  query: query,
-                                  onApply: (next) =>
-                                      Navigator.pop(context, next),
-                                  onClose: () => Navigator.pop(context),
-                                ),
-                              );
-                              if (next != null && mounted) apply(next);
-                            },
+    // What the panel sets; the keyword has its own field.
+    final count =
+        (query.memberId == null ? 0 : 1) +
+        (query.type == null ? 0 : 1) +
+        (query.from == null && query.to == null ? 0 : 1) +
+        (query.sort == DynamicSort.newest ? 0 : 1);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: ContentSearchControl.rowWidth,
+              ),
+              child: Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: ContentSearchControl(
+                      value: query.keyword,
+                      hint: '搜索历史动态',
+                      expanded: true,
+                      onSubmitted: (keyword) =>
+                          onChanged(query.copyWith(keyword: keyword)),
+                      filter: Builder(
+                        builder: (button) => AppButton.icon(
+                          tooltip: '筛选与排序',
+                          selected: count > 0,
+                          icon: Badge(
+                            isLabelVisible: count > 0,
+                            label: Text('$count'),
+                            child: const Icon(AppIcons.filter),
                           ),
+                          onPressed: () => _filter(context, button, ref),
                         ),
                       ),
-                      AppMenu(
-                        tooltip: '更多内容操作',
-                        filled: true,
-                        icon: AppIcons.more,
-                        items: [
-                          SavedChannelBar.menuEntry(
-                            context,
-                            ref,
-                            feed: ChannelFeed.dynamic,
-                            currentSpec: () => ChannelSpec.ofDynamic(query),
-                            onOpen: (spec) => apply(spec.toDynamic()),
-                          ),
-                          AppMenuItem(
-                            label: '刷新',
-                            icon: AppIcons.refresh,
-                            enabled: !isBusy,
-                            onSelected: isBusy ? null : feed.refresh,
-                          ),
-                        ],
+                    ),
+                  ),
+                  AppMenu(
+                    tooltip: '更多内容操作',
+                    filled: true,
+                    icon: AppIcons.more,
+                    items: [
+                      SavedChannelBar.menuEntry(
+                        context,
+                        ref,
+                        feed: ChannelFeed.dynamic,
+                        currentSpec: () => ChannelSpec.ofDynamic(query),
+                        onOpen: (spec) => onChanged(spec.toDynamic()),
+                      ),
+                      AppMenuItem(
+                        label: '刷新',
+                        icon: AppIcons.refresh,
+                        enabled: !isBusy,
+                        onSelected: isBusy ? null : feed.refresh,
                       ),
                     ],
                   ),
-                ),
-              ),
-              QuerySummary(
-                padding: const EdgeInsets.only(top: 2),
-                clearTooltip: '清除筛选',
-                onClear: () => apply(const DynamicQuery()),
-                applied: [
-                  if (query.keyword.isNotEmpty)
-                    (
-                      label: '“${query.keyword}”',
-                      remove: () => apply(query.copyWith(keyword: '')),
-                    ),
-                  if (query.memberId != null)
-                    (
-                      label: member?.name ?? '指定成员',
-                      remove: () => apply(query.copyWith(clearMember: true)),
-                    ),
-                  if (query.type != null)
-                    (
-                      label: dynamicTypeLabel(query.type!),
-                      remove: () => apply(query.copyWith(clearType: true)),
-                    ),
-                  if (query.from != null || query.to != null)
-                    (
-                      label: _rangeLabel(query.from, query.to),
-                      remove: () => apply(query.copyWith(clearRange: true)),
-                    ),
-                  if (query.sort != DynamicSort.newest)
-                    (
-                      label: _sortLabel(query.sort),
-                      remove: () =>
-                          apply(query.copyWith(sort: DynamicSort.newest)),
-                    ),
                 ],
               ),
-              // The inline panel grows open and folds away instead of jumping.
-              AnimatedSize(
-                duration: appMotion(context, AppTokens.controlMotion),
-                curve: AppCurves.standard,
-                alignment: Alignment.topCenter,
-                child: !(wide && _expanded)
-                    ? const SizedBox(width: double.infinity)
-                    : Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Card(
-                          child: _DynamicFilterPanel(
-                            key: ValueKey(query),
-                            query: query,
-                            embedded: true,
-                            onApply: apply,
-                            onClose: () => setState(() => _expanded = false),
-                          ),
-                        ),
-                      ),
-              ),
+            ),
+          ),
+          QuerySummary(
+            padding: const EdgeInsets.only(top: 2),
+            clearTooltip: '清除筛选',
+            onClear: () => onChanged(const DynamicQuery()),
+            applied: [
+              if (query.keyword.isNotEmpty)
+                (
+                  label: '“${query.keyword}”',
+                  remove: () => onChanged(query.copyWith(keyword: '')),
+                ),
+              if (query.memberId != null)
+                (
+                  label: member?.name ?? '指定成员',
+                  remove: () => onChanged(query.copyWith(clearMember: true)),
+                ),
+              if (query.type != null)
+                (
+                  label: dynamicTypeLabel(query.type!),
+                  remove: () => onChanged(query.copyWith(clearType: true)),
+                ),
+              if (query.from != null || query.to != null)
+                (
+                  label: _rangeLabel(query.from, query.to),
+                  remove: () => onChanged(query.copyWith(clearRange: true)),
+                ),
+              if (query.sort != DynamicSort.newest)
+                (
+                  label: _sortLabel(query.sort),
+                  remove: () =>
+                      onChanged(query.copyWith(sort: DynamicSort.newest)),
+                ),
             ],
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 }
+
+/// The day before the server's exclusive [to], by calendar date: a day that
+/// starts daylight saving is 23 hours long.
+DateTime _lastDay(DateTime to) => DateTime(to.year, to.month, to.day - 1);
 
 /// A date range in words. The picker stores calendar dates and the server's
 /// `to` is exclusive, so the last day shown is the one before it.
 String _rangeLabel(DateTime? from, DateTime? to) {
   String day(DateTime value) => '${value.year}年${value.month}月${value.day}日';
-  // By calendar date: a day that starts daylight saving is 23 hours long.
-  final last = to == null ? null : DateTime(to.year, to.month, to.day - 1);
+  final last = to == null ? null : _lastDay(to);
   return switch ((from, last)) {
     (final from?, final last?) when DateUtils.isSameDay(from, last) => day(
       from,
@@ -466,12 +538,10 @@ class _DynamicFilterPanel extends ConsumerStatefulWidget {
     required this.query,
     required this.onApply,
     required this.onClose,
-    this.embedded = false,
   });
   final DynamicQuery query;
   final ValueChanged<DynamicQuery> onApply;
   final VoidCallback onClose;
-  final bool embedded;
   @override
   ConsumerState<_DynamicFilterPanel> createState() =>
       _DynamicFilterPanelState();
@@ -504,10 +574,7 @@ class _DynamicFilterPanelState extends ConsumerState<_DynamicFilterPanel> {
       firstDate: DateTime(2020),
       lastDate: DateTime(now.year + 1),
       initialDateRange: _draft.from != null && _draft.to != null
-          ? DateTimeRange(
-              start: _draft.from!,
-              end: _draft.to!.subtract(const Duration(milliseconds: 1)),
-            )
+          ? DateTimeRange(start: _draft.from!, end: _lastDay(_draft.to!))
           : null,
     );
     if (picked == null || !mounted) return;
@@ -540,7 +607,6 @@ class _DynamicFilterPanelState extends ConsumerState<_DynamicFilterPanel> {
     );
     return AppFilterPanel(
       title: '筛选动态',
-      embedded: widget.embedded,
       onReset: () => setState(() => _draft = const DynamicQuery()),
       onApply: () => widget.onApply(_draft),
       onClose: widget.onClose,
@@ -550,7 +616,10 @@ class _DynamicFilterPanelState extends ConsumerState<_DynamicFilterPanel> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (members.isLoading) const LinearProgressIndicator(),
+              if (members.isLoading) ...[
+                const AppLoading.box(height: 40),
+                const SizedBox(height: 8),
+              ],
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -566,14 +635,10 @@ class _DynamicFilterPanelState extends ConsumerState<_DynamicFilterPanel> {
                 ],
               ),
               if (members.hasError)
-                Row(
-                  children: [
-                    const Expanded(child: Text('成员暂时加载失败')),
-                    AppButton(
-                      onPressed: () => ref.invalidate(dynamicMembersProvider),
-                      child: const Text('重试'),
-                    ),
-                  ],
+                AppError(
+                  compact: true,
+                  message: '成员暂时加载失败',
+                  onRetry: () => ref.invalidate(dynamicMembersProvider),
                 ),
               if (other.isNotEmpty) ...[
                 const SizedBox(height: 12),
@@ -644,7 +709,8 @@ class _DynamicFilterPanelState extends ConsumerState<_DynamicFilterPanel> {
               ),
               if (_draft.from != null && _draft.to != null)
                 Text(
-                  '${_day(_draft.from!)} — ${_day(_draft.to!.subtract(const Duration(milliseconds: 1)))}',
+                  '${_day(_draft.from!)} — ${_day(_lastDay(_draft.to!))}',
+                  style: const TextStyle(fontFeatures: AppTheme.tabular),
                 ),
               if (_draft.from != null || _draft.to != null)
                 AppButton.icon(
