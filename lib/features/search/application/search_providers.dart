@@ -173,5 +173,8 @@ class RecentSearches extends StateNotifier<List<String>> {
     ].take(limit).toList(),
   );
 
+  Future<void> remove(String keyword) =>
+      _then((state) => [...state.where((item) => item != keyword)]);
+
   Future<void> clear() => _then((_) => const []);
 }

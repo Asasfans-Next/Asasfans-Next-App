@@ -8,6 +8,7 @@ import 'package:asasfans_next/features/preferences/data/sqlite_preferences_repos
 import 'package:asasfans_next/features/preferences/domain/app_preferences.dart';
 import 'package:asasfans_next/features/preferences/presentation/disclaimer_page.dart';
 import 'package:asasfans_next/features/today/presentation/today_page.dart';
+import 'package:asasfans_next/shared/widgets/app_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:asasfans_next/features/preferences/presentation/preferences_controls.dart';
@@ -32,10 +33,10 @@ void main() {
       expect(find.textContaining('AI 大模型自动清洗数据'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 2800));
       expect(
-        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        tester.widget<AppButton>(find.byType(AppButton)).onPressed,
         isNull,
       );
-      await tester.tap(find.byType(FilledButton));
+      await tester.tap(find.byType(AppButton));
       expect(repository.writes, 0);
       await tester.pump(const Duration(milliseconds: 200));
       await tester.tap(find.text('我已阅读'));
