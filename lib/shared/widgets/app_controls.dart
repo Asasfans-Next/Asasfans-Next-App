@@ -356,7 +356,7 @@ class AppSegments<T> extends StatefulWidget {
   });
 
   /// Dragging the thumb on standard/premium tiers morphs it into a slightly
-  /// enlarged glass pill (Wave 1.9+, `docs/ui-overhaul.md` 3.5).
+  /// enlarged glass pill.
   static const bool useGlassDragThumb = true;
 
   final List<T> values;

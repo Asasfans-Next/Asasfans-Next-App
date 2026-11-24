@@ -24,8 +24,8 @@ abstract final class AppCurves {
   static const exit = Cubic(.3, 0, .8, .15);
 }
 
-/// Shared spring presets (`docs/ui-overhaul.md` 3.3 & 6.2). Bounce stays <= 0.3
-/// and interrupted gestures inherit velocity via [animateTo] / [springTo].
+/// Shared spring presets. Bounce stays <= 0.3 and interrupted gestures inherit
+/// velocity via [animateTo] / [springTo].
 abstract final class AppSprings {
   /// 0.5s, bounce 0.0 — sheets, page/player expand & dismiss, layout shifts.
   static final SpringDescription smooth =

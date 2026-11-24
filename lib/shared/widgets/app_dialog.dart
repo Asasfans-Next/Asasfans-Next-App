@@ -365,9 +365,9 @@ class _DestructiveDialogButton extends StatelessWidget {
   }
 }
 
-/// Visual surface of the compact-viewport confirmation bottom action sheet
-/// (`docs/ui-overhaul.md` 3.5 & 6.3). Exposed internally in the library so
-/// gallery tests can also render static specimens side-by-side.
+/// Visual surface of the compact-viewport confirmation bottom action sheet.
+/// Exposed internally in the library so gallery tests can also render static
+/// specimens side-by-side.
 class AppConfirmSheetSurface extends StatelessWidget {
   const AppConfirmSheetSurface({
     super.key,

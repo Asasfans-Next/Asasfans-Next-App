@@ -8,7 +8,7 @@
 
 ## 当前开发方式
 
-连续开发后集中执行必要静态检查与相关回归，不自动启动应用；构建选本机或手动 CI 一条路径，不默认跑全量测试。现有预览、截图和性能工具仅在用户明确要求时运行，不作为开发门禁，也不新增实验或证据工具。
+连续开发后集中执行必要静态检查与相关回归，不自动启动应用；构建选本机或手动 CI 一条路径，不默认跑全量测试。需要看界面时用 `visual_capture.sh` 无窗口渲染；会打开窗口的预览和性能工具仅在用户明确要求时运行。这些工具都不作为开发门禁，也不新增实验或证据工具。
 
 轻量格式整理可按需执行。如 `.dart_tool` 已清理，显式使用包语言版本，避免因缺少 package_config 而按新语言版本重排旧代码：
 
@@ -23,6 +23,13 @@ ASASFANS_FLUTTER_SDK=/Users/len5010/flutter tool/flutterw --dart format --langua
 - `flutterw` / `flutterw.ps1` / `flutter_sdk.dart`：复用同一套已固定 SDK。
 - `brand/generate_icons.cjs`：从原 A 路径生成四端资产，仅在确需改图标时使用。
 - `preview/`：隔离内存数据的离线演示入口。
+- `visual_capture.sh`：无窗口渲染真实 Widget 并写出 PNG，不启动应用，没有帧时。需要本机有 CJK（中日韩）字体，可用 `ASASFANS_CJK_FONT` 指定路径；没有字体时测试照跑但不写图。`ASASFANS_VISUAL_IMPELLER=1` 改用 Impeller 绘制，这时才看得到玻璃。
+- `visual_sheet.py`：把几张截图并排成一张对照图，需要 Pillow。
+
+```sh
+ASASFANS_VISUAL_IMPELLER=1 tool/visual_capture.sh <输出目录> test/visual/current_pages_test.dart
+python3 tool/visual_sheet.py <对照图.png> <a.png> <b.png> --height 900
+```
 
 参考适配许可见 `third_party/README.md`。
 
