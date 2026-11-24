@@ -52,6 +52,10 @@ abstract final class MediaImagePolicy {
   static const thumbnailPixels = 2 * 1024 * 1024;
   static const thumbnailEdge = 8192;
 
+  /// Where previews come from. `main` swaps in the disk cache; originals
+  /// stay on the network, so a few large pictures cannot fill it.
+  static ImageProvider Function(String url) previewSource = NetworkImage.new;
+
   /// Smallest bucket that covers [logicalWidth] at [devicePixelRatio].
   static int decodeWidth(double logicalWidth, double devicePixelRatio) {
     if (!logicalWidth.isFinite || logicalWidth <= 0) return unknownWidth;
@@ -95,7 +99,7 @@ abstract final class MediaImagePolicy {
         logicalWidth > 0) {
       final height = decodeWidth(logicalHeight, devicePixelRatio);
       return CoverDecodeImage(
-        NetworkImage(
+        previewSource(
           displayImageUri(uri, width: math.max(width, height)).toString(),
         ),
         // Buckets on both sides, so near-identical boxes share one entry.
@@ -106,7 +110,7 @@ abstract final class MediaImagePolicy {
       );
     }
     return ResizeImage(
-      NetworkImage(displayImageUri(uri, width: width).toString()),
+      previewSource(displayImageUri(uri, width: width).toString()),
       width: width,
       policy: ResizeImagePolicy.fit,
       height: math.min(edge, pixels ~/ width),

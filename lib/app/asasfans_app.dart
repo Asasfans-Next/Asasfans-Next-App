@@ -2,6 +2,7 @@ import 'dart:async';
 import '../features/account/application/main_account_providers.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -73,25 +74,46 @@ class _AsasfansAppState extends ConsumerState<AsasfansApp> {
                 highContrast: highContrast,
               ).copyWith(platform: baseTheme.platform)
             : baseTheme;
-        return Theme(
-          data: effectiveTheme,
-          child: AppGlassScope(
-            runtime: runtime,
-            // No default-liquid flash while a saved clear preference is loading.
-            mode: ready && glass != GlassChoice.smooth
-                ? GlassMaterialMode.liquid
-                : GlassMaterialMode.clear,
-            detail: glass == GlassChoice.visual
-                ? GlassDetail.full
-                : GlassDetail.platform,
-            // The default reading order, revealing focus clear of the bars.
-            child: FocusTraversalGroup(
-              policy: ReadingOrderTraversalPolicy(
-                requestFocusCallback: revealFocusClear,
-              ),
-              child: AppToastHost(
-                child: StartupDisclaimerGate(
-                  child: OperationsHost(child: child!),
+        final dark = effectiveTheme.brightness == Brightness.dark;
+        final bars = dark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark;
+        // Only where the page runs under the navigation bar (Android 10 and
+        // later): elsewhere the system's own bar keeps its icon colour.
+        final edgeToEdge =
+            effectiveTheme.platform == TargetPlatform.android &&
+            MediaQuery.viewPaddingOf(context).bottom > 0;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarBrightness: bars.statusBarBrightness,
+            statusBarIconBrightness: bars.statusBarIconBrightness,
+            systemNavigationBarColor: edgeToEdge ? Colors.transparent : null,
+            systemNavigationBarIconBrightness: edgeToEdge
+                ? (dark ? Brightness.light : Brightness.dark)
+                : null,
+            systemNavigationBarContrastEnforced: edgeToEdge ? false : null,
+          ),
+          child: Theme(
+            data: effectiveTheme,
+            child: AppGlassScope(
+              runtime: runtime,
+              // No default-liquid flash while a saved clear preference is loading.
+              mode: ready && glass != GlassChoice.smooth
+                  ? GlassMaterialMode.liquid
+                  : GlassMaterialMode.clear,
+              detail: glass == GlassChoice.visual
+                  ? GlassDetail.full
+                  : GlassDetail.platform,
+              // The default reading order, revealing focus clear of the bars.
+              child: FocusTraversalGroup(
+                policy: ReadingOrderTraversalPolicy(
+                  requestFocusCallback: revealFocusClear,
+                ),
+                child: AppToastHost(
+                  child: StartupDisclaimerGate(
+                    child: OperationsHost(child: child!),
+                  ),
                 ),
               ),
             ),

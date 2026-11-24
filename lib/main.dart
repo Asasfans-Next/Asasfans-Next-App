@@ -5,9 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/asasfans_app.dart';
 import 'app/glass_providers.dart';
+import 'shared/widgets/media_disk_image.dart';
+import 'shared/widgets/media_image_policy.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  MediaImagePolicy.previewSource = DiskCachedImage.new;
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    // Takes effect from Android 10; older systems keep their own bars.
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks([
       'Asasfans Next',

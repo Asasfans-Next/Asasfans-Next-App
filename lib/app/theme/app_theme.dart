@@ -256,13 +256,18 @@ abstract final class AppTheme {
       textTheme: text,
       scaffoldBackgroundColor: page,
       // One page motion on every platform; iOS keeps its slide, which
-      // carries the edge swipe back.
+      // carries the edge swipe back, and Android previews the page under a
+      // back gesture.
       pageTransitionsTheme: PageTransitionsTheme(
         builders: {
           for (final platform in TargetPlatform.values)
-            platform: platform == TargetPlatform.iOS
-                ? const CupertinoPageTransitionsBuilder()
-                : FadeForwardsPageTransitionsBuilder(backgroundColor: page),
+            platform: switch (platform) {
+              TargetPlatform.iOS => const CupertinoPageTransitionsBuilder(),
+              TargetPlatform.android => PredictiveBackPageTransitionsBuilder(
+                fallbackColor: page,
+              ),
+              _ => FadeForwardsPageTransitionsBuilder(backgroundColor: page),
+            },
         },
       ),
       appBarTheme: AppBarTheme(
