@@ -58,10 +58,10 @@ void main() {
     );
     expectCreatorBand(tester, find.byType(FanartCard).first);
     // The link is as wide as the name, not the line: the blank end of the
-    // byline, just before the feedback button, still opens the work.
+    // byline, just before the more button, still opens the work.
     final card = find.byType(FanartCard).first;
-    final feedback = tester.getRect(
-      find.descendant(of: card, matching: find.byTooltip('反馈问题')),
+    final more = tester.getRect(
+      find.descendant(of: card, matching: find.byType(MediaMoreButton)),
     );
     final link = tester.getRect(
       find
@@ -71,8 +71,8 @@ void main() {
           )
           .first,
     );
-    expect(link.right, lessThanOrEqualTo(feedback.left - 8));
-    await tester.tapAt(Offset(feedback.left - 4, feedback.center.dy));
+    expect(link.right, lessThanOrEqualTo(more.left - 8));
+    await tester.tapAt(Offset(more.left - 4, more.center.dy));
     await settleVisual(tester);
     expect(find.byType(FanartDetailPage), findsOneWidget);
   });

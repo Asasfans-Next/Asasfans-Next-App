@@ -83,6 +83,8 @@ void main() {
       expect(find.text('平台适配'), findsOneWidget);
       expect(find.text('自动'), findsNothing);
       repository.failure = const StorageFailure(StorageFailureKind.unavailable);
+      await tester.ensureVisible(find.text('首页切片'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('首页切片'));
       await tester.pumpAndSettle();
       expect(
@@ -97,6 +99,8 @@ void main() {
       );
       expect(find.text('本地资料暂时无法读写，请重试'), findsOneWidget);
       repository.failure = null;
+      await tester.ensureVisible(find.text('首页切片'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('首页切片'));
       await tester.pumpAndSettle();
       expect(

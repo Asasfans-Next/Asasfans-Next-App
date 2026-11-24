@@ -14,6 +14,8 @@ import 'package:asasfans_next/shared/widgets/app_page_bar.dart';
 import 'package:asasfans_next/shared/widgets/glass/app_glass_navigation.dart';
 import 'package:asasfans_next/shared/widgets/media_card_surface.dart';
 import 'package:asasfans_next/shared/widgets/media_cover.dart';
+import 'package:asasfans_next/shared/widgets/app_pressable.dart';
+import 'package:asasfans_next/shared/widgets/glass/app_glass_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -275,7 +277,7 @@ void main() {
       find
           .descendant(
             of: find.descendant(of: tile, matching: find.byType(CreatorLink)),
-            matching: find.byType(InkWell),
+            matching: find.byType(AppPressable),
           )
           .first,
     );
@@ -371,7 +373,16 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     final dock = tester.getRect(find.byType(AppGlassNavigation));
     expect(
-      tester.getRect(find.byType(SnackBar)).bottom,
+      tester
+          .getRect(
+            find
+                .ancestor(
+                  of: find.text('原位置已不在列表中，已回到相近位置'),
+                  matching: find.byType(AppGlassSurface),
+                )
+                .first,
+          )
+          .bottom,
       lessThanOrEqualTo(dock.top),
     );
   });

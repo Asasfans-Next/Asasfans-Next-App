@@ -116,7 +116,10 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await settleVisual(tester);
     expect(find.text('应用筛选'), findsOneWidget);
-    await tester.tap(find.widgetWithText(AppChoice, '手书·动画').last);
+    final category = find.widgetWithText(AppChoice, '手书·动画').last;
+    await tester.ensureVisible(category);
+    await settleVisual(tester, rounds: 2);
+    await tester.tap(category);
     await tester.tap(find.widgetWithText(AppButton, '应用筛选'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
@@ -130,7 +133,7 @@ void main() {
             )
             .first,
       );
-      return (box.decoration as BoxDecoration).color ?? Colors.transparent;
+      return (box.decoration as ShapeDecoration).color ?? Colors.transparent;
     }
 
     expect(tint().a, greaterThan(0));

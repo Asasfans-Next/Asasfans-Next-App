@@ -2,6 +2,7 @@ import 'package:asasfans_next/features/mine/presentation/mine_page.dart';
 import 'package:asasfans_next/features/tools/presentation/tools_sheet.dart';
 import 'package:asasfans_next/core/config/app_version.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
+import 'package:asasfans_next/shared/widgets/page_heading.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -87,7 +88,17 @@ void main() {
     );
     await tester.pumpAndSettle();
     // The page starts at the gutter every root page shares, not centred.
-    expect(tester.getTopLeft(find.text('我的')).dx, closeTo(24, 1));
+    expect(
+      tester
+          .getTopLeft(
+            find.descendant(
+              of: find.byType(RootHeading),
+              matching: find.text('我的'),
+            ),
+          )
+          .dx,
+      closeTo(24, 1),
+    );
     // 收藏 and 稍后看 lead side by side; the other four share one row below
     // them, and the library keeps a bounded width.
     final saved = tester.getRect(find.text('收藏'));
@@ -228,8 +239,11 @@ void main() {
     expect(find.text('账号'), findsOneWidget);
     await tester.tap(find.text('清除本地 B 站登录信息'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('取消'));
+    // Outside the sheet is the way out; it has no cancel of its own.
+    expect(find.text('确认'), findsOneWidget);
+    await tester.tapAt(const Offset(195, 60));
     await tester.pumpAndSettle();
+    expect(find.text('确认'), findsNothing);
     expect(vault.value, isTrue);
     await tester.tap(find.text('清除本地 B 站登录信息'));
     await tester.pumpAndSettle();

@@ -14,6 +14,7 @@ import 'package:asasfans_next/features/library/presentation/calendar_follows.dar
 import 'package:asasfans_next/features/library/presentation/content_actions.dart';
 import 'package:asasfans_next/features/library/presentation/library_pages.dart';
 import 'package:asasfans_next/features/library/presentation/saved_content_page.dart';
+import 'package:asasfans_next/shared/theme/app_icons.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
 import 'package:asasfans_next/shared/widgets/app_list.dart';
 import 'package:flutter/material.dart';
@@ -73,6 +74,12 @@ Widget _host(LibraryRepository repository, Widget child, {_Links? links}) =>
       child: MaterialApp(home: child),
     );
 
+/// The [mark] on a folder's row.
+Finder _kept(String folder, IconData mark) => find.descendant(
+  of: find.widgetWithText(AppRow, folder),
+  matching: find.byIcon(mark),
+);
+
 void main() {
   late MemoryLocalDatabase database;
   late _FailingWrites writes;
@@ -101,23 +108,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(CheckboxListTile, '默认收藏夹'));
+      await tester.tap(find.widgetWithText(AppRow, '默认收藏夹'));
       await tester.pumpAndSettle();
       expect((await repository.itemState(_item.identity)).folderIds, {
         'default',
       });
-      expect(
-        tester
-            .widget<CheckboxListTile>(
-              find.widgetWithText(CheckboxListTile, '默认收藏夹'),
-            )
-            .value,
-        isTrue,
-      );
+      expect(_kept('默认收藏夹', AppIcons.confirmed), findsOneWidget);
       await tester.tap(
         find.descendant(
           of: find.widgetWithText(AppRow, '稍后看'),
-          matching: find.byType(Switch),
+          matching: find.byType(AppSwitch),
         ),
       );
       await tester.pumpAndSettle();
@@ -130,10 +130,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(AppButton, '保存'));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(CheckboxListTile, '精选'), findsOneWidget);
+      expect(find.widgetWithText(AppRow, '精选'), findsOneWidget);
       final subscribe = find.descendant(
         of: find.widgetWithText(AppRow, '订阅 作者'),
-        matching: find.byType(Switch),
+        matching: find.byType(AppSwitch),
       );
       await tester.ensureVisible(subscribe);
       await tester.tap(subscribe);
@@ -175,19 +175,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       writes.fail = true;
-      await tester.tap(find.widgetWithText(CheckboxListTile, '默认收藏夹'));
+      await tester.tap(find.widgetWithText(AppRow, '默认收藏夹'));
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<CheckboxListTile>(
-              find.widgetWithText(CheckboxListTile, '默认收藏夹'),
-            )
-            .value,
-        isFalse,
-      );
+      expect(_kept('默认收藏夹', AppIcons.unchecked), findsOneWidget);
       expect(find.text('本地资料暂时无法读写，请重试'), findsOneWidget);
       writes.fail = false;
-      await tester.tap(find.widgetWithText(CheckboxListTile, '默认收藏夹'));
+      await tester.tap(find.widgetWithText(AppRow, '默认收藏夹'));
       await tester.pumpAndSettle();
       expect((await repository.collection('default')), hasLength(1));
     },

@@ -27,7 +27,10 @@ void main() {
     await pumpVisualApp(tester, view: view, location: '/content/fanart');
     await tester.tap(find.byTooltip('筛选'));
     await settleVisual(tester);
-    await tester.tap(find.widgetWithText(AppChoice, '手书·动画').last);
+    final category = find.widgetWithText(AppChoice, '手书·动画').last;
+    await tester.ensureVisible(category);
+    await settleVisual(tester, rounds: 2);
+    await tester.tap(category);
     await settleVisual(tester, rounds: 2);
     await shoot(tester, 'flow-filter-1-draft', view);
     await tester.tap(find.widgetWithText(AppButton, '应用筛选'));
@@ -39,7 +42,10 @@ void main() {
     // A draft closed without applying changes nothing.
     await tester.tap(find.byTooltip('筛选'));
     await settleVisual(tester);
-    await tester.tap(find.widgetWithText(AppChoice, '物料').last);
+    final other = find.widgetWithText(AppChoice, '物料').last;
+    await tester.ensureVisible(other);
+    await settleVisual(tester, rounds: 2);
+    await tester.tap(other);
     await tester.tap(find.byTooltip('关闭筛选'));
     await settleVisual(tester);
     expect(find.byTooltip('移除“物料”'), findsNothing);

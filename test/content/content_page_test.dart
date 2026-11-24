@@ -16,7 +16,7 @@ import 'package:asasfans_next/features/content/presentation/content_search_contr
 import 'package:asasfans_next/features/content/presentation/fanart_card.dart';
 import 'package:asasfans_next/features/content/presentation/random_fanart_page.dart';
 import 'package:asasfans_next/shared/widgets/app_page_bar.dart';
-import 'package:asasfans_next/shared/widgets/feed_scroll_view.dart';
+import 'package:asasfans_next/shared/widgets/app_states.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
@@ -88,7 +88,7 @@ Widget _app(FanartRepository repository) => ProviderScope(
 
 void main() {
   testWidgets(
-    'wide fanart filters expand inline and only apply on confirmation',
+    'wide fanart filters open beside their button and only apply on confirmation',
     (tester) async {
       tester.view
         ..physicalSize = const Size(1280, 1000)
@@ -115,12 +115,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<AppChoice>(video).selected, isFalse);
       await tester.tap(video);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(FanartFilterPanel),
-          matching: find.text('播放最多'),
-        ),
+      final byViews = find.descendant(
+        of: find.byType(FanartFilterPanel),
+        matching: find.text('播放最多'),
       );
+      await tester.ensureVisible(byViews);
+      await tester.pumpAndSettle();
+      await tester.tap(byViews);
       await tester.tap(find.widgetWithText(AppButton, '应用筛选'));
       await tester.pumpAndSettle();
       expect(repository.requests, calls + 1);
@@ -398,7 +399,7 @@ void main() {
     // The empty state's own button (the summary line has one too).
     await tester.tap(
       find.descendant(
-        of: find.byType(FeedMessage),
+        of: find.byType(AppEmpty),
         matching: find.widgetWithText(AppButton, '清除全部条件'),
       ),
     );

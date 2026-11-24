@@ -10,6 +10,8 @@ import 'package:asasfans_next/shared/widgets/glass/app_glass_navigation.dart';
 import 'package:asasfans_next/shared/widgets/glass/app_glass_scope.dart';
 import 'package:asasfans_next/shared/widgets/glass/glass_policy.dart';
 import 'package:asasfans_next/shared/widgets/media_card_surface.dart';
+import 'package:asasfans_next/shared/widgets/app_toast.dart';
+import 'package:asasfans_next/shared/widgets/glass/app_glass_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -123,12 +125,19 @@ void main() {
         await tester.pump(const Duration(milliseconds: 500));
         final top = tester.getRect(dock).top;
         expect(
-          tester.getRect(find.byType(SnackBar)).bottom,
+          tester
+              .getRect(
+                find
+                    .ancestor(
+                      of: find.text('原位置已不在列表中，已回到相近位置'),
+                      matching: find.byType(AppGlassSurface),
+                    )
+                    .first,
+              )
+              .bottom,
           lessThanOrEqualTo(top),
         );
-        ScaffoldMessenger.of(
-          tester.element(find.byType(FanartCard).first),
-        ).removeCurrentSnackBar();
+        hideAppToast(tester.element(find.byType(FanartCard).first));
         await settleVisual(tester, rounds: 2);
         for (var i = 0; i < 30; i++) {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab);

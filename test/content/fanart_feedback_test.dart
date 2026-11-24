@@ -7,11 +7,15 @@ import 'package:asasfans_next/features/content/application/content_providers.dar
 import 'package:asasfans_next/features/content/data/dynamic_fanart_repository.dart';
 import 'package:asasfans_next/features/content/domain/fanart_repository.dart';
 import 'package:asasfans_next/features/content/presentation/fanart_card.dart';
+import 'package:asasfans_next/features/library/presentation/content_actions.dart';
 import 'package:asasfans_next/shared/widgets/app_dialog.dart';
+import 'package:asasfans_next/shared/widgets/media_card_surface.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/library_fixture.dart';
 
 class _Adapter implements HttpClientAdapter {
   RequestOptions? request;
@@ -116,13 +120,14 @@ void main() {
   );
 
   testWidgets(
-    'the card question mark opens feedback without opening the work and submits once',
+    'feedback opens from the work\'s actions without opening it and submits once',
     (tester) async {
       final feedback = _Feedback();
       var opens = 0;
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...offlineLibrary(),
             fanartFeedbackRepositoryProvider.overrideWithValue(feedback),
           ],
           child: MaterialApp(
@@ -135,9 +140,14 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.byTooltip('反馈问题'));
+      await tester.tap(find.byType(MediaMoreButton));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('反馈问题'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('反馈问题'));
       await tester.pumpAndSettle();
       expect(opens, 0);
+      expect(find.byType(ContentActionsSheet), findsNothing);
       expect(find.text('人物识别错误'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '实际是嘉然');
       await tester.tap(find.text('提交'));

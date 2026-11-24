@@ -280,7 +280,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    // The folded switch still reaches the week agenda.
+    // The folded switch still reaches the week agenda, once it is clear of
+    // the bar that floats over the list.
+    await tester.drag(
+      find.byKey(const ValueKey('calendar-compact')),
+      const Offset(0, 160),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('当天'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('周议程'));

@@ -245,6 +245,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('筛选动态'), findsNothing);
     final initialRequests = repository.requests;
+    // At this size the sort folds into one button that names the choice.
+    Future<void> sortByLikes() async {
+      final folded = find.descendant(
+        of: find.byType(AppSegments<DynamicSort>),
+        matching: find.byType(AppButton),
+      );
+      await tester.ensureVisible(folded);
+      await tester.pumpAndSettle();
+      await tester.tap(folded);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('点赞最多'));
+      await tester.pumpAndSettle();
+    }
 
     await tester.tap(find.byTooltip('筛选与排序'));
     await tester.pumpAndSettle();
@@ -254,9 +267,7 @@ void main() {
     await tester.ensureVisible(find.widgetWithText(AppButton, '视频'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(AppButton, '视频'));
-    await tester.ensureVisible(find.text('点赞最多'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('点赞最多'));
+    await sortByLikes();
     await tester.pumpAndSettle();
     expect(repository.requests, initialRequests);
     expect(find.text('筛选动态'), findsOneWidget);
@@ -267,17 +278,6 @@ void main() {
     expect(repository.queries.last, const DynamicQuery());
     expect(find.text('筛选动态'), findsNothing);
 
-    await tester.scrollUntilVisible(
-      find.byTooltip('筛选与排序'),
-      -300,
-      scrollable: find
-          .descendant(
-            of: find.byKey(const PageStorageKey('historical-dynamics-feed')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('筛选与排序'));
     await tester.pumpAndSettle();
     expect(
@@ -291,9 +291,7 @@ void main() {
     await tester.ensureVisible(find.widgetWithText(AppButton, '视频'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(AppButton, '视频'));
-    await tester.ensureVisible(find.text('点赞最多'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('点赞最多'));
+    await sortByLikes();
     await tester.ensureVisible(find.text('应用筛选'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('应用筛选'));
