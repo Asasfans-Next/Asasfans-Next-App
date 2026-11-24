@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../core/time/local_date_provider.dart';
 import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_page_bar.dart';
-import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/feed_scroll_view.dart';
+import '../../../shared/widgets/member_tone.dart';
 import '../../content/presentation/content_images.dart';
-import '../../../core/time/local_date_provider.dart';
 import '../../calendar/application/calendar_follow_selection.dart';
 import '../../calendar/application/calendar_providers.dart';
 import '../../calendar/application/calendar_reminders.dart';
@@ -72,16 +76,17 @@ class _CalendarFollowsPageState extends ConsumerState<CalendarFollowsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final follows = ref.watch(calendarFollowSelectionProvider);
     final upcoming = ref.watch(followedUpcomingProvider);
     final now = ref.watch(currentTimeProvider)();
     final today = ref.watch(localDateProvider);
-    Widget heading(String text) => Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 8),
-      child: Text(text, style: theme.textTheme.titleMedium),
-    );
-    final muted = theme.textTheme.bodyMedium?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
+    Widget heading(String text, {double top = 0}) => Padding(
+      padding: EdgeInsets.only(top: top, bottom: 8),
+      child: Semantics(
+        header: true,
+        child: Text(text, style: theme.textTheme.titleLarge),
+      ),
     );
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -91,7 +96,9 @@ class _CalendarFollowsPageState extends ConsumerState<CalendarFollowsPage> {
           AppButton.icon(
             tooltip: '刷新当前日历',
             onPressed: _refreshing ? null : _refresh,
-            icon: const Icon(AppIcons.refresh),
+            icon: _refreshing
+                ? const AppLoading.inline(size: 20)
+                : const Icon(AppIcons.refresh),
           ),
         ],
       ),
@@ -100,124 +107,153 @@ class _CalendarFollowsPageState extends ConsumerState<CalendarFollowsPage> {
           state: ref.watch(calendarFollowsProvider),
           pager: ref.read(calendarFollowsProvider.notifier),
           empty: '还没有星标场次',
+          dividerIndent: _starTextStart,
           header: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            // The list's own card keeps 12 from the edge.
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('成员关注', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 8),
-                if (follows.hasError) ...[
-                  Text(libraryError(follows.error!)),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: AppButton(
-                      onPressed: () =>
-                          ref.invalidate(calendarFollowSelectionProvider),
-                      child: const Text('重试'),
-                    ),
-                  ),
-                ] else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final member in EventClassifier.memberAliases.keys)
-                        MemberChoiceButton(
-                          label: member,
-                          members: [member],
-                          selected:
-                              follows.valueOrNull?.members.contains(member) ??
-                              false,
-                          onPressed:
-                              follows.hasValue &&
-                                  !_changingMembers.contains(member)
-                              ? () => _member(
-                                  member,
-                                  !follows.requireValue.members.contains(
-                                    member,
-                                  ),
-                                )
-                              : null,
-                        ),
-                    ],
-                  ),
-                // What all of it adds up to: the members' events and the
-                // starred ones, as the calendar draws them.
-                heading('接下来 30 天'),
-                switch (upcoming) {
-                  AsyncValue(valueOrNull: final value?) when value.isEmpty =>
-                    Text('关注的成员和星标场次接下来没有安排', style: muted),
-                  AsyncValue(valueOrNull: final value?) => Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: AppTokens.readingWidth,
-                      ),
-                      child: AppCard(
-                        padding: const EdgeInsets.all(6),
-                        child: Column(
+                heading('成员关注'),
+                AppSection(
+                  children: [
+                    if (follows.hasError)
+                      AppError(
+                        compact: true,
+                        message: libraryError(follows.error!),
+                        onRetry: () =>
+                            ref.invalidate(calendarFollowSelectionProvider),
+                      )
+                    else
+                      Padding(
+                        padding: const EdgeInsets.all(AppTokens.cardPadding),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
                           children: [
-                            for (final event in value)
-                              CalendarAgendaRow(
-                                event: event,
-                                showDay: true,
-                                today: today,
-                                now: now,
+                            for (final member
+                                in EventClassifier.memberAliases.keys)
+                              MemberChoiceButton(
+                                label: member,
+                                members: [member],
+                                selected:
+                                    follows.valueOrNull?.members.contains(
+                                      member,
+                                    ) ??
+                                    false,
+                                onPressed:
+                                    follows.hasValue &&
+                                        !_changingMembers.contains(member)
+                                    ? () => _member(
+                                        member,
+                                        !follows.requireValue.members.contains(
+                                          member,
+                                        ),
+                                      )
+                                    : null,
                               ),
                           ],
                         ),
                       ),
-                    ),
+                  ],
+                ),
+                // What all of it adds up to: the members' events and the
+                // starred ones, as the calendar draws them.
+                heading('接下来 30 天', top: 24),
+                if (upcoming.hasValue && upcoming.hasError)
+                  FeedStaleNotice(
+                    failure: null,
+                    onRetry: () => ref.invalidate(followedUpcomingProvider),
                   ),
-                  AsyncValue(hasError: true) => Row(
+                switch (upcoming) {
+                  AsyncValue(valueOrNull: final value?) when value.isEmpty =>
+                    const AppSection(
+                      children: [
+                        AppEmpty(
+                          compact: true,
+                          icon: AppIcons.calendarFollows,
+                          title: '关注的成员和星标场次接下来没有安排',
+                        ),
+                      ],
+                    ),
+                  AsyncValue(valueOrNull: final value?) => CalendarAgendaCard(
+                    rows: [
+                      for (final event in value)
+                        CalendarAgendaRow(
+                          event: event,
+                          showDay: true,
+                          today: today,
+                          now: now,
+                        ),
+                    ],
+                  ),
+                  AsyncValue(hasError: true) => AppSection(
                     children: [
-                      Expanded(child: Text('日历暂时读取失败', style: muted)),
-                      AppButton(
-                        onPressed: () =>
-                            ref.invalidate(followedUpcomingProvider),
-                        child: const Text('重试'),
+                      AppError(
+                        compact: true,
+                        message: '日历暂时读取失败',
+                        onRetry: () => ref.invalidate(followedUpcomingProvider),
                       ),
                     ],
                   ),
-                  _ => const LinearProgressIndicator(),
+                  _ => const AppLoading.list(itemCount: 3),
                 },
-                heading('全部星标'),
+                heading('全部星标', top: 24),
               ],
             ),
           ),
-          itemBuilder: (context, entry) => Row(
-            children: [
-              Expanded(
-                child: AppRow(
-                  title: Text(
-                    entry.event.title.isEmpty ? '未命名安排' : entry.event.title,
-                    style: TextStyle(
-                      decoration: entry.event.isCancelled
-                          ? TextDecoration.lineThrough
-                          : null,
-                    ),
-                  ),
-                  subtitle: Text(
-                    '${CalendarAgenda.range(entry.event)}${entry.event.isCancelled ? '\n已取消' : ''}',
-                  ),
-                  onTap: () => showCalendarEvent(
-                    context,
-                    entry.event,
-                    source: entry.key.source,
-                  ),
+          itemBuilder: (context, entry) {
+            final event = entry.event;
+            return AppRow(
+              contentPadding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+              leadingWidth: _starBarWidth,
+              leading: MemberBar(
+                members: event.isCancelled
+                    ? const []
+                    : calendarEventCast(event),
+                fallback: event.isCancelled
+                    ? colors.outlineVariant
+                    : calendarEventColor(event),
+                thickness: _starBarWidth,
+                length: 38,
+              ),
+              title: Text(
+                event.title.isEmpty ? '未命名安排' : event.title,
+                style: TextStyle(
+                  decoration: event.isCancelled
+                      ? TextDecoration.lineThrough
+                      : null,
                 ),
               ),
-              CalendarFollowButton(
-                event: entry.event,
+              subtitle: Text.rich(
+                TextSpan(
+                  text: CalendarAgenda.range(event),
+                  children: [
+                    if (event.isCancelled)
+                      TextSpan(
+                        text: '\n已取消',
+                        style: TextStyle(color: colors.error),
+                      ),
+                  ],
+                ),
+                style: const TextStyle(fontFeatures: AppTheme.tabular),
+              ),
+              onTap: () =>
+                  showCalendarEvent(context, event, source: entry.key.source),
+              trailing: CalendarFollowButton(
+                event: event,
                 source: entry.key.source,
                 iconOnly: true,
               ),
-              const SizedBox(width: 8),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
   }
+
+  static const _starBarWidth = 4.0;
+
+  /// Past the members' bar, where a starred entry's words start.
+  static const _starTextStart = 16 + _starBarWidth + AppTokens.rowLeadingGap;
 }
