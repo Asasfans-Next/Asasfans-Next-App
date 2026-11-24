@@ -34,7 +34,6 @@ import 'channel_tabs.dart';
 import 'community_feed_view.dart';
 import 'content_search_control.dart';
 import 'dynamic_feed_view.dart';
-import 'fanart_card.dart';
 import 'fanart_detail_page.dart';
 import '../domain/saved_channel.dart';
 import 'fanart_filter_bar.dart';
@@ -216,7 +215,13 @@ class _ContentPageState extends ConsumerState<ContentPage>
         revealKey: _current,
         titleIsControl: true,
         controlExtent: ChannelTabs.heightFor(MediaQuery.textScalerOf(context)),
-        title: _ChannelStrip(current: _current),
+        title: Padding(
+          // The bar's own margin is 16; the feeds beneath start at the gutter.
+          padding: EdgeInsetsDirectional.only(
+            start: extraInset(MediaQuery.sizeOf(context).width),
+          ),
+          child: _ChannelStrip(current: _current),
+        ),
         actions: [
           if (_current == ContentChannel.fanart) const CampaignShortcuts(),
         ],
@@ -236,7 +241,7 @@ class _ContentPageState extends ConsumerState<ContentPage>
   }
 }
 
-/// The channels, as the page's title: text tabs, not another filter row.
+/// The channels, as the page's title.
 class _ChannelStrip extends StatelessWidget {
   const _ChannelStrip({required this.current});
   final ContentChannel current;
@@ -299,7 +304,6 @@ class _FanartFeedState extends ConsumerState<_FanartFeed>
 
   ScrollController get _scrollController => feedScrollController();
   late FanartFeedController _controller;
-  bool _filtersExpanded = false;
 
   @override
   void initState() {
@@ -474,7 +478,6 @@ class _FanartFeedState extends ConsumerState<_FanartFeed>
   /// Applying a filter starts a new query generation, so the view returns to
   /// the top rather than keeping an offset that belonged to the old result.
   void _applyQuery(FanartQuery query) {
-    if (_filtersExpanded) setState(() => _filtersExpanded = false);
     _controller.applyQuery(query);
     if (_scrollController.hasClients) _scrollController.jumpTo(0);
   }
@@ -490,103 +493,62 @@ class _FanartFeedState extends ConsumerState<_FanartFeed>
     builder: (context, _) {
       final state = _controller.state;
       // Search sits at the head of the feed, as in dynamics and novels.
-      final filters = LayoutBuilder(
-        builder: (context, constraints) {
-          final wide = constraints.maxWidth >= AppTokens.medium;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: ContentSearchControl.rowWidth,
-                    ),
-                    child: const CampaignStrip(),
-                  ),
+      final filters = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: ContentSearchControl.rowWidth,
                 ),
+                child: const CampaignStrip(),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: ContentSearchControl.rowWidth,
-                    ),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        Expanded(
-                          child: ContentSearchControl(
-                            value: state.query.keyword,
-                            // Local narrow-phone threshold to keep room for the random button.
-                            hint: MediaQuery.sizeOf(context).width < 480
-                                ? '搜索二创'
-                                : '搜索二创正文或作者',
-                            expanded: true,
-                            onSubmitted: (keyword) => _applyQuery(
-                              state.query.copyWith(keyword: keyword),
-                            ),
-                            filter: FanartFilterButton(
-                              query: state.query,
-                              onChanged: _applyQuery,
-                              expanded: wide && _filtersExpanded,
-                              onPressed: wide
-                                  ? () => setState(
-                                      () =>
-                                          _filtersExpanded = !_filtersExpanded,
-                                    )
-                                  : null,
-                            ),
-                          ),
-                        ),
-                        RandomFanartButton(
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: ContentSearchControl.rowWidth,
+                ),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(
+                      child: ContentSearchControl(
+                        value: state.query.keyword,
+                        // Local narrow-phone threshold to keep room for the random button.
+                        hint: MediaQuery.sizeOf(context).width < 480
+                            ? '搜索二创'
+                            : '搜索二创正文或作者',
+                        expanded: true,
+                        onSubmitted: (keyword) =>
+                            _applyQuery(state.query.copyWith(keyword: keyword)),
+                        filter: FanartFilterButton(
                           query: state.query,
-                          // Local extra-narrow threshold to collapse the random button to icon-only.
-                          compact: MediaQuery.sizeOf(context).width < 360,
-                        ),
-                        _FanartMoreActions(channel: widget.channel),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              AnimatedSize(
-                duration: appMotion(context, AppTokens.controlMotion),
-                curve: AppCurves.standard,
-                alignment: Alignment.topCenter,
-                child: !(wide && _filtersExpanded)
-                    ? const SizedBox(width: double.infinity)
-                    : Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              maxWidth: AppTokens.readingWidth,
-                            ),
-                            child: Card(
-                              child: FanartFilterPanel(
-                                key: ValueKey(state.query),
-                                query: state.query,
-                                embedded: true,
-                                onApply: _applyQuery,
-                                onClose: () =>
-                                    setState(() => _filtersExpanded = false),
-                              ),
-                            ),
-                          ),
+                          onChanged: _applyQuery,
                         ),
                       ),
+                    ),
+                    RandomFanartButton(
+                      query: state.query,
+                      // Local extra-narrow threshold to collapse the random button to icon-only.
+                      compact: MediaQuery.sizeOf(context).width < 360,
+                    ),
+                    _FanartMoreActions(channel: widget.channel),
+                  ],
+                ),
               ),
-              FanartQuickFilters(query: state.query, onChanged: _applyQuery),
-              FanartFilterBar(query: state.query, onChanged: _applyQuery),
-            ],
-          );
-        },
+            ),
+          ),
+          FanartQuickFilters(query: state.query, onChanged: _applyQuery),
+          FanartFilterBar(query: state.query, onChanged: _applyQuery),
+        ],
       );
       return RuleFilterScope(
         items: state.items,
@@ -624,7 +586,7 @@ class _FanartFeedState extends ConsumerState<_FanartFeed>
             onClear: () => _applyQuery(const FanartQuery()),
             // A root route or an external open keeps the branch's scroll
             // position and loaded pages.
-            onOpen: (item) => openFanart(
+            onOpen: (item, heroTag, art) => openFanart(
               context,
               ref,
               item,
@@ -635,7 +597,8 @@ class _FanartFeedState extends ConsumerState<_FanartFeed>
                 identity: item.identity,
                 offset: _scrollController.offset,
               ),
-              heroTag: fanartHeroTag(item),
+              heroTag: heroTag,
+              art: art,
             ),
           ),
         ),

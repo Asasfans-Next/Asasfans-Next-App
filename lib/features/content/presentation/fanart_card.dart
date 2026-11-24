@@ -10,11 +10,18 @@ import '../../creator/presentation/creator_link.dart';
 import 'content_images.dart';
 import 'video_card.dart';
 import 'dynamic_rich_text.dart';
+import '../../../shared/widgets/media_image_policy.dart';
 import '../../library/application/content_snapshots.dart';
 import '../../library/presentation/content_actions.dart';
 import '../../rules/application/feed_visibility.dart';
 import '../domain/fanart_repository.dart';
 import 'fanart_feedback.dart';
+import 'fanart_image_viewer.dart';
+
+/// A work's picture on a page of [scope]'s: the same work drawn at random is
+/// another tile than the channel's.
+Object fanartHeroTag(FanartItem item, [Object scope = #fanart]) =>
+    ('fanart-art', scope, item.identity, 0);
 
 /// A work tile with no card frame, as tall as its own content. An image
 /// work is its art in a stable portrait box (the model carries no image
@@ -23,9 +30,6 @@ import 'fanart_feedback.dart';
 /// excerpt, not a fabricated cover. Types share the actions and the byline,
 /// not a total height: a grid of them is a masonry, and nothing is padded
 /// to match a neighbour of another type.
-/// The shared tag between a work's tile and its detail page.
-Object fanartHeroTag(FanartItem item) => ('fanart-art', item.identity);
-
 class FanartCard extends StatelessWidget {
   const FanartCard({
     required this.item,
@@ -37,6 +41,9 @@ class FanartCard extends StatelessWidget {
   });
   final FanartItem item;
   final VoidCallback? onTap;
+
+  /// Not used: the tile has one set of actions on its more button, a long
+  /// press and a right click alike.
   final VoidCallback? onLongPress;
 
   /// One shape for every work, for a grid that lines up in rows: the art,
@@ -64,6 +71,30 @@ class FanartCard extends StatelessWidget {
   /// detail.
   static const excerptLines = 7;
 
+  /// What the masonry tile at [tile] shows of [item], for the page it opens
+  /// to start from: it is already decoded.
+  static ImageProvider? artOf(BuildContext tile, FanartItem item) {
+    if (isText(item)) return null;
+    final width = (tile.findRenderObject()! as RenderBox).size.width;
+    final ratio = item.contentType == FanartContentType.video
+        ? videoRatio
+        : AppTokens.artworkRatio;
+    return _art(tile, item, Size(width, width / ratio));
+  }
+
+  /// As [MediaCover] asks for it in a box of [size].
+  static ImageProvider? _art(BuildContext context, FanartItem item, Size size) {
+    final image = item.images.firstOrNull;
+    return image == null
+        ? null
+        : MediaImagePolicy.preview(
+            image,
+            logicalWidth: size.width,
+            logicalHeight: size.height,
+            devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+          );
+  }
+
   static double _bylineExtent(TextScaler scaler) =>
       math.max(48, MediaCardMetrics.line(scaler, 12, 1.35) * 2 + 4);
 
@@ -74,17 +105,12 @@ class FanartCard extends StatelessWidget {
     final textOnly = isText(item);
     final text = item.text.trim();
     final video = item.contentType == FanartContentType.video && !textOnly;
-    void more() {
-      if (onLongPress != null) {
-        onLongPress!();
-        return;
-      }
-      showContentActions(
-        context,
-        ContentSnapshots.fanart(item),
-        ruleSubject: RuleSubjects.fanart(item),
-      );
-    }
+    void more() => showContentActions(
+      context,
+      ContentSnapshots.fanart(item),
+      ruleSubject: RuleSubjects.fanart(item),
+      extra: [fanartFeedbackAction(context, item)],
+    );
 
     final members = [
       for (final tag in item.characterTags) ...AppTheme.membersIn(tag.wire),
@@ -232,15 +258,16 @@ class FanartCard extends StatelessWidget {
     );
   }
 
-  Widget _hero(BuildContext context, Widget child) {
-    final tag = heroTag;
-    if (tag == null) return child;
-    return HeroMode(
-      // Reduced motion: the detail simply appears.
-      enabled: !MediaQuery.disableAnimationsOf(context),
-      child: Hero(tag: tag, child: child),
-    );
-  }
+  Widget _hero(BuildContext context, Widget child) => ArtworkHero(
+    tag: heroTag,
+    imageFor: (size) => _art(context, item, size),
+    radius: AppTokens.artworkRadius,
+    // As the cover crops it: a tall picture from its top.
+    alignment: item.contentType == FanartContentType.video
+        ? Alignment.center
+        : Alignment.topCenter,
+    child: child,
+  );
 
   /// A hairline inside the art's edge, so white or very pale art still reads
   /// as a picture on the page rather than dissolving into it.
@@ -334,7 +361,6 @@ class FanartCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          FanartFeedbackButton(item: item),
           MediaMoreButton(onPressed: more),
         ],
       ),

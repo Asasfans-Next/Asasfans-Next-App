@@ -158,7 +158,7 @@ class MemberChoiceButton extends ConsumerWidget {
 /// mark. Sets are a contact sheet of square cells at a thumbnail size, not
 /// stretched across the column. All thumbnails open the existing
 /// original-size viewer, including long images.
-class ContentImageGallery extends StatelessWidget {
+class ContentImageGallery extends StatefulWidget {
   const ContentImageGallery({
     super.key,
     required this.images,
@@ -177,7 +177,23 @@ class ContentImageGallery extends StatelessWidget {
   static const longRatio = 3 / 4;
 
   @override
+  State<ContentImageGallery> createState() => _ContentImageGalleryState();
+}
+
+class _ContentImageGalleryState extends State<ContentImageGallery> {
+  /// Sets this gallery's pictures apart from the same ones elsewhere on the
+  /// page: a forwarded post may show them twice.
+  final _scope = Object();
+
+  Object _tagOf(int index) => (_scope, index);
+
+  @override
   Widget build(BuildContext context) {
+    final images = widget.images;
+    final aspectRatios = widget.aspectRatios;
+    final preview = widget.preview;
+    const singleBound = ContentImageGallery.singleBound;
+    const longRatio = ContentImageGallery.longRatio;
     if (images.isEmpty) return const SizedBox.shrink();
     Widget image(int index, {bool square = false}) {
       final uri = images[index];
@@ -186,26 +202,35 @@ class ContentImageGallery extends StatelessWidget {
       // A lone image of unknown shape takes its own once loaded, within
       // the bound; every other image fills the width it is given.
       final free = !square && !preview && ratio == null;
+      final alignment = long ? Alignment.topCenter : Alignment.center;
+      ImageProvider? shown;
       // Decoded for the width it is drawn at; the viewer opens the original.
-      final photo = LayoutBuilder(
-        builder: (context, constraints) => Image(
-          image: MediaImagePolicy.preview(
-            uri,
-            logicalWidth: constraints.maxWidth,
-            devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-          ),
-          width: free ? null : double.infinity,
-          height: long ? double.infinity : null,
-          fit: square || long
-              ? BoxFit.cover
-              : preview
-              ? BoxFit.contain
-              : BoxFit.fitWidth,
-          alignment: long ? Alignment.topCenter : Alignment.center,
-          errorBuilder: (_, _, _) => SizedBox(
-            width: free ? singleBound / 2 : null,
-            height: 100,
-            child: const Center(child: Icon(AppIcons.imageError)),
+      final photo = ArtworkHero(
+        // A letterboxed preview is not the picture's own box.
+        tag: preview ? null : _tagOf(index),
+        imageFor: (_) => shown,
+        radius: AppTokens.smallRadius,
+        alignment: alignment,
+        child: LayoutBuilder(
+          builder: (context, constraints) => Image(
+            image: shown = MediaImagePolicy.preview(
+              uri,
+              logicalWidth: constraints.maxWidth,
+              devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+            ),
+            width: free ? null : double.infinity,
+            height: long ? double.infinity : null,
+            fit: square || long
+                ? BoxFit.cover
+                : preview
+                ? BoxFit.contain
+                : BoxFit.fitWidth,
+            alignment: alignment,
+            errorBuilder: (_, _, _) => SizedBox(
+              width: free ? singleBound / 2 : null,
+              height: 100,
+              child: const Center(child: Icon(AppIcons.imageError)),
+            ),
           ),
         ),
       );
@@ -220,7 +245,13 @@ class ContentImageGallery extends StatelessWidget {
             radius: AppTokens.smallRadius,
             onTap: () => pushRootPage<void>(
               context,
-              FanartImageViewer(images: images, initial: index),
+              FanartImageViewer(
+                images: images,
+                initial: index,
+                heroTagOf: _tagOf,
+                preview: shown,
+              ),
+              transition: AppRootTransition.viewer,
             ),
             child: Stack(
               alignment: Alignment.center,
@@ -316,7 +347,10 @@ class ContentImageGallery extends StatelessWidget {
       builder: (context, constraints) {
         // Two columns keep the cell size of three, so a pair is no larger
         // per picture than a set of nine.
-        final sheet = math.min(constraints.maxWidth, sheetWidth);
+        final sheet = math.min(
+          constraints.maxWidth,
+          ContentImageGallery.sheetWidth,
+        );
         final cell = (sheet - 2 * 6) / 3;
         final width = columns == 3
             ? cell

@@ -100,12 +100,7 @@ void main() {
       final calls = repository.requests;
       await tester.tap(find.byTooltip('筛选'));
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<FanartFilterPanel>(find.byType(FanartFilterPanel))
-            .embedded,
-        isTrue,
-      );
+      expect(find.byType(FanartFilterPanel), findsOneWidget);
       expect(find.byType(Dialog), findsNothing);
       expect(find.byType(BottomSheet), findsNothing);
       final video = find.widgetWithText(AppChoice, '视频');

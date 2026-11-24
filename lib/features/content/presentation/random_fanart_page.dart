@@ -14,7 +14,6 @@ import '../application/content_providers.dart';
 import '../application/fanart_feed_controller.dart';
 import '../domain/fanart_repository.dart';
 import '../domain/saved_channel.dart';
-import 'fanart_card.dart';
 import 'fanart_detail_page.dart';
 import 'fanart_filter_bar.dart';
 import 'fanart_grid.dart';
@@ -171,6 +170,8 @@ class _RandomFanartPageState extends ConsumerState<RandomFanartPage> {
         onLoadMore: () => _controller.loadMore(automatic: true),
         child: FanartGrid(
           hidden: visible.userHidden.length,
+          // The channel's grid beneath may show the same work.
+          heroScope: #random,
           state: state.copyWith(items: visible.items),
           header: [
             filters,
@@ -184,14 +185,15 @@ class _RandomFanartPageState extends ConsumerState<RandomFanartPage> {
           onClear: () => _apply(const FanartQuery()),
           // A cold return lands on the fanart channel with these filters:
           // the draw itself cannot be rebuilt.
-          onOpen: (item) => openFanart(
+          onOpen: (item, heroTag, art) => openFanart(
             context,
             ref,
             item,
             returnTo: ReturnTarget.contentChannel,
             channel: ContentChannel.fanart.slug,
             query: ChannelSpec.ofFanart(state.query).values,
-            heroTag: fanartHeroTag(item),
+            heroTag: heroTag,
+            art: art,
           ),
         ),
       ),

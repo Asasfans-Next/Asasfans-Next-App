@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../../shared/theme/app_icons.dart';
+import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/feed_scroll_view.dart';
 import '../../../shared/widgets/sliver_content_masonry.dart';
-import '../../library/application/content_snapshots.dart';
-import '../../library/presentation/content_actions.dart';
-import '../../rules/application/feed_visibility.dart';
 import '../application/fanart_feed_controller.dart';
 import '../domain/fanart_repository.dart';
 import 'fanart_card.dart';
@@ -24,16 +21,23 @@ class FanartGrid extends StatelessWidget {
     required this.onRefresh,
     required this.onClear,
     this.hidden = 0,
+    this.heroScope = #fanart,
     this.onBuilt,
     this.storageKey,
     super.key,
   });
 
   final ValueChanged<List<FanartItem>>? onBuilt;
-  final ValueChanged<FanartItem> onOpen;
+
+  /// Opens a work with its tile's hero tag and decoded picture.
+  final void Function(FanartItem item, Object heroTag, ImageProvider? art)
+  onOpen;
 
   /// Back to the defaults, from the empty state.
   final VoidCallback onClear;
+
+  /// Which grid this is; see [fanartHeroTag].
+  final Object heroScope;
 
   /// Loaded items the user's rules hide.
   final int hidden;
@@ -50,17 +54,21 @@ class FanartGrid extends StatelessWidget {
     final placeholder = state.items.isNotEmpty
         ? null
         : switch (state.status) {
-            FeedStatus.failed => FeedMessage(
-              icon: AppIcons.offline,
-              text: state.failure?.message ?? '内容加载失败',
+            FeedStatus.failed => AppError(
+              message: state.failure?.message ?? '内容加载失败',
               failure: state.failure,
               onRetry: onRefresh,
             ),
-            FeedStatus.idle ||
-            FeedStatus.loadingFirstPage => const AppLoading(),
+            FeedStatus.idle || FeedStatus.loadingFirstPage => Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: AppTokens.gutter(MediaQuery.sizeOf(context).width),
+                vertical: 4,
+              ),
+              child: const AppLoading.masonry(),
+            ),
             FeedStatus.endOfList || FeedStatus.stalled when hidden > 0 =>
               FeedAllHiddenMessage(count: hidden),
-            FeedStatus.endOfList => FeedMessage.empty(
+            FeedStatus.endOfList => AppEmpty.filtered(
               noun: '二创',
               filtered: state.query != const FanartQuery(),
               // Unlike the summary's 清除条件, this also clears the members:
@@ -87,16 +95,15 @@ class FanartGrid extends StatelessWidget {
             itemCount: state.items.length,
             itemBuilder: (context, index) {
               final item = state.items[index];
-              return FanartCard(
+              final heroTag = fanartHeroTag(item, heroScope);
+              return Builder(
                 key: ValueKey(item.identity),
-                item: item,
-                heroTag: fanartHeroTag(item),
-                onLongPress: () => showContentActions(
-                  context,
-                  ContentSnapshots.fanart(item),
-                  ruleSubject: RuleSubjects.fanart(item),
+                builder: (tile) => FanartCard(
+                  item: item,
+                  heroTag: heroTag,
+                  onTap: () =>
+                      onOpen(item, heroTag, FanartCard.artOf(tile, item)),
                 ),
-                onTap: () => onOpen(item),
               );
             },
           ),

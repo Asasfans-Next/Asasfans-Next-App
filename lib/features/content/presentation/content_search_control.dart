@@ -37,9 +37,10 @@ class ContentSearchControl extends StatelessWidget {
               Expanded(
                 child: SizedBox(
                   height: AppSegments.heightFor(context),
-                  child: AppSearchField(
+                  child: _DraftSearchField(
+                    key: const PageStorageKey('content-search-draft'),
                     value: value,
-                    hintText: hint,
+                    hint: hint,
                     onSubmitted: onSubmitted,
                   ),
                 ),
@@ -60,6 +61,68 @@ class ContentSearchControl extends StatelessWidget {
             if (keyword != null && context.mounted) onSubmitted(keyword);
           },
         );
+}
+
+/// The field keeps what was typed but not submitted in the page's storage:
+/// a channel out of recent use is unmounted, and the words are there again
+/// when it comes back.
+class _DraftSearchField extends StatefulWidget {
+  const _DraftSearchField({
+    required this.value,
+    required this.hint,
+    required this.onSubmitted,
+    super.key,
+  });
+  final String value;
+  final String hint;
+  final ValueChanged<String> onSubmitted;
+  @override
+  State<_DraftSearchField> createState() => _DraftSearchFieldState();
+}
+
+class _DraftSearchFieldState extends State<_DraftSearchField> {
+  TextEditingController? _controller;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_controller != null) return;
+    final stored = PageStorage.maybeOf(context)?.readState(context);
+    _controller = TextEditingController(
+      // A draft belongs to the query it was typed over.
+      text: stored is (String, String) && stored.$1 == widget.value
+          ? stored.$2
+          : widget.value,
+    )..addListener(_store);
+  }
+
+  void _store() => PageStorage.maybeOf(
+    context,
+  )?.writeState(context, (widget.value, _controller!.text));
+
+  @override
+  void didUpdateWidget(_DraftSearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != oldWidget.value && widget.value != _controller!.text) {
+      _controller!.value = TextEditingValue(
+        text: widget.value,
+        selection: TextSelection.collapsed(offset: widget.value.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppSearchField(
+    controller: _controller,
+    hintText: widget.hint,
+    onSubmitted: widget.onSubmitted,
+  );
 }
 
 class _SearchDialog extends StatefulWidget {

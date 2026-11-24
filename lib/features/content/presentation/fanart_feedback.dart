@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,28 +7,36 @@ import '../../../core/network/api_failure.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../application/content_providers.dart';
 import '../domain/fanart_repository.dart';
 
-class FanartFeedbackButton extends StatelessWidget {
-  const FanartFeedbackButton({required this.item, super.key});
-  final FanartItem item;
-
-  @override
-  Widget build(BuildContext context) => AppButton.icon(
-    tooltip: '反馈问题',
-    icon: const Icon(AppIcons.help, size: 18),
-    onPressed: () async {
-      final submitted = await showAppDialog<bool>(
-        context,
-        builder: (_) => _FeedbackDialog(item: item),
-      );
-      if (submitted == true && context.mounted) {
-        showAppToast(context, '反馈已提交');
+/// 反馈问题, as one of a work's actions. It runs after the sheet it is in has
+/// closed, when the tile it came from may be gone, so it keeps the navigator
+/// rather than the tile's context.
+AppMenuItem fanartFeedbackAction(BuildContext context, FanartItem item) {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  return AppMenuItem(
+    label: '反馈问题',
+    icon: AppIcons.help,
+    onSelected: () {
+      final overlay = navigator.overlay?.context;
+      if (overlay != null && overlay.mounted) {
+        unawaited(showFanartFeedback(overlay, item));
       }
     },
   );
+}
+
+/// Asks what is wrong with [item] and submits it anonymously.
+Future<void> showFanartFeedback(BuildContext context, FanartItem item) async {
+  final toast = captureAppToast(context);
+  final submitted = await showAppDialog<bool>(
+    context,
+    builder: (_) => _FeedbackDialog(item: item),
+  );
+  if (submitted == true) toast('反馈已提交');
 }
 
 class _FeedbackDialog extends ConsumerStatefulWidget {
@@ -130,11 +140,12 @@ class _FeedbackDialogState extends ConsumerState<_FeedbackDialog> {
         ),
       ),
       actions: [
-        TextButton(
+        AppButton(
           onPressed: _submitting ? null : () => Navigator.of(context).pop(),
           child: const Text('取消'),
         ),
-        FilledButton(
+        AppButton(
+          primary: true,
           onPressed: _submitting ? null : _submit,
           child: const Text('提交'),
         ),
