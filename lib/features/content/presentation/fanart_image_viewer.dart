@@ -440,78 +440,87 @@ class _FanartImageViewerState extends State<FanartImageViewer>
       const SingleActivator(LogicalKeyboardKey.digit0): _reset,
     },
     // Always the dark scheme: light-page colours vanish on black.
-    child: Theme(
-      data: AppTheme.dark,
-      child: Focus(
-        autofocus: true,
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          body: widget.images.isEmpty
-              ? Stack(
-                  children: [
-                    const Positioned.fill(
-                      child: ColoredBox(color: Colors.black),
-                    ),
-                    const Center(
-                      child: Text(
-                        '没有图片',
-                        style: TextStyle(color: Colors.white70),
+    child: AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarBrightness: Brightness.dark,
+        statusBarIconBrightness: Brightness.light,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+      child: Theme(
+        data: AppTheme.dark,
+        child: Focus(
+          autofocus: true,
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            body: widget.images.isEmpty
+                ? Stack(
+                    children: [
+                      const Positioned.fill(
+                        child: ColoredBox(color: Colors.black),
                       ),
-                    ),
-                    _topBar(context, wide: false),
-                  ],
-                )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    _viewport = constraints.biggest;
-                    final wide = constraints.maxWidth >= AppTokens.medium;
-                    return Stack(
-                      children: [
-                        Positioned.fill(child: _stage(context)),
-                        _topBar(context, wide: wide),
-                        if (widget.images.length > 1)
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            child: _overlay(_thumbStrip(context)),
-                          ),
-                        if (wide && widget.images.length > 1) ...[
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: _overlay(
-                              Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: AppGlassButton.icon(
-                                  tooltip: '上一张',
-                                  icon: const Icon(AppIcons.previous),
-                                  onPressed: _index == 0
-                                      ? null
-                                      : () => _page(-1),
+                      const Center(
+                        child: Text(
+                          '没有图片',
+                          style: TextStyle(color: Colors.white70),
+                        ),
+                      ),
+                      _topBar(context, wide: false),
+                    ],
+                  )
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      _viewport = constraints.biggest;
+                      final wide = constraints.maxWidth >= AppTokens.medium;
+                      return Stack(
+                        children: [
+                          Positioned.fill(child: _stage(context)),
+                          _topBar(context, wide: wide),
+                          if (widget.images.length > 1)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: _overlay(_thumbStrip(context)),
+                            ),
+                          if (wide && widget.images.length > 1) ...[
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: _overlay(
+                                Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: AppGlassButton.icon(
+                                    tooltip: '上一张',
+                                    icon: const Icon(AppIcons.previous),
+                                    onPressed: _index == 0
+                                        ? null
+                                        : () => _page(-1),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: _overlay(
-                              Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: AppGlassButton.icon(
-                                  tooltip: '下一张',
-                                  icon: const Icon(AppIcons.next),
-                                  onPressed: _index == widget.images.length - 1
-                                      ? null
-                                      : () => _page(1),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: _overlay(
+                                Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: AppGlassButton.icon(
+                                    tooltip: '下一张',
+                                    icon: const Icon(AppIcons.next),
+                                    onPressed:
+                                        _index == widget.images.length - 1
+                                        ? null
+                                        : () => _page(1),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
-                      ],
-                    );
-                  },
-                ),
+                      );
+                    },
+                  ),
+          ),
         ),
       ),
     ),

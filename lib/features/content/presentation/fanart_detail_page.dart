@@ -163,117 +163,120 @@ class _FanartDetailPageState extends ConsumerState<FanartDetailPage> {
     final hasActions = item.images.isNotEmpty || item.sourceUrl != null;
     return HistoryRecorder(
       item: ContentSnapshots.fanart(item),
-      child: Scaffold(
-        extendBodyBehindAppBar: true,
-        appBar: AppPageBar(
-          title: const Text('二创详情'),
-          actions: [
-            ContentActionsButton(
-              item: ContentSnapshots.fanart(item),
-              ruleSubject: RuleSubjects.fanart(item),
-              extra: [fanartFeedbackAction(context, item)],
-            ),
-          ],
-        ),
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            final theme = Theme.of(context);
-            final info = <Widget>[
-              _AuthorCard(item: item),
-              if (text.isNotEmpty) ...[
-                const SizedBox(height: 18),
-                if (item.images.isEmpty)
-                  _Letter(item: item, text: text)
-                else
-                  SelectableText(
-                    text,
-                    style: theme.textTheme.bodyLarge?.copyWith(height: 1.75),
-                  ),
-              ],
-              if (item.images.isEmpty && text.isEmpty)
-                const AppEmpty(
-                  icon: AppIcons.emptyBody,
-                  title: '这条动态没有可显示的正文或图片',
-                ),
-              _Facts(item: item),
-            ];
-            if (constraints.maxWidth >= AppTokens.large &&
-                item.images.isNotEmpty) {
-              return _WideDetail(
-                item: item,
-                lead: _lead,
-                art: widget.art,
-                tagOf: _tagOf,
-                info: info,
-                actions: actions,
-                sideWidth: (constraints.maxWidth * .34).clamp(340, 440),
-                onOpen: openViewer,
-              );
-            }
-            final padding = MediaQuery.paddingOf(context);
-            // The bar floats over the end of the page; the page ends clear
-            // of it.
-            final barSpace = hasActions
-                ? _FloatingActions.heightFor(context) + 12
-                : 0.0;
-            final rest = item.images.length - 1;
-            return Stack(
-              children: [
-                Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: AppTokens.readingWidth,
+      child: WatchOriginScope(
+        origin: origin,
+        child: Scaffold(
+          extendBodyBehindAppBar: true,
+          appBar: AppPageBar(
+            title: const Text('二创详情'),
+            actions: [
+              ContentActionsButton(
+                item: ContentSnapshots.fanart(item),
+                ruleSubject: RuleSubjects.fanart(item),
+                extra: [fanartFeedbackAction(context, item)],
+              ),
+            ],
+          ),
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final theme = Theme.of(context);
+              final info = <Widget>[
+                _AuthorCard(item: item),
+                if (text.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  if (item.images.isEmpty)
+                    _Letter(item: item, text: text)
+                  else
+                    SelectableText(
+                      text,
+                      style: theme.textTheme.bodyLarge?.copyWith(height: 1.75),
                     ),
-                    child: ListView(
-                      padding: pageInsets(context, bottom: 24 + barSpace),
-                      children: [
-                        if (item.images.isNotEmpty) ...[
-                          _DetailImage(
-                            key: _lead,
-                            item: item,
-                            index: 0,
-                            // The first picture leads the page, so it may not
-                            // push the author and the words far down.
-                            cap: math.max(240, constraints.maxHeight * .55),
-                            heroTag: _tagOf(0),
-                            art: widget.art,
-                            onTap: (shown) => openViewer(0, shown),
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-                        ...info,
-                        if (rest > 0) ...[
-                          const SizedBox(height: 24),
-                          _SetHeading(count: item.images.length),
-                          const SizedBox(height: 10),
-                          _ImageGrid(
-                            item: item,
-                            first: 1,
-                            columns: rest <= 2 ? 2 : 3,
-                            tagOf: _tagOf,
-                            onOpen: openViewer,
-                          ),
-                        ],
-                      ],
-                    ),
+                ],
+                if (item.images.isEmpty && text.isEmpty)
+                  const AppEmpty(
+                    icon: AppIcons.emptyBody,
+                    title: '这条动态没有可显示的正文或图片',
                   ),
-                ),
-                if (hasActions)
-                  Positioned(
-                    left: 16,
-                    right: 16,
-                    bottom: padding.bottom + 12,
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 520),
-                        child: _FloatingActions(actions: actions),
+                _Facts(item: item),
+              ];
+              if (constraints.maxWidth >= AppTokens.large &&
+                  item.images.isNotEmpty) {
+                return _WideDetail(
+                  item: item,
+                  lead: _lead,
+                  art: widget.art,
+                  tagOf: _tagOf,
+                  info: info,
+                  actions: actions,
+                  sideWidth: (constraints.maxWidth * .34).clamp(340, 440),
+                  onOpen: openViewer,
+                );
+              }
+              final padding = MediaQuery.paddingOf(context);
+              // The bar floats over the end of the page; the page ends clear
+              // of it.
+              final barSpace = hasActions
+                  ? _FloatingActions.heightFor(context) + 12
+                  : 0.0;
+              final rest = item.images.length - 1;
+              return Stack(
+                children: [
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppTokens.readingWidth,
+                      ),
+                      child: ListView(
+                        padding: pageInsets(context, bottom: 24 + barSpace),
+                        children: [
+                          if (item.images.isNotEmpty) ...[
+                            _DetailImage(
+                              key: _lead,
+                              item: item,
+                              index: 0,
+                              // The first picture leads the page, so it may not
+                              // push the author and the words far down.
+                              cap: math.max(240, constraints.maxHeight * .55),
+                              heroTag: _tagOf(0),
+                              art: widget.art,
+                              onTap: (shown) => openViewer(0, shown),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+                          ...info,
+                          if (rest > 0) ...[
+                            const SizedBox(height: 24),
+                            _SetHeading(count: item.images.length),
+                            const SizedBox(height: 10),
+                            _ImageGrid(
+                              item: item,
+                              first: 1,
+                              columns: rest <= 2 ? 2 : 3,
+                              tagOf: _tagOf,
+                              onOpen: openViewer,
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
-              ],
-            );
-          },
+                  if (hasActions)
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: padding.bottom + 12,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: _FloatingActions(actions: actions),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

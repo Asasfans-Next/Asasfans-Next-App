@@ -85,6 +85,7 @@ class SavedContentPage extends ConsumerWidget {
                       onTap: () => pushRootPage<void>(
                         context,
                         FanartImageViewer(images: item.images, initial: index),
+                        transition: AppRootTransition.viewer,
                       ),
                       child: AppShape.clip(
                         AppTokens.cardRadius,

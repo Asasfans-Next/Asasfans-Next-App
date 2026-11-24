@@ -24,6 +24,7 @@ import '../../../shared/widgets/feed_scroll_view.dart';
 import '../../handoff/application/handoff_providers.dart';
 import '../../handoff/application/handoff_coordinator.dart';
 import '../../handoff/domain/return_context.dart';
+import '../../handoff/presentation/watch_on_bilibili.dart';
 import '../../handoff/presentation/anchor_restore.dart';
 import '../../../core/domain/content_identity.dart';
 import '../application/content_providers.dart';
@@ -565,40 +566,48 @@ class _FanartFeedState extends ConsumerState<_FanartFeed>
           scrollResetKey: state.query,
           canLoadMore: state.status == FeedStatus.ready,
           onLoadMore: () => _controller.loadMore(automatic: true),
-          child: FanartGrid(
-            storageKey: const PageStorageKey('fanart-feed'),
-            hidden: visible.userHidden.length,
-            onBuilt: (items) =>
-                _visible = [for (final item in items) item.identity],
-            state: state.copyWith(items: visible.items),
-            header: [
-              filters,
-              if (state.status == FeedStatus.failed && visible.items.isNotEmpty)
-                FeedStaleNotice(
-                  failure: state.failure,
-                  onRetry: _controller.refresh,
-                ),
-              RuleStatusBar(visibility: visible),
-            ],
-            controller: _scrollController,
-            onRetryAppend: _controller.loadMore,
-            onRefresh: _controller.refresh,
-            onClear: () => _applyQuery(const FanartQuery()),
-            // A root route or an external open keeps the branch's scroll
-            // position and loaded pages.
-            onOpen: (item, heroTag, art) => openFanart(
-              context,
-              ref,
-              item,
-              returnTo: ReturnTarget.contentChannel,
+          child: WatchOriginScope(
+            origin: WatchOrigin(
+              target: ReturnTarget.contentChannel,
               channel: ContentChannel.fanart.slug,
               query: ChannelSpec.ofFanart(state.query).values,
-              anchor: ReturnAnchor(
-                identity: item.identity,
-                offset: _scrollController.offset,
+            ),
+            child: FanartGrid(
+              storageKey: const PageStorageKey('fanart-feed'),
+              hidden: visible.userHidden.length,
+              onBuilt: (items) =>
+                  _visible = [for (final item in items) item.identity],
+              state: state.copyWith(items: visible.items),
+              header: [
+                filters,
+                if (state.status == FeedStatus.failed &&
+                    visible.items.isNotEmpty)
+                  FeedStaleNotice(
+                    failure: state.failure,
+                    onRetry: _controller.refresh,
+                  ),
+                RuleStatusBar(visibility: visible),
+              ],
+              controller: _scrollController,
+              onRetryAppend: _controller.loadMore,
+              onRefresh: _controller.refresh,
+              onClear: () => _applyQuery(const FanartQuery()),
+              // A root route or an external open keeps the branch's scroll
+              // position and loaded pages.
+              onOpen: (item, heroTag, art) => openFanart(
+                context,
+                ref,
+                item,
+                returnTo: ReturnTarget.contentChannel,
+                channel: ContentChannel.fanart.slug,
+                query: ChannelSpec.ofFanart(state.query).values,
+                anchor: ReturnAnchor(
+                  identity: item.identity,
+                  offset: _scrollController.offset,
+                ),
+                heroTag: heroTag,
+                art: art,
               ),
-              heroTag: heroTag,
-              art: art,
             ),
           ),
         ),

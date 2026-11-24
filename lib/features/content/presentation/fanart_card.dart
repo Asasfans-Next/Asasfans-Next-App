@@ -34,17 +34,12 @@ class FanartCard extends StatelessWidget {
   const FanartCard({
     required this.item,
     this.onTap,
-    this.onLongPress,
     this.heroTag,
     this.uniform = false,
     super.key,
   });
   final FanartItem item;
   final VoidCallback? onTap;
-
-  /// Not used: the tile has one set of actions on its more button, a long
-  /// press and a right click alike.
-  final VoidCallback? onLongPress;
 
   /// One shape for every work, for a grid that lines up in rows: the art,
   /// a video's cover or a text's excerpt all in a [uniformRatio] box, then
@@ -105,10 +100,11 @@ class FanartCard extends StatelessWidget {
     final textOnly = isText(item);
     final text = item.text.trim();
     final video = item.contentType == FanartContentType.video && !textOnly;
-    void more() => showContentActions(
+    void more({Offset? at}) => showContentActions(
       context,
       ContentSnapshots.fanart(item),
       ruleSubject: RuleSubjects.fanart(item),
+      position: at,
       extra: [fanartFeedbackAction(context, item)],
     );
 
@@ -213,6 +209,7 @@ class FanartCard extends StatelessWidget {
     return MediaActionRegion(
       onTap: onTap,
       onMore: more,
+      onMoreAt: (at) => more(at: at),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

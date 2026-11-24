@@ -32,8 +32,6 @@ import '../../../core/time/calendar_time.dart';
 import '../../calendar/presentation/calendar_event_widgets.dart';
 import '../../content/presentation/fanart_detail_page.dart';
 import '../../handoff/domain/return_context.dart';
-import '../../library/application/content_snapshots.dart';
-import '../../library/presentation/content_actions.dart';
 import '../../library/presentation/library_pages.dart';
 import '../../music/application/music_providers.dart';
 import '../../music/presentation/music_widgets.dart';
@@ -395,10 +393,6 @@ class _FanartResults extends ConsumerWidget {
                   key: ValueKey(item.identity),
                   item: item,
                   uniform: true,
-                  onLongPress: () => showContentActions(
-                    context,
-                    ContentSnapshots.fanart(item),
-                  ),
                   onTap: () => openFanart(context, ref, item),
                 ),
             ],

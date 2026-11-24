@@ -8,6 +8,7 @@ import '../../../shared/widgets/app_routes.dart';
 import '../../../shared/widgets/auto_fill_viewport.dart';
 import '../../../shared/widgets/feed_scroll_view.dart';
 import '../../handoff/domain/return_context.dart';
+import '../../handoff/presentation/watch_on_bilibili.dart';
 import '../../rules/application/feed_visibility.dart';
 import '../../rules/presentation/rule_filter_scope.dart';
 import '../application/content_providers.dart';
@@ -168,32 +169,39 @@ class _RandomFanartPageState extends ConsumerState<RandomFanartPage> {
         resetKey: (_controller.generation, visible.epoch),
         canLoadMore: state.status == FeedStatus.ready,
         onLoadMore: () => _controller.loadMore(automatic: true),
-        child: FanartGrid(
-          hidden: visible.userHidden.length,
-          // The channel's grid beneath may show the same work.
-          heroScope: #random,
-          state: state.copyWith(items: visible.items),
-          header: [
-            filters,
-            if (state.status == FeedStatus.failed && visible.items.isNotEmpty)
-              FeedStaleNotice(failure: state.failure, onRetry: _redraw),
-            RuleStatusBar(visibility: visible),
-          ],
-          controller: _scroll,
-          onRetryAppend: _controller.loadMore,
-          onRefresh: _redraw,
-          onClear: () => _apply(const FanartQuery()),
-          // A cold return lands on the fanart channel with these filters:
-          // the draw itself cannot be rebuilt.
-          onOpen: (item, heroTag, art) => openFanart(
-            context,
-            ref,
-            item,
-            returnTo: ReturnTarget.contentChannel,
+        child: WatchOriginScope(
+          origin: WatchOrigin(
+            target: ReturnTarget.contentChannel,
             channel: ContentChannel.fanart.slug,
             query: ChannelSpec.ofFanart(state.query).values,
-            heroTag: heroTag,
-            art: art,
+          ),
+          child: FanartGrid(
+            hidden: visible.userHidden.length,
+            // The channel's grid beneath may show the same work.
+            heroScope: #random,
+            state: state.copyWith(items: visible.items),
+            header: [
+              filters,
+              if (state.status == FeedStatus.failed && visible.items.isNotEmpty)
+                FeedStaleNotice(failure: state.failure, onRetry: _redraw),
+              RuleStatusBar(visibility: visible),
+            ],
+            controller: _scroll,
+            onRetryAppend: _controller.loadMore,
+            onRefresh: _redraw,
+            onClear: () => _apply(const FanartQuery()),
+            // A cold return lands on the fanart channel with these filters:
+            // the draw itself cannot be rebuilt.
+            onOpen: (item, heroTag, art) => openFanart(
+              context,
+              ref,
+              item,
+              returnTo: ReturnTarget.contentChannel,
+              channel: ContentChannel.fanart.slug,
+              query: ChannelSpec.ofFanart(state.query).values,
+              heroTag: heroTag,
+              art: art,
+            ),
           ),
         ),
       ),

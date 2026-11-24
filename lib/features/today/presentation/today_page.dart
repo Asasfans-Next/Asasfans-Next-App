@@ -35,8 +35,6 @@ import '../../content/presentation/fanart_detail_page.dart';
 import '../../content/presentation/random_fanart_page.dart';
 import '../../preferences/application/preferences_controller.dart';
 import '../../preferences/domain/app_preferences.dart';
-import '../../library/application/content_snapshots.dart';
-import '../../library/presentation/content_actions.dart';
 import '../../updates/presentation/updates_bell_button.dart';
 import '../application/today_providers.dart';
 import 'on_this_day_section.dart';
@@ -586,8 +584,7 @@ class _ScheduleSectionState extends ConsumerState<_ScheduleSection> {
   }) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (snapshot.isStale)
-        CalendarStaleBanner(fetchedAt: snapshot.fetchedAt),
+      if (snapshot.isStale) CalendarStaleBanner(fetchedAt: snapshot.fetchedAt),
       if (snapshot.offlineCacheUnavailable) const CalendarCacheFailureBanner(),
       if (snapshot.followSyncUnavailable) const CalendarFollowSyncBanner(),
       if (entries.isEmpty)
@@ -710,8 +707,6 @@ class _WorksGrid extends ConsumerWidget {
                 key: ValueKey(item.identity),
                 item: item,
                 uniform: true,
-                onLongPress: () =>
-                    showContentActions(context, ContentSnapshots.fanart(item)),
                 onTap: () => openFanart(context, ref, item),
               ),
             ),
@@ -760,11 +755,7 @@ class _MusicSection extends ConsumerWidget {
     );
   }
 
-  Widget _buildMusicContent(
-    WidgetRef ref,
-    List<MusicTrack> tracks,
-    bool more,
-  ) {
+  Widget _buildMusicContent(WidgetRef ref, List<MusicTrack> tracks, bool more) {
     final sessions = musicSessions(
       tracks.where((track) => more || !track.hasMoreMembers),
     );
@@ -1034,9 +1025,7 @@ class _TodayStaleBanner extends ConsumerWidget {
     }
 
     if (staleError == null) return const SizedBox.shrink();
-    final failure = staleError is ApiFailure
-        ? staleError as ApiFailure
-        : null;
+    final failure = staleError is ApiFailure ? staleError as ApiFailure : null;
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: FeedStaleNotice(failure: failure, onRetry: onRetry),
