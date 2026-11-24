@@ -363,10 +363,7 @@ class _AppPageBarState extends State<AppPageBar> {
       standalonePills.add(_toFloatingPill(widget.primaryAction!));
     }
 
-    return (
-      iconSlots: iconSlots,
-      standalonePills: standalonePills,
-    )._coalesce();
+    return (iconSlots: iconSlots, standalonePills: standalonePills)._coalesce();
   }
 
   Widget _buildTitleWidget(

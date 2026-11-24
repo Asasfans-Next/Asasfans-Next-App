@@ -134,7 +134,9 @@ class _AppPressableState extends State<AppPressable>
         );
       }
     } else {
-      unawaited(_pressController.springTo(context, 0, spring: AppSprings.snappy));
+      unawaited(
+        _pressController.springTo(context, 0, spring: AppSprings.snappy),
+      );
     }
   }
 
@@ -202,8 +204,7 @@ class _AppPressableState extends State<AppPressable>
             ? 1.0 - (1.0 - widget.pressScale) * rawPress
             : 1.0;
 
-        final hoverAlpha =
-            interactive && widget.enableHoverPlate && _hovered
+        final hoverAlpha = interactive && widget.enableHoverPlate && _hovered
             ? (dark ? 0.06 : 0.04)
             : 0.0;
         final dimAlpha =
@@ -253,7 +254,9 @@ class _AppPressableState extends State<AppPressable>
     );
 
     content = GestureDetector(
-      behavior: interactive ? widget.hitTestBehavior : HitTestBehavior.deferToChild,
+      behavior: interactive
+          ? widget.hitTestBehavior
+          : HitTestBehavior.deferToChild,
       onTapDown: _hasPrimaryAction ? (_) => _setPressed(true) : null,
       onTapUp: _hasPrimaryAction ? (_) => _setPressed(false) : null,
       onTapCancel: _hasPrimaryAction

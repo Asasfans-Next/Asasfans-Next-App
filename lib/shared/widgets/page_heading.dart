@@ -111,10 +111,7 @@ class RootHeading extends StatelessWidget {
 }
 
 class _RootHeadingScrollFade extends StatefulWidget {
-  const _RootHeadingScrollFade({
-    required this.threshold,
-    required this.child,
-  });
+  const _RootHeadingScrollFade({required this.threshold, required this.child});
 
   final double threshold;
   final Widget child;
@@ -235,10 +232,7 @@ class SectionHeading extends StatelessWidget {
             AppButton.icon(
               tooltip: action,
               onPressed: onAction,
-              icon: Icon(
-                AppIcons.disclosure,
-                color: theme.colorScheme.primary,
-              ),
+              icon: Icon(AppIcons.disclosure, color: theme.colorScheme.primary),
             )
           else if (action != null && onAction != null)
             AppButton(

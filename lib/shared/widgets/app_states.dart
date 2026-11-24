@@ -172,19 +172,13 @@ class AppLoading extends StatelessWidget {
               Divider(
                 height: 1,
                 thickness: 1,
-                indent:
-                    AppTokens.rowInset.left + 32 + AppTokens.rowLeadingGap,
+                indent: AppTokens.rowInset.left + 32 + AppTokens.rowLeadingGap,
                 color: colors.outlineVariant,
               ),
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 56),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  16,
-                  10,
-                  12,
-                  10,
-                ),
+                padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
                 child: Row(
                   children: [
                     _SkeletonBone(

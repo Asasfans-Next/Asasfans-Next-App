@@ -61,12 +61,7 @@ class _HistoryRecorderState extends ConsumerState<HistoryRecorder> {
           .recordHistory(item, HistoryAction.detail);
     } catch (_) {
       if (mounted && generation == _generation) {
-        showAppToast(
-          context,
-          '历史记录保存失败',
-          actionLabel: '重试',
-          onAction: _record,
-        );
+        showAppToast(context, '历史记录保存失败', actionLabel: '重试', onAction: _record);
       }
     }
   }

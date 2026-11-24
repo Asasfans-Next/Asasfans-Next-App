@@ -470,7 +470,9 @@ class _AppSwipeActionsState extends State<AppSwipeActions>
     _dragging = true;
     _rowWidth = _measureRowWidth();
     _offsetController.stop();
-    final openWidth = _openExtent(_pillWidths(MediaQuery.textScalerOf(context)));
+    final openWidth = _openExtent(
+      _pillWidths(MediaQuery.textScalerOf(context)),
+    );
     final threshold = _fullSwipeThreshold(openWidth, _rowWidth);
     _thresholdPrimed = (-_offsetController.value) >= threshold;
   }
@@ -482,7 +484,9 @@ class _AppSwipeActionsState extends State<AppSwipeActions>
     // Signed delta in "reveal" direction: swiping toward start (left in LTR,
     // right in RTL) decreases _offsetController.value from 0 toward -rowWidth.
     final signedDelta = direction == TextDirection.rtl ? -rawDelta : rawDelta;
-    final openWidth = _openExtent(_pillWidths(MediaQuery.textScalerOf(context)));
+    final openWidth = _openExtent(
+      _pillWidths(MediaQuery.textScalerOf(context)),
+    );
     final threshold = _fullSwipeThreshold(openWidth, _rowWidth);
 
     var next = _offsetController.value + signedDelta;
@@ -512,7 +516,9 @@ class _AppSwipeActionsState extends State<AppSwipeActions>
     final rawVel = details.primaryVelocity ?? 0;
     final signedVel = direction == TextDirection.rtl ? -rawVel : rawVel;
     final reveal = -_offsetController.value;
-    final openWidth = _openExtent(_pillWidths(MediaQuery.textScalerOf(context)));
+    final openWidth = _openExtent(
+      _pillWidths(MediaQuery.textScalerOf(context)),
+    );
     final threshold = _fullSwipeThreshold(openWidth, _rowWidth);
 
     if (reveal >= threshold && widget.actions.isNotEmpty) {
@@ -658,11 +664,7 @@ class _AppSwipeActionsState extends State<AppSwipeActions>
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (
-                            var i = 0;
-                            i < widget.actions.length;
-                            i++
-                          ) ...[
+                          for (var i = 0; i < widget.actions.length; i++) ...[
                             if (i > 0) const SizedBox(width: _pillGap),
                             if (i == widget.actions.length - 1)
                               Expanded(
@@ -742,9 +744,6 @@ class _AppSwipeActionsState extends State<AppSwipeActions>
       );
     }
 
-    return Semantics(
-      customSemanticsActions: customActions,
-      child: content,
-    );
+    return Semantics(customSemanticsActions: customActions, child: content);
   }
 }

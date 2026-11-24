@@ -52,11 +52,8 @@ final class AppMenuItem extends AppMenuEntry {
   final bool enabled;
 }
 
-typedef AppMenuTriggerBuilder = Widget Function(
-  BuildContext context,
-  VoidCallback toggle,
-  bool isOpen,
-);
+typedef AppMenuTriggerBuilder =
+    Widget Function(BuildContext context, VoidCallback toggle, bool isOpen);
 
 /// Button-anchored menu replacing `MenuAnchor` and `PopupMenuButton`.
 /// When [builder] is omitted, renders `AppButton.icon` with [icon] (defaulting
@@ -144,7 +141,10 @@ class _AppMenuHostState extends State<_AppMenuHost> {
         triggerBox.hasSize &&
         overlayBox is RenderBox &&
         overlayBox.hasSize) {
-      final topLeft = triggerBox.localToGlobal(Offset.zero, ancestor: overlayBox);
+      final topLeft = triggerBox.localToGlobal(
+        Offset.zero,
+        ancestor: overlayBox,
+      );
       final bottomRight = triggerBox.localToGlobal(
         triggerBox.size.bottomRight(Offset.zero),
         ancestor: overlayBox,
@@ -570,7 +570,9 @@ class _AppMenuItemRowState extends State<_AppMenuItemRow> {
             onTap: enabled ? _trigger : null,
             onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
             onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
-            onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
+            onTapCancel: enabled
+                ? () => setState(() => _pressed = false)
+                : null,
             child: content,
           ),
         ),
@@ -649,7 +651,8 @@ class _AppMenuPopupRoute extends PopupRoute<VoidCallback> {
           child: CustomSingleChildLayout(
             delegate: _MenuPositionDelegate(
               anchorRect: anchorRect,
-              padding: mq.padding + EdgeInsets.only(bottom: mq.viewInsets.bottom),
+              padding:
+                  mq.padding + EdgeInsets.only(bottom: mq.viewInsets.bottom),
               isPointAnchor: isPointAnchor,
               verticalGap: morphingGlass ? 6.0 : 4.0,
               textDirection: direction,
@@ -771,7 +774,10 @@ class _MenuPositionDelegate extends SingleChildLayoutDelegate {
     }
 
     final minX = padding.left + _margin;
-    final maxX = math.max(minX, size.width - padding.right - childSize.width - _margin);
+    final maxX = math.max(
+      minX,
+      size.width - padding.right - childSize.width - _margin,
+    );
     dx = dx.clamp(minX, maxX);
 
     final gap = isPointAnchor ? 2.0 : verticalGap;

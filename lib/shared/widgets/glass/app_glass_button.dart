@@ -49,8 +49,9 @@ class AppGlassGroup extends StatelessWidget {
       context.dependOnInheritedWidgetOfExactType<_AppGlassGroupScope>() != null;
 
   /// The inner slot size of the enclosing [AppGlassGroup], or null outside one.
-  static double? slotSizeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_AppGlassGroupScope>()?.slotSize;
+  static double? slotSizeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<_AppGlassGroupScope>()
+      ?.slotSize;
 
   /// Marks a floating chrome region (such as [AppPageBar]'s trailing actions)
   /// where standalone [AppButton]s outside an [AppGlassGroup] render as
@@ -77,9 +78,7 @@ class AppGlassGroup extends StatelessWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: height),
           child: Padding(
-            padding: padding.add(
-              EdgeInsets.symmetric(vertical: verticalInset),
-            ),
+            padding: padding.add(EdgeInsets.symmetric(vertical: verticalInset)),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -271,10 +270,7 @@ class _AppGlassButtonBodyState extends State<_AppGlassButtonBody> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     IconTheme.merge(
-                      data: IconThemeData(
-                        color: effectiveForeground,
-                        size: 18,
-                      ),
+                      data: IconThemeData(color: effectiveForeground, size: 18),
                       child: widget.leading!,
                     ),
                     const SizedBox(width: 6),

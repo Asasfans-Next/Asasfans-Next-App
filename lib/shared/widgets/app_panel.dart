@@ -316,10 +316,7 @@ class AppSheetSurface extends StatelessWidget {
       );
     }
 
-    return AppGlassSurface(
-      radius: AppTokens.panelRadius,
-      child: inner,
-    );
+    return AppGlassSurface(radius: AppTokens.panelRadius, child: inner);
   }
 }
 
@@ -423,10 +420,7 @@ class _AppDetentSheetViewState extends State<_AppDetentSheetView>
     with SingleTickerProviderStateMixin {
   final GlobalKey _bodyKey = GlobalKey();
   late final AnimationController _detentController =
-      AnimationController.unbounded(
-        value: widget.detents.first,
-        vsync: this,
-      );
+      AnimationController.unbounded(value: widget.detents.first, vsync: this);
   late double _settledDetent = widget.detents.first;
 
   @override
@@ -465,7 +459,9 @@ class _AppDetentSheetViewState extends State<_AppDetentSheetView>
 
   void _handleDragEnd(DragEndDetails details, double usableHeight) {
     final dyVelocity = details.primaryVelocity ?? 0.0;
-    final fractionVelocity = usableHeight > 0 ? -dyVelocity / usableHeight : 0.0;
+    final fractionVelocity = usableHeight > 0
+        ? -dyVelocity / usableHeight
+        : 0.0;
     final current = _detentController.value;
     final lowest = widget.detents.first;
 
@@ -529,7 +525,8 @@ class _AppDetentSheetViewState extends State<_AppDetentSheetView>
         final sideInset = 8.0 * (1.0 - fullProgress);
         final restingBottomGap = kb > 0
             ? (8.0 * (1.0 - fullProgress))
-            : (math.max(8.0, safeBottom > 0 ? 8.0 : 8.0) * (1.0 - fullProgress));
+            : (math.max(8.0, safeBottom > 0 ? 8.0 : 8.0) *
+                  (1.0 - fullProgress));
         final bottomOffset = kb + restingBottomGap;
 
         final maxSheetHeight = math.max(
@@ -537,7 +534,10 @@ class _AppDetentSheetViewState extends State<_AppDetentSheetView>
           mq.size.height - safeTop - bottomOffset - (1.0 - fullProgress) * 12.0,
         );
         final targetHeight = kb > 0
-            ? math.min(maxSheetHeight, math.max(mq.size.height * fraction, maxSheetHeight * 0.85))
+            ? math.min(
+                maxSheetHeight,
+                math.max(mq.size.height * fraction, maxSheetHeight * 0.85),
+              )
             : math.min(maxSheetHeight, mq.size.height * fraction);
 
         final effectiveMaxWidth = fullProgress >= 0.98
@@ -550,7 +550,8 @@ class _AppDetentSheetViewState extends State<_AppDetentSheetView>
               widget.routeAnimation.status == AnimationStatus.reverse;
           if (isReverse) {
             slideProgress =
-                1.0 - AppCurves.exit.transform(1.0 - widget.routeAnimation.value);
+                1.0 -
+                AppCurves.exit.transform(1.0 - widget.routeAnimation.value);
           } else if (widget.routeAnimation.isCompleted) {
             slideProgress = 1.0;
           } else {
@@ -593,7 +594,10 @@ class _AppDetentSheetViewState extends State<_AppDetentSheetView>
           child: Align(
             alignment: Alignment.bottomCenter,
             child: Transform.translate(
-              offset: Offset(0, (1.0 - slideProgress) * (targetHeight + bottomOffset)),
+              offset: Offset(
+                0,
+                (1.0 - slideProgress) * (targetHeight + bottomOffset),
+              ),
               child: sheet,
             ),
           ),
@@ -743,17 +747,21 @@ class _PopoverPositionDelegate extends SingleChildLayoutDelegate {
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
     return BoxConstraints(
-      maxWidth: math.max(200.0, constraints.maxWidth - padding.horizontal - _margin * 2),
-      maxHeight: math.max(160.0, constraints.maxHeight - padding.vertical - _margin * 2),
+      maxWidth: math.max(
+        200.0,
+        constraints.maxWidth - padding.horizontal - _margin * 2,
+      ),
+      maxHeight: math.max(
+        160.0,
+        constraints.maxHeight - padding.vertical - _margin * 2,
+      ),
     );
   }
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
     final preferRight = anchorRect.center.dx > size.width * 0.55;
-    var dx = preferRight
-        ? anchorRect.right - childSize.width
-        : anchorRect.left;
+    var dx = preferRight ? anchorRect.right - childSize.width : anchorRect.left;
     final minX = padding.left + _margin;
     final maxX = math.max(
       minX,

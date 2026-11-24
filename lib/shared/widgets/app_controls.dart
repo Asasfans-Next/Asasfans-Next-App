@@ -629,8 +629,7 @@ class _AppSegmentsState<T> extends State<AppSegments<T>>
         ? AppTokens.controlMotion
         : Duration.zero;
     final dark = colors.brightness == Brightness.dark;
-    final useGlassLift =
-        widget.glassDragThumb ?? AppSegments.useGlassDragThumb;
+    final useGlassLift = widget.glassDragThumb ?? AppSegments.useGlassDragThumb;
     final thumbRadius = height / 2 - 4;
 
     Widget buildSolidThumb({bool lifted = false}) => DecoratedBox(

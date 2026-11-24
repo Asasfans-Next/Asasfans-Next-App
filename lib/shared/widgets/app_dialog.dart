@@ -75,11 +75,7 @@ Future<bool> showAppConfirm(
     body = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(message),
-        const SizedBox(height: 12),
-        content,
-      ],
+      children: [Text(message), const SizedBox(height: 12), content],
     );
   } else if (message != null) {
     body = Text(message);
@@ -256,9 +252,7 @@ class AppDialog extends StatelessWidget {
       final styledContent = Padding(
         padding: resolvedContentPadding,
         child: DefaultTextStyle.merge(
-          style: textTheme.bodyMedium?.copyWith(
-            color: colors.onSurfaceVariant,
-          ),
+          style: textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
           child: content!,
         ),
       );
@@ -270,12 +264,7 @@ class AppDialog extends StatelessWidget {
     Widget? actionsSection;
     if (actions.isNotEmpty) {
       actionsSection = Padding(
-        padding: EdgeInsets.fromLTRB(
-          24,
-          content == null ? 20 : 0,
-          24,
-          20,
-        ),
+        padding: EdgeInsets.fromLTRB(24, content == null ? 20 : 0, 24, 20),
         child: OverflowBar(
           alignment: MainAxisAlignment.end,
           spacing: 8,
@@ -317,11 +306,7 @@ class AppDialog extends StatelessWidget {
         : Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ?headerSection,
-              ?bodySection,
-              ?actionsSection,
-            ],
+            children: [?headerSection, ?bodySection, ?actionsSection],
           );
 
     return Dialog(
@@ -602,12 +587,7 @@ class _AppConfirmSheetRoute extends PopupRoute<bool> {
       child: Material(
         type: MaterialType.transparency,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            8,
-            mq.padding.top + 24,
-            8,
-            bottomInset,
-          ),
+          padding: EdgeInsets.fromLTRB(8, mq.padding.top + 24, 8, bottomInset),
           child: Align(
             alignment: Alignment.bottomCenter,
             child: ConstrainedBox(

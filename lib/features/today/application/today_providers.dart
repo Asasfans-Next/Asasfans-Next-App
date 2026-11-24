@@ -269,7 +269,12 @@ final retryFailedTodayProvider = Provider<Future<void> Function()>((ref) {
       if (retryHistory) _settle(ref.refresh(onThisDayProvider.future)),
       if (retryCalendar)
         _settle(
-          _refreshTodayCalendar(ref, month, force: true, isDisposed: isDisposed),
+          _refreshTodayCalendar(
+            ref,
+            month,
+            force: true,
+            isDisposed: isDisposed,
+          ),
         ),
       if (retryMusic) _settle(_refreshTodayMusic(ref, isDisposed: isDisposed)),
     ]);

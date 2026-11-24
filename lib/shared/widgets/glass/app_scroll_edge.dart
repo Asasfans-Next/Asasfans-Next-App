@@ -43,7 +43,9 @@ class AppScrollEdge extends StatelessWidget {
     }
 
     final policy = AppGlassScope.of(context);
-    final duration = policy.canAnimate ? AppTokens.controlMotion : Duration.zero;
+    final duration = policy.canAnimate
+        ? AppTokens.controlMotion
+        : Duration.zero;
     final baseColor = color ?? Theme.of(context).scaffoldBackgroundColor;
     final isTop = side == AppScrollEdgeSide.top;
     final useBlur =

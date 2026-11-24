@@ -8,8 +8,7 @@ abstract final class AppHaptics {
     final platform = context != null
         ? Theme.of(context).platform
         : defaultTargetPlatform;
-    return platform == TargetPlatform.android ||
-        platform == TargetPlatform.iOS;
+    return platform == TargetPlatform.android || platform == TargetPlatform.iOS;
   }
 
   static Future<void> selection([BuildContext? context]) =>
@@ -21,13 +20,11 @@ abstract final class AppHaptics {
   static Future<void> medium([BuildContext? context]) =>
       isSupported(context) ? HapticFeedback.mediumImpact() : Future.value();
 
-  static Future<void> success([BuildContext? context]) =>
-      isSupported(context)
+  static Future<void> success([BuildContext? context]) => isSupported(context)
       ? HapticFeedback.successNotification()
       : Future.value();
 
-  static Future<void> warning([BuildContext? context]) =>
-      isSupported(context)
+  static Future<void> warning([BuildContext? context]) => isSupported(context)
       ? HapticFeedback.warningNotification()
       : Future.value();
 }

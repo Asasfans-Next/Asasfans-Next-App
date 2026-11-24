@@ -126,7 +126,8 @@ class _AppGlassSurfaceState extends State<AppGlassSurface> {
         );
         return DecoratedBox(
           decoration: ShapeDecoration(
-            color: widget.solidColor ?? AppGlassSurface.surfaceColor(brightness),
+            color:
+                widget.solidColor ?? AppGlassSurface.surfaceColor(brightness),
             shape: widget.solidShape!.copyWith(
               side: BorderSide(color: borderColor, width: borderWidth),
             ),

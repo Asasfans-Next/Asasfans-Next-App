@@ -11,12 +11,13 @@ import 'app_pressable.dart';
 import 'glass/app_glass_scope.dart';
 import 'glass/app_glass_surface.dart';
 
-typedef AppToastCallback = void Function(
-  String message, {
-  String? actionLabel,
-  VoidCallback? onAction,
-  Duration? duration,
-});
+typedef AppToastCallback =
+    void Function(
+      String message, {
+      String? actionLabel,
+      VoidCallback? onAction,
+      Duration? duration,
+    });
 
 abstract interface class AppToastController {
   void show(
@@ -44,10 +45,7 @@ class _ToastEntry {
 }
 
 class _AppToastScope extends InheritedWidget {
-  const _AppToastScope({
-    required this.controller,
-    required super.child,
-  });
+  const _AppToastScope({required this.controller, required super.child});
 
   final _AppToastHostState controller;
 
@@ -61,11 +59,7 @@ class _AppToastScope extends InheritedWidget {
 /// and shell routes share one toast host above [AppTokens.bottomChromeObstruction]
 /// and `MediaQuery.viewInsetsOf(context).bottom`.
 class AppToastHost extends StatefulWidget {
-  const AppToastHost({
-    super.key,
-    required this.child,
-    this.glassCapsule,
-  });
+  const AppToastHost({super.key, required this.child, this.glassCapsule});
 
   /// Floating glass capsule toast appearance enabled by default (Wave 1.9+).
   static const bool useGlassCapsule = true;
@@ -114,7 +108,8 @@ class _AppToastHostState extends State<AppToastHost>
     _timer = null;
 
     final nextId = ++_serial;
-    final hadVisibleToast = _current != null && !_hiding && _controller.value > 0.2;
+    final hadVisibleToast =
+        _current != null && !_hiding && _controller.value > 0.2;
     final effectiveDuration =
         duration ?? (actionLabel != null ? _actionDuration : _defaultDuration);
 
@@ -167,11 +162,7 @@ class _AppToastHostState extends State<AppToastHost>
     setState(() => _hiding = true);
     unawaited(
       _controller
-          .animateTo(
-            0,
-            duration: AppTokens.pressMotion,
-            curve: AppCurves.exit,
-          )
+          .animateTo(0, duration: AppTokens.pressMotion, curve: AppCurves.exit)
           .then((_) {
             if (mounted && _hiding && _current?.id == closingId) {
               setState(() {
@@ -206,9 +197,9 @@ class _AppToastHostState extends State<AppToastHost>
     if (!useCapsule) {
       final snackTheme = theme.snackBarTheme;
       final bg = snackTheme.backgroundColor ?? colors.inverseSurface;
-      final fg =
-          snackTheme.contentTextStyle?.color ?? colors.onInverseSurface;
-      final actionColor = snackTheme.actionTextColor ??
+      final fg = snackTheme.contentTextStyle?.color ?? colors.onInverseSurface;
+      final actionColor =
+          snackTheme.actionTextColor ??
           (colors.brightness == Brightness.dark
               ? AppTheme.deepRose
               : AppTheme.dianaPink);
@@ -375,8 +366,9 @@ class _AppToastHostState extends State<AppToastHost>
             ValueListenableBuilder<double>(
               valueListenable: AppTokens.bottomChromeObstruction,
               builder: (context, chromeObstruction, _) {
-                final viewInsetsBottom =
-                    MediaQuery.viewInsetsOf(context).bottom;
+                final viewInsetsBottom = MediaQuery.viewInsetsOf(
+                  context,
+                ).bottom;
                 final safeBottom = MediaQuery.paddingOf(context).bottom;
                 final clearance = math.max(
                   viewInsetsBottom,
@@ -442,7 +434,8 @@ void _showFallbackSnackBar(
   Duration? duration,
 }) {
   if (!messenger.mounted) return;
-  final effectiveDuration = duration ??
+  final effectiveDuration =
+      duration ??
       (actionLabel != null
           ? const Duration(seconds: 5)
           : const Duration(seconds: 3));
@@ -451,11 +444,7 @@ void _showFallbackSnackBar(
     ..showSnackBar(
       SnackBar(
         duration: effectiveDuration,
-        content: Text(
-          message,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        content: Text(message, maxLines: 1, overflow: TextOverflow.ellipsis),
         action: actionLabel != null && onAction != null
             ? SnackBarAction(label: actionLabel, onPressed: onAction)
             : null,
@@ -499,7 +488,9 @@ void showAppToast(
 /// Captures a toast sender before an `await` whose widget may unmount before
 /// completion (e.g., `downloadMusic` / `deleteMusicDownload`).
 AppToastCallback captureAppToast(BuildContext context) {
-  final host = context.getInheritedWidgetOfExactType<_AppToastScope>()?.controller;
+  final host = context
+      .getInheritedWidgetOfExactType<_AppToastScope>()
+      ?.controller;
   final messenger = host == null ? ScaffoldMessenger.maybeOf(context) : null;
   return (
     String message, {
