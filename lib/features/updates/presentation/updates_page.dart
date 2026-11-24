@@ -54,7 +54,7 @@ class _UpdatesPageState extends ConsumerState<UpdatesPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                 child: AppSegments<UpdateFilter>(
                   values: UpdateFilter.values,
                   labelOf: (filter) => switch (filter) {
@@ -84,7 +84,7 @@ class UpdateStatusBanner extends ConsumerWidget {
     final failure = ref.watch(updateControllerProvider).storageFailure;
     if (failure == null) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: AppSection(
         children: [
           AppRow(

@@ -114,8 +114,7 @@ class _CalendarFollowsPageState extends ConsumerState<CalendarFollowsPage> {
           empty: '还没有星标场次',
           dividerIndent: _starTextStart,
           header: Padding(
-            // The list's own card keeps 12 from the edge.
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -210,7 +209,8 @@ class _CalendarFollowsPageState extends ConsumerState<CalendarFollowsPage> {
           itemBuilder: (context, entry) {
             final event = entry.event;
             return AppRow(
-              contentPadding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+              // The stars end where those of the agenda above do.
+              contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               leadingWidth: _starBarWidth,
               leading: MemberBar(
                 members: event.isCancelled

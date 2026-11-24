@@ -189,8 +189,10 @@ SliderThemeData _sliderLook(
   BuildContext context, {
   required double reach,
   Color? inactive,
+  EdgeInsets? padding,
 }) => SliderTheme.of(context).copyWith(
   trackHeight: 4,
+  padding: padding,
   trackShape: const _ThinTrack(),
   thumbShape: const _GrowingThumb(),
   overlayShape: RoundSliderOverlayShape(overlayRadius: reach / 2),
@@ -344,6 +346,8 @@ class _MusicProgressState extends State<MusicProgress> {
         context,
         reach: reach,
         inactive: ink?.withValues(alpha: .16),
+        // Under the title the track keeps the title's edges.
+        padding: widget.dense ? null : EdgeInsets.zero,
       ),
       child: Slider(
         value: math.min(value, total > 0 ? total : 1),
@@ -376,12 +380,9 @@ class _MusicProgressState extends State<MusicProgress> {
     return Column(
       children: [
         slider,
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: reach / 2),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [position, length],
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [position, length],
         ),
       ],
     );
@@ -922,7 +923,7 @@ class _MusicVolumeControlState extends ConsumerState<MusicVolumeControl> {
           ],
         ),
         SliderTheme(
-          data: _sliderLook(context, reach: 40),
+          data: _sliderLook(context, reach: 40, padding: EdgeInsets.zero),
           child: Slider(
             value: volume,
             label: '${(volume * 100).round()}%',

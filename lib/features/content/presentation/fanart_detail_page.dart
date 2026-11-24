@@ -269,7 +269,9 @@ class _FanartDetailPageState extends ConsumerState<FanartDetailPage> {
                       child: Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 520),
-                          child: _FloatingActions(actions: actions),
+                          child: AppToastKeepout(
+                            child: _FloatingActions(actions: actions),
+                          ),
                         ),
                       ),
                     ),

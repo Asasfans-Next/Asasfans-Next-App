@@ -24,6 +24,7 @@ import 'package:asasfans_next/shared/widgets/app_page_bar.dart';
 import 'package:asasfans_next/shared/widgets/app_states.dart';
 import 'package:asasfans_next/shared/widgets/feed_scroll_view.dart';
 import 'package:asasfans_next/shared/widgets/glass/app_glass_button.dart';
+import 'package:asasfans_next/shared/widgets/page_heading.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:asasfans_next/features/preferences/domain/app_preferences.dart';
@@ -183,7 +184,7 @@ void main() {
       expect(schedule.bottom, lessThan(works.top));
       // The schedule's lines stay at a reading width; the works do not.
       expect(
-        tester.getRect(find.widgetWithText(TextButton, '日历')).right,
+        tester.getRect(find.widgetWithText(SectionHeading, '日历')).right,
         lessThanOrEqualTo(24 + AppTokens.readingWidth + 1),
       );
       expect(

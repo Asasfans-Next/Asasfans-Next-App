@@ -275,7 +275,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('清除已处理'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('确认'));
+    await tester.tap(find.text('清除'));
     await tester.pumpAndSettle();
     expect(find.text('保存的作品'), findsNothing);
     expect(find.text('还没看的作品'), findsOneWidget);

@@ -240,14 +240,14 @@ void main() {
     await tester.tap(find.text('清除本地 B 站登录信息'));
     await tester.pumpAndSettle();
     // Outside the sheet is the way out; it has no cancel of its own.
-    expect(find.text('确认'), findsOneWidget);
+    expect(find.text('清除'), findsOneWidget);
     await tester.tapAt(const Offset(195, 60));
     await tester.pumpAndSettle();
-    expect(find.text('确认'), findsNothing);
+    expect(find.text('清除'), findsNothing);
     expect(vault.value, isTrue);
     await tester.tap(find.text('清除本地 B 站登录信息'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('确认'));
+    await tester.tap(find.text('清除'));
     await tester.pumpAndSettle();
     expect(vault.value, isFalse);
     expect(find.text('账号'), findsNothing);

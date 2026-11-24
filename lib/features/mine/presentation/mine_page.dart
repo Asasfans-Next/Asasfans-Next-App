@@ -326,9 +326,13 @@ class _LibraryGrid extends StatelessWidget {
         const gap = MinePage._columnGap;
         final lead = entries.take(2).toList();
         final rest = entries.skip(2).toList();
-        final columns = (constraints.maxWidth / (150 * scale.clamp(1.0, 2.5)))
-            .floor()
-            .clamp(1, 4);
+        final fits = (constraints.maxWidth / (150 * scale.clamp(1.0, 2.5)))
+            .floor();
+        final columns = switch (fits) {
+          >= 4 => 4,
+          >= 2 => 2,
+          _ => 1,
+        };
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

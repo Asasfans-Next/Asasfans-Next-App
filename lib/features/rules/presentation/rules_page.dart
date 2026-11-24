@@ -139,7 +139,7 @@ class _RulesPageState extends ConsumerState<RulesPage> {
         // Inside the body, so MediaQuery carries the page bar height.
         builder: (context) => LibraryBody(
           child: ListView(
-            padding: pageInsets(context, horizontal: 12, top: 4),
+            padding: pageInsets(context, top: 4),
             children: [
               AppSection(
                 children: [
@@ -157,7 +157,6 @@ class _RulesPageState extends ConsumerState<RulesPage> {
               const SizedBox(height: 24),
               Row(
                 children: [
-                  const SizedBox(width: 4),
                   Expanded(
                     child: Semantics(
                       header: true,

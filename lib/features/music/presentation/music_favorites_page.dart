@@ -93,7 +93,7 @@ class MusicFavoritesPage extends ConsumerWidget {
               header: count == null || count == 0
                   ? null
                   : Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                       child: AppCard(
                         child: Row(
                           children: [

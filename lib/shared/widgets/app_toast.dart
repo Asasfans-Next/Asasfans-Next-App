@@ -363,20 +363,23 @@ class _AppToastHostState extends State<AppToastHost>
         children: [
           widget.child,
           if (entry != null)
-            ValueListenableBuilder<double>(
-              valueListenable: AppTokens.bottomChromeObstruction,
-              builder: (context, chromeObstruction, _) {
-                final viewInsetsBottom = MediaQuery.viewInsetsOf(
-                  context,
-                ).bottom;
-                final safeBottom = MediaQuery.paddingOf(context).bottom;
-                final clearance = math.max(
-                  viewInsetsBottom,
-                  math.max(safeBottom, chromeObstruction),
-                );
-                final horizontalGutter = AppTokens.gutter(
-                  MediaQuery.sizeOf(context).width,
-                );
+            ListenableBuilder(
+              listenable: Listenable.merge([
+                AppTokens.bottomChromeObstruction,
+                _AppToastKeepoutState.height,
+              ]),
+              builder: (context, _) {
+                final window = MediaQuery.sizeOf(context);
+                final padding = MediaQuery.paddingOf(context);
+                final keepout = _AppToastKeepoutState.height.value;
+                final clearance = [
+                  MediaQuery.viewInsetsOf(context).bottom,
+                  padding.bottom,
+                  AppTokens.bottomChromeObstruction.value,
+                  // A sheet pulled to the top leaves no room above it.
+                  if (window.height - keepout - padding.top >= 72) keepout,
+                ].reduce(math.max);
+                final horizontalGutter = AppTokens.gutter(window.width);
 
                 return Positioned(
                   left: horizontalGutter,
@@ -423,6 +426,65 @@ class _AppToastHostState extends State<AppToastHost>
         ],
       ),
     );
+  }
+}
+
+/// Keeps toasts above [child], which covers the foot of the window: a sheet,
+/// or a bar floating over the end of a page. The topmost route's one counts.
+class AppToastKeepout extends StatefulWidget {
+  const AppToastKeepout({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<AppToastKeepout> createState() => _AppToastKeepoutState();
+}
+
+class _AppToastKeepoutState extends State<AppToastKeepout>
+    with WidgetsBindingObserver {
+  /// From the foot of the window to the top of what covers it.
+  static final height = ValueNotifier<double>(0);
+  static _AppToastKeepoutState? _owner;
+
+  double _window = 0;
+  bool _current = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeMetrics() => setState(() {});
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    // The tree is locked while this one is taken down.
+    scheduleMicrotask(_release);
+    super.dispose();
+  }
+
+  void _release() {
+    if (_owner != this) return;
+    _owner = null;
+    height.value = 0;
+  }
+
+  void _measure(Duration _) {
+    if (!mounted) return;
+    if (!_current) return _release();
+    final box = context.findRenderObject()! as RenderBox;
+    _owner = this;
+    height.value = math.max(0, _window - box.localToGlobal(Offset.zero).dy);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _window = MediaQuery.sizeOf(context).height;
+    _current = ModalRoute.isCurrentOf(context) ?? true;
+    WidgetsBinding.instance.addPostFrameCallback(_measure);
+    return widget.child;
   }
 }
 

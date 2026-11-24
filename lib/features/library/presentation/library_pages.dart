@@ -205,6 +205,7 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
                   context,
                   '清除已处理的内容？',
                   body: '只移出标为已处理的稍后看，不影响收藏和历史记录。',
+                  confirmLabel: '清除',
                   destructive: true,
                 )) {
                   await libraryWrite(showToast, repository.clearLaterDone);
@@ -216,7 +217,7 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage> {
       body: LibraryBody(
         child: LibraryRecordList(
           header: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
             child: Wrap(
               spacing: 8,
               children: [
@@ -315,7 +316,7 @@ class _LibraryHistoryPageState extends ConsumerState<LibraryHistoryPage> {
         child: LibraryRecordList(
           header: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
             child: Row(
               children: [
                 for (final action in [null, ...HistoryAction.values])

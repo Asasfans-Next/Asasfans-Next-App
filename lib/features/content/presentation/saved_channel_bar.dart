@@ -188,6 +188,8 @@ class SavedChannelBar extends ConsumerWidget {
           context,
           '删除频道「${channel.name}」？',
           body: '只删除这个查询条件，不影响内容、收藏或规则。',
+          confirmLabel: '删除',
+          destructive: true,
         ) &&
         context.mounted) {
       await libraryAction(context, () => repository.remove(channel.id));

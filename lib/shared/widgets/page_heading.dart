@@ -235,18 +235,23 @@ class SectionHeading extends StatelessWidget {
               icon: Icon(AppIcons.disclosure, color: theme.colorScheme.primary),
             )
           else if (action != null && onAction != null)
-            AppButton(
-              onPressed: onAction,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(action!, style: link),
-                  Icon(
-                    AppIcons.disclosure,
-                    size: 18,
-                    color: theme.colorScheme.primary,
-                  ),
-                ],
+            // The words end where the section does; the pill's own padding
+            // is in the page margin.
+            Transform.translate(
+              offset: const Offset(14, 0),
+              child: AppButton(
+                onPressed: onAction,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(action!, style: link),
+                    Icon(
+                      AppIcons.disclosure,
+                      size: 18,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ],
+                ),
               ),
             ),
         ],

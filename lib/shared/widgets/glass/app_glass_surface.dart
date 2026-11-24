@@ -45,6 +45,14 @@ class AppGlassSurface extends StatefulWidget {
 
   static Color surfaceColor(Brightness brightness) =>
       brightness == Brightness.dark ? const Color(0xFF222225) : Colors.white;
+
+  /// The [wash] of a panel of words: the page's own colour over most of the
+  /// glass, so what is behind the panel stays behind what it says.
+  static Gradient backing(ColorScheme colors) {
+    final color = colors.surface.withValues(alpha: .78);
+    return LinearGradient(colors: [color, color]);
+  }
+
   static Color foregroundColor(Brightness brightness) =>
       brightness == Brightness.dark
       ? const Color(0xFFF1F0F3)

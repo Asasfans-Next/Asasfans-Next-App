@@ -634,9 +634,7 @@ class _AppSegmentsState<T> extends State<AppSegments<T>>
 
     Widget buildSolidThumb({bool lifted = false}) => DecoratedBox(
       decoration: BoxDecoration(
-        color: dark
-            ? colors.surfaceContainerHighest
-            : colors.surfaceContainerLowest,
+        color: dark ? AppTokens.thumbDark : colors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(thumbRadius),
         border: lifted
             ? Border.all(color: colors.primary.withValues(alpha: .35))

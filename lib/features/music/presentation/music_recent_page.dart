@@ -71,12 +71,7 @@ class MusicRecentPage extends ConsumerWidget {
         );
       }
       if (tracks.isEmpty) {
-        return Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Text('还没有播放过的歌', style: theme.textTheme.titleMedium),
-          ),
-        );
+        return const AppEmpty(icon: AppIcons.history, title: '还没有播放过的歌');
       }
       // The day each run of plays was on, over it.
       final today = ref.watch(localDateProvider);

@@ -9,6 +9,7 @@ import '../theme/app_icons.dart';
 import 'app_controls.dart';
 import 'app_haptics.dart';
 import 'app_motion.dart';
+import 'app_toast.dart';
 import 'glass/app_glass_scope.dart';
 import 'glass/app_glass_surface.dart';
 
@@ -203,7 +204,7 @@ Future<T?> showAppSheet<T>(
       showDragHandle: showDragHandle,
       isDismissible: isDismissible,
       barrierLabel: barrierLabel,
-      barrierColor: Colors.black.withValues(alpha: dark ? .52 : .34),
+      barrierColor: Colors.black.withValues(alpha: dark ? .52 : .22),
       canAnimate: canAnimate,
       callerContext: context,
       initialCallerKeyboard: initialCallerKb,
@@ -296,10 +297,7 @@ class AppSheetSurface extends StatelessWidget {
             : BorderSide.none,
       );
       return DecoratedBox(
-        decoration: ShapeDecoration(
-          color: colors.surfaceContainer,
-          shape: topShape,
-        ),
+        decoration: ShapeDecoration(color: colors.surface, shape: topShape),
         child: ClipPath(
           clipper: ShapeBorderClipper(shape: topShape),
           child: inner,
@@ -310,13 +308,17 @@ class AppSheetSurface extends StatelessWidget {
     if (clampedFull > 0.01) {
       inner = DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.surfaceContainer.withValues(alpha: clampedFull),
+          color: colors.surface.withValues(alpha: clampedFull),
         ),
         child: inner,
       );
     }
 
-    return AppGlassSurface(radius: AppTokens.panelRadius, child: inner);
+    return AppGlassSurface(
+      radius: AppTokens.panelRadius,
+      wash: AppGlassSurface.backing(colors),
+      child: inner,
+    );
   }
 }
 
@@ -598,7 +600,7 @@ class _AppDetentSheetViewState extends State<_AppDetentSheetView>
                 0,
                 (1.0 - slideProgress) * (targetHeight + bottomOffset),
               ),
-              child: sheet,
+              child: AppToastKeepout(child: sheet),
             ),
           ),
         );
@@ -695,6 +697,7 @@ class _AppAnchoredPopoverRoute<T> extends PopupRoute<T> {
               height: popoverHeight,
               child: AppGlassSurface(
                 radius: AppTokens.panelRadius,
+                wash: AppGlassSurface.backing(Theme.of(context).colorScheme),
                 child: ClipPath(
                   clipper: ShapeBorderClipper(
                     shape: AppShape.border(AppTokens.panelRadius),

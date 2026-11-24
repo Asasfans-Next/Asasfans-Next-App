@@ -150,23 +150,11 @@ class MusicPlaylistsPage extends ConsumerWidget {
               );
       }
       if (items.isEmpty) {
-        return Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 16,
-              children: [
-                Text('还没有歌单', style: theme.textTheme.titleMedium),
-                AppButton.withIcon(
-                  primary: true,
-                  onPressed: create,
-                  icon: const Icon(AppIcons.add),
-                  label: const Text('新建歌单'),
-                ),
-              ],
-            ),
-          ),
+        return AppEmpty(
+          icon: AppIcons.playlists,
+          title: '还没有歌单',
+          actionLabel: '新建歌单',
+          onAction: create,
         );
       }
       return CustomScrollView(
@@ -269,6 +257,8 @@ class _MusicPlaylistPageState extends ConsumerState<MusicPlaylistPage> {
           context,
           '删除歌单「${playlist.name}」？',
           body: '歌单里的歌不会从收藏和下载里移除。',
+          confirmLabel: '删除',
+          destructive: true,
         ) ||
         !mounted) {
       return;

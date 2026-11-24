@@ -153,13 +153,16 @@ class _AppSearchFieldState extends State<AppSearchField> {
           enabledBorder: restingBorder,
           disabledBorder: disabledBorder,
           focusedBorder: focusedBorder,
-          prefixIconConstraints: const BoxConstraints.tightFor(width: 44),
-          prefixIcon: Icon(
-            AppIcons.search,
-            size: 20,
-            color: widget.enabled
-                ? colors.onSurfaceVariant
-                : colors.onSurface.withValues(alpha: .38),
+          prefixIconConstraints: const BoxConstraints.tightFor(width: 36),
+          prefixIcon: Padding(
+            padding: const EdgeInsetsDirectional.only(start: 12),
+            child: Icon(
+              AppIcons.search,
+              size: 20,
+              color: widget.enabled
+                  ? colors.onSurfaceVariant
+                  : colors.onSurface.withValues(alpha: .38),
+            ),
           ),
           suffixIconConstraints: const BoxConstraints(),
           // One merged semantics node inside the field's suffix prevents an

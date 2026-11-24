@@ -223,16 +223,16 @@ class MemberQuickChip extends StatelessWidget {
   /// first one's colour instead of the generic pink.
   final List<String> members;
 
-  Widget _withDots(Widget label) => members.isEmpty
-      ? label
-      : Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            MemberDots(members: members, size: 6),
-            const SizedBox(width: 6),
-            label,
-          ],
-        );
+  Widget _withDots(Widget label) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (members.isNotEmpty) ...[
+        MemberDots(members: members, size: 6),
+        const SizedBox(width: 6),
+      ],
+      label,
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {

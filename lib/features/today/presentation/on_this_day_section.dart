@@ -96,15 +96,21 @@ class _OnThisDaySectionState extends ConsumerState<OnThisDaySection> {
                             onSelected: () => sortNotifier.state = value,
                           ),
                       ],
-                      builder: (context, toggle, _) => AppButton.withIcon(
+                      builder: (context, toggle, _) => AppButton(
                         tooltip: '历史排序',
-                        icon: const Icon(AppIcons.expand),
-                        label: Text(switch (sort) {
-                          OnThisDaySort.hot => '综合',
-                          OnThisDaySort.likes => '点赞',
-                          OnThisDaySort.comments => '评论',
-                        }),
                         onPressed: toggle,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 4,
+                          children: [
+                            Text(switch (sort) {
+                              OnThisDaySort.hot => '综合',
+                              OnThisDaySort.likes => '点赞',
+                              OnThisDaySort.comments => '评论',
+                            }),
+                            const Icon(AppIcons.expand, size: 18),
+                          ],
+                        ),
                       ),
                     ),
                   ],

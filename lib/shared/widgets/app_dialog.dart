@@ -417,6 +417,7 @@ class AppConfirmSheetSurface extends StatelessWidget {
 
     return AppGlassSurface(
       radius: AppTokens.panelRadius,
+      wash: AppGlassSurface.backing(colors),
       foreground: foreground,
       child: Padding(
         // Clear of panelRadius corners on all four sides.

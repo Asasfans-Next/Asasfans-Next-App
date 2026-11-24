@@ -214,10 +214,12 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
                 ),
               ),
               if (!wide)
-                SafeArea(
-                  top: false,
-                  minimum: EdgeInsets.fromLTRB(gutter, 8, gutter, 8),
-                  child: field,
+                AppToastKeepout(
+                  child: SafeArea(
+                    top: false,
+                    minimum: EdgeInsets.fromLTRB(gutter, 8, gutter, 8),
+                    child: field,
+                  ),
                 ),
             ],
           ),
@@ -229,9 +231,10 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
   Widget _recent(BuildContext context, List<String> recent) => _Reading(
     child: AppSection(
       header: '最近搜索',
-      headerTrailing: AppButton(
-        onPressed: _clearRecent,
-        child: const Text('清空'),
+      // Ends with the card, as a section's link does.
+      headerTrailing: Transform.translate(
+        offset: const Offset(14, 0),
+        child: AppButton(onPressed: _clearRecent, child: const Text('清空')),
       ),
       children: [
         for (final item in recent)

@@ -375,6 +375,7 @@ class AppMenuSurface extends StatelessWidget {
     if (useGlass) {
       return AppGlassSurface(
         radius: menuRadius,
+        wash: AppGlassSurface.backing(colors),
         foreground: foreground,
         child: constrainedBody,
       );

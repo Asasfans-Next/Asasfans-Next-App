@@ -12,6 +12,9 @@ abstract final class AppTokens {
   static const contentDark = Color(0xFF1D1C20);
   static const controlLight = Color(0xFFE9E2E7);
   static const controlDark = Color(0xFF29272D);
+
+  /// A segmented control's thumb in dark mode, where it casts no shadow.
+  static const thumbDark = Color(0xFF423E48);
   static const textLight = Color(0xFF1F1D24);
   static const textDark = Color(0xFFF2F0F4);
   static const secondaryLight = Color(0xFF6A6470);

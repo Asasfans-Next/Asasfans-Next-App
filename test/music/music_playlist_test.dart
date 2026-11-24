@@ -174,7 +174,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('删除歌单'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('确认'));
+      await tester.tap(find.text('删除'));
       await tester.pumpAndSettle();
       expect(find.text('还没有歌单'), findsOneWidget);
       expect(await library.musicPlaylists(), isEmpty);

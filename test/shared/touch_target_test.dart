@@ -1,6 +1,7 @@
 import 'package:asasfans_next/features/content/domain/fanart_repository.dart';
 import 'package:asasfans_next/features/content/presentation/fanart_filter_bar.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
+import 'package:asasfans_next/shared/widgets/member_tone.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -44,7 +45,7 @@ void main() {
       final chip = find.text('全部成员');
       // The chip row: each chip's transparent band makes it 48 dp tall.
       final strip = tester.getSize(
-        find.ancestor(of: chip, matching: find.byType(Row)).first,
+        find.ancestor(of: chip, matching: find.byType(MemberQuickChip)),
       );
       expect(strip.height, greaterThanOrEqualTo(48));
     },

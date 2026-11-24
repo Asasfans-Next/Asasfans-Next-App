@@ -53,7 +53,7 @@ class _LibraryPagedListState<T> extends State<LibraryPagedList<T>> {
     if (state.items.isEmpty) {
       if (state.loading) {
         return const Padding(
-          padding: EdgeInsets.fromLTRB(12, 4, 12, 20),
+          padding: EdgeInsets.fromLTRB(16, 4, 16, 20),
           child: AppLoading.list(),
         );
       }
@@ -113,7 +113,7 @@ class _LibraryPagedListState<T> extends State<LibraryPagedList<T>> {
                 SliverToBoxAdapter(child: widget.header),
               if (state.items.isNotEmpty)
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                   sliver: DecoratedSliver(
                     decoration: AppCard.decorationOf(context, lift: false),
                     sliver: SliverList.builder(

@@ -103,6 +103,8 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage> {
         out: _barOut,
         bar: AppPageBar(
           collapseOnScroll: false,
+          // The page opens with the title itself.
+          showTitleOnlyWhenScrolled: true,
           title: Text(item.title.isEmpty ? '小说' : item.title),
           actions: [
             AppBarIconSlot(

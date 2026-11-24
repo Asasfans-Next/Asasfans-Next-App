@@ -62,16 +62,10 @@ class MusicDownloadsPage extends ConsumerWidget {
           padding: pageInsets(context, top: 8),
           child: const AppLoading.list(),
         );
-      } else if (downloads.failed || items.isEmpty) {
-        body = Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Text(
-              downloads.failed ? '无法读取本机已下载的歌' : '还没有下载的歌',
-              style: theme.textTheme.titleMedium,
-            ),
-          ),
-        );
+      } else if (downloads.failed) {
+        body = const AppError(icon: AppIcons.warning, message: '无法读取本机已下载的歌');
+      } else if (items.isEmpty) {
+        body = const AppEmpty(icon: AppIcons.downloaded, title: '还没有下载的歌');
       } else {
         final insets = pageInsets(context, top: 8);
         body = CustomScrollView(

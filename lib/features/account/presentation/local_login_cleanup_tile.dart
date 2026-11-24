@@ -30,6 +30,8 @@ class LocalLoginCleanupTile extends ConsumerWidget {
           context,
           '清除本地 B 站登录信息？',
           body: '将删除本机保存的 B 站登录凭据和登录页面留下的 Cookie。',
+          confirmLabel: '清除',
+          destructive: true,
         )) {
           await account.clear();
         }
