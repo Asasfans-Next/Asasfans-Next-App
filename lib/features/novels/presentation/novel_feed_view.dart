@@ -1,23 +1,24 @@
-import 'package:flutter/material.dart';
+import 'dart:math' as math;
 
-import '../../../shared/widgets/feed_offset_memory.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../shared/widgets/auto_fill_viewport.dart';
+import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
-import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_panel.dart';
 import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/auto_fill_viewport.dart';
+import '../../../shared/widgets/feed_offset_memory.dart';
 import '../../../shared/widgets/feed_scroll_view.dart';
 import '../../../shared/widgets/media_card_surface.dart';
 import '../../../shared/widgets/media_image_policy.dart';
-import '../../../shared/widgets/sliver_content_masonry.dart';
-import '../../../shared/widgets/app_panel.dart';
-import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/query_summary.dart';
+import '../../../shared/widgets/sliver_content_masonry.dart';
+import '../../content/application/fanart_feed_controller.dart' show FeedStatus;
 import '../../content/presentation/content_images.dart';
 import '../../content/presentation/content_search_control.dart';
-import '../../content/application/fanart_feed_controller.dart' show FeedStatus;
 import '../../content/presentation/feed_status_footer.dart';
 import '../application/novel_feed_controller.dart';
 import '../application/novel_providers.dart';
@@ -71,81 +72,122 @@ class _NovelFeedViewState extends ConsumerState<NovelFeedView>
     },
   );
 
-  Widget _buildBody(NovelFeedState state) {
-    final placeholder = state.items.isNotEmpty
-        ? null
-        : switch (state.status) {
-            FeedStatus.failed => FeedMessage(
-              icon: AppIcons.offline,
-              text: state.failure?.message ?? '内容加载失败',
+  Widget _buildBody(NovelFeedState state) => LayoutBuilder(
+    builder: (context, constraints) {
+      final placeholder = state.items.isNotEmpty
+          ? null
+          : switch (state.status) {
+              FeedStatus.failed => AppError(
+                message: state.failure?.message ?? '内容加载失败',
+                failure: state.failure,
+                onRetry: _controller.refresh,
+              ),
+              FeedStatus.idle || FeedStatus.loadingFirstPage => _NovelSkeleton(
+                width: constraints.maxWidth,
+              ),
+              FeedStatus.endOfList => AppEmpty.filtered(
+                noun: '小说',
+                filtered: state.query != const NovelQuery(),
+                onClear: () => _applyQuery(const NovelQuery()),
+                onRefresh: _controller.refresh,
+              ),
+              _ => null,
+            };
+      return FeedScrollView(
+        storageKey: const PageStorageKey('novel-feed'),
+        controller: _scrollController,
+        onRefresh: _controller.refresh,
+        header: [
+          if (state.status == FeedStatus.failed && state.items.isNotEmpty)
+            FeedStaleNotice(
               failure: state.failure,
               onRetry: _controller.refresh,
             ),
-            FeedStatus.idle ||
-            FeedStatus.loadingFirstPage => const AppLoading(),
-            FeedStatus.endOfList => FeedMessage.empty(
-              noun: '小说',
-              filtered: state.query != const NovelQuery(),
-              onClear: () => _applyQuery(const NovelQuery()),
+          // The controls sit over the cards they filter, from the same edge.
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppTokens.readingWidth + 32,
+              ),
+              child: _NovelFilters(
+                query: state.query,
+                total: state.total,
+                onChanged: _applyQuery,
+              ),
+            ),
+          ),
+        ],
+        placeholder: placeholder,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            // Cards of their own height: tags and a two-line title add to
+            // some. One column on a phone, more as the window widens.
+            sliver: SliverContentMasonry(
+              itemCount: state.items.length,
+              minColumnWidth: _columnWidth,
+              wideMinColumnWidth: _columnWidth,
+              maxColumns: _maxColumns,
+              itemBuilder: (context, index) => _NovelCard(
+                key: ValueKey(state.items[index].identity),
+                item: state.items[index],
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: FeedStatusFooter(
+              status: state.status,
+              failure: state.failure,
+              onRetry: _controller.loadMore,
               onRefresh: _controller.refresh,
             ),
-            _ => null,
-          };
-    return FeedScrollView(
-      storageKey: const PageStorageKey('novel-feed'),
-      controller: _scrollController,
-      onRefresh: _controller.refresh,
-      header: [
-        if (state.status == FeedStatus.failed && state.items.isNotEmpty)
-          FeedStaleNotice(failure: state.failure, onRetry: _controller.refresh),
-        // The controls sit over the cards they filter, from the same edge.
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: AppTokens.readingWidth + 32,
-            ),
-            child: _NovelFilters(
-              query: state.query,
-              total: state.status == FeedStatus.loadingFirstPage
-                  ? null
-                  : state.total,
-              onChanged: _applyQuery,
-            ),
           ),
+        ],
+      );
+    },
+  );
+}
+
+const _columnWidth = 280.0;
+const _maxColumns = 4;
+
+/// Cards in the feed's own columns while the first page loads, on a page
+/// [width] wide.
+class _NovelSkeleton extends StatelessWidget {
+  const _NovelSkeleton({required this.width});
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final gutter = AppTokens.gutter(MediaQuery.sizeOf(context).width);
+    final available = width - 2 * gutter;
+    final columns = SliverContentMasonry.columnsFor(
+      available,
+      MediaQuery.textScalerOf(context),
+      minColumnWidth: _columnWidth,
+      wideMinColumnWidth: _columnWidth,
+      maxColumns: _maxColumns,
+    );
+    return Semantics(
+      label: '正在加载',
+      excludeSemantics: true,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: SliverContentMasonry.spacingFor(available),
+          children: [
+            for (var column = 0; column < columns; column++)
+              const Expanded(child: AppLoading.cards(itemCount: 3)),
+          ],
         ),
-      ],
-      placeholder: placeholder,
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-          // Cards of their own height: tags and a two-line title add to
-          // some. One column on a phone, more as the window widens.
-          sliver: SliverContentMasonry(
-            itemCount: state.items.length,
-            minColumnWidth: 280,
-            wideMinColumnWidth: 280,
-            maxColumns: 4,
-            itemBuilder: (context, index) => _NovelCard(
-              key: ValueKey(state.items[index].identity),
-              item: state.items[index],
-            ),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: FeedStatusFooter(
-            status: state.status,
-            failure: state.failure,
-            onRetry: _controller.loadMore,
-            onRefresh: _controller.refresh,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
 
-class _NovelFilters extends ConsumerStatefulWidget {
+class _NovelFilters extends ConsumerWidget {
   const _NovelFilters({
     required this.query,
     required this.total,
@@ -154,132 +196,130 @@ class _NovelFilters extends ConsumerStatefulWidget {
   final NovelQuery query;
   final int? total;
   final ValueChanged<NovelQuery> onChanged;
-  @override
-  ConsumerState<_NovelFilters> createState() => _NovelFiltersState();
-}
 
-class _NovelFiltersState extends ConsumerState<_NovelFilters> {
-  bool _expanded = false;
+  /// What the panel's three groups and its bars take at the default text
+  /// size; the panel is no taller than that, and scrolls past it.
+  static double _panelExtent(BuildContext context) =>
+      AppTokens.touch(context) ? 560 : 440;
+
+  /// Opens over the feed instead of pushing it down: beside the button on a
+  /// wide window, a sheet on a phone.
+  Future<void> _filter(
+    BuildContext context,
+    BuildContext button,
+    WidgetRef ref,
+  ) async {
+    final feed = ref.read(novelFeedControllerProvider);
+    final next = await showAppSheet<NovelQuery>(
+      context,
+      anchorContext: button,
+      detents: [
+        math.min(
+          .9,
+          MediaQuery.textScalerOf(context).scale(_panelExtent(context)) /
+              MediaQuery.sizeOf(context).height,
+        ),
+      ],
+      // A query applied from elsewhere replaces the draft being edited.
+      builder: (sheet) => ListenableBuilder(
+        listenable: feed,
+        builder: (_, _) => _NovelFilterPanel(
+          key: ValueKey(feed.state.query),
+          query: feed.state.query,
+          onApply: (next) => Navigator.pop(sheet, next),
+          onClose: () => Navigator.pop(sheet),
+        ),
+      ),
+    );
+    if (next != null && context.mounted) onChanged(next);
+  }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final wide = constraints.maxWidth >= AppTokens.medium;
-      final query = widget.query;
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: ContentSearchControl.rowWidth,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: ContentSearchControl(
-                        value: query.keyword,
-                        hint: query.scope == NovelSearchScope.all
-                            ? '搜索标题、作者或正文'
-                            : '搜索${query.scope.label}',
-                        expanded: true,
-                        onSubmitted: (keyword) =>
-                            widget.onChanged(query.copyWith(keyword: keyword)),
-                        filter: AppButton.icon(
+  Widget build(BuildContext context, WidgetRef ref) {
+    // What the panel sets; the keyword has its own field.
+    final count =
+        query.characters.length +
+        (query.scope == NovelSearchScope.all ? 0 : 1) +
+        (query.sort == NovelSort.newest ? 0 : 1);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: ContentSearchControl.rowWidth,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ContentSearchControl(
+                      value: query.keyword,
+                      hint: query.scope == NovelSearchScope.all
+                          ? '搜索标题、作者或正文'
+                          : '搜索${query.scope.label}',
+                      expanded: true,
+                      onSubmitted: (keyword) =>
+                          onChanged(query.copyWith(keyword: keyword)),
+                      filter: Builder(
+                        builder: (button) => AppButton.icon(
                           tooltip: '筛选与排序',
-                          icon: const Icon(AppIcons.filter),
-                          selected: query != const NovelQuery(),
-                          onPressed: () async {
-                            if (wide) {
-                              setState(() => _expanded = !_expanded);
-                              return;
-                            }
-                            final next = await showAppPanel<NovelQuery>(
-                              context: context,
-                              builder: (context) => _NovelFilterPanel(
-                                query: query,
-                                onApply: (query) =>
-                                    Navigator.pop(context, query),
-                                onClose: () => Navigator.pop(context),
-                              ),
-                            );
-                            if (next != null && mounted) widget.onChanged(next);
-                          },
+                          selected: count > 0,
+                          icon: Badge(
+                            isLabelVisible: count > 0,
+                            label: Text('$count'),
+                            child: const Icon(AppIcons.filter),
+                          ),
+                          onPressed: () => _filter(context, button, ref),
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-            // The inline panel grows open and folds away instead of jumping.
-            AnimatedSize(
-              duration: appMotion(context, AppTokens.controlMotion),
-              curve: AppCurves.standard,
-              alignment: Alignment.topCenter,
-              child: !(wide && _expanded)
-                  ? const SizedBox(width: double.infinity)
-                  : Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Card(
-                        child: _NovelFilterPanel(
-                          key: ValueKey(query),
-                          query: query,
-                          embedded: true,
-                          onApply: (next) {
-                            setState(() => _expanded = false);
-                            widget.onChanged(next);
-                          },
-                          onClose: () => setState(() => _expanded = false),
-                        ),
-                      ),
-                    ),
-            ),
-            const SizedBox(height: 8),
-            QuerySummary(
-              padding: EdgeInsets.zero,
-              clearTooltip: '清除小说筛选',
-              status: widget.total == null ? null : '${widget.total} 部',
-              onClear: () => widget.onChanged(const NovelQuery()),
-              applied: [
-                if (query.keyword.isNotEmpty)
-                  (
-                    label: '“${query.keyword}”',
-                    remove: () => widget.onChanged(query.copyWith(keyword: '')),
-                  ),
-                if (query.scope != NovelSearchScope.all)
-                  (
-                    label: '只搜${query.scope.label}',
-                    remove: () => widget.onChanged(
-                      query.copyWith(scope: NovelSearchScope.all),
+          ),
+          const SizedBox(height: 8),
+          QuerySummary(
+            padding: EdgeInsets.zero,
+            clearTooltip: '清除小说筛选',
+            status: total == null ? null : '$total 部',
+            onClear: () => onChanged(const NovelQuery()),
+            applied: [
+              if (query.keyword.isNotEmpty)
+                (
+                  label: '“${query.keyword}”',
+                  remove: () => onChanged(query.copyWith(keyword: '')),
+                ),
+              if (query.scope != NovelSearchScope.all)
+                (
+                  label: '只搜${query.scope.label}',
+                  remove: () =>
+                      onChanged(query.copyWith(scope: NovelSearchScope.all)),
+                ),
+              for (final character in query.characters)
+                (
+                  label: character.wire,
+                  remove: () => onChanged(
+                    query.copyWith(
+                      characters: query.characters.difference({character}),
                     ),
                   ),
-                for (final character in query.characters)
-                  (
-                    label: character.wire,
-                    remove: () => widget.onChanged(
-                      query.copyWith(
-                        characters: query.characters.difference({character}),
-                      ),
-                    ),
-                  ),
-                if (query.sort != NovelSort.newest)
-                  (
-                    label: query.sort.label,
-                    remove: () => widget.onChanged(
-                      query.copyWith(sort: NovelSort.newest),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      );
-    },
-  );
+                ),
+              if (query.sort != NovelSort.newest)
+                (
+                  label: query.sort.label,
+                  remove: () =>
+                      onChanged(query.copyWith(sort: NovelSort.newest)),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _NovelFilterPanel extends ConsumerStatefulWidget {
@@ -288,12 +328,10 @@ class _NovelFilterPanel extends ConsumerStatefulWidget {
     required this.query,
     required this.onApply,
     required this.onClose,
-    this.embedded = false,
   });
   final NovelQuery query;
   final ValueChanged<NovelQuery> onApply;
   final VoidCallback onClose;
-  final bool embedded;
   @override
   ConsumerState<_NovelFilterPanel> createState() => _NovelFilterPanelState();
 }
@@ -309,7 +347,6 @@ class _NovelFilterPanelState extends ConsumerState<_NovelFilterPanel> {
   Widget build(BuildContext context) {
     return AppFilterPanel(
       title: '筛选小说',
-      embedded: widget.embedded,
       onReset: () => _change(const NovelQuery()),
       onApply: () => widget.onApply(_draft),
       onClose: widget.onClose,
@@ -390,6 +427,7 @@ class _NovelCard extends ConsumerWidget {
     final colors = theme.colorScheme;
     final muted = theme.textTheme.labelSmall?.copyWith(
       color: colors.onSurfaceVariant,
+      fontFeatures: AppTheme.tabular,
     );
     final author = item.authorName.isEmpty ? '匿名作者' : item.authorName;
     final excerpt = theme.textTheme.bodyMedium?.copyWith(
@@ -410,7 +448,12 @@ class _NovelCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            padding: const EdgeInsets.fromLTRB(
+              AppTokens.cardPadding,
+              AppTokens.cardPadding,
+              AppTokens.cardPadding,
+              10,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -455,10 +498,12 @@ class _NovelCard extends ConsumerWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppTokens.inputRadius),
-              child: ColoredBox(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppTokens.cardPadding,
+            ),
+            child: AppShape.clip(
+              AppShape.inner(AppTokens.cardRadius, AppTokens.cardPadding),
+              ColoredBox(
                 color: colors.surfaceContainerHighest.withValues(alpha: .6),
                 child: SizedBox(
                   height: box,
@@ -489,7 +534,12 @@ class _NovelCard extends ConsumerWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+            padding: const EdgeInsets.fromLTRB(
+              AppTokens.cardPadding,
+              12,
+              AppTokens.cardPadding,
+              4,
+            ),
             child: Text(
               item.title.isEmpty ? '无题' : item.title,
               maxLines: 2,
@@ -500,9 +550,18 @@ class _NovelCard extends ConsumerWidget {
               ),
             ),
           ),
-          const Divider(height: 13, indent: 14, endIndent: 14),
+          const Divider(
+            height: 13,
+            indent: AppTokens.cardPadding,
+            endIndent: AppTokens.cardPadding,
+          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 6, 6),
+            padding: const EdgeInsets.fromLTRB(
+              AppTokens.cardPadding,
+              0,
+              AppTokens.cardPadding - 8,
+              8,
+            ),
             child: Row(
               children: [
                 Expanded(

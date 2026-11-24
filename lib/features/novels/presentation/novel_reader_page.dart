@@ -1,24 +1,26 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
-import '../../../shared/widgets/member_tone.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../shared/theme/app_icons.dart';
-import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_panel.dart';
 import '../../../shared/widgets/app_routes.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/media_cover.dart';
+import '../../../shared/widgets/member_tone.dart';
 import '../../content/presentation/content_images.dart';
 import '../../preferences/application/preferences_controller.dart';
 import '../../preferences/domain/app_preferences.dart';
-import '../../../shared/widgets/feed_scroll_view.dart';
 import '../application/novel_providers.dart';
 import '../domain/novel_repository.dart';
 
@@ -54,12 +56,28 @@ Future<void> openNovelSource(
 
 /// Reading page for one work. R18 works show only their metadata, warnings
 /// and the links where they can be read.
-class NovelReaderPage extends ConsumerWidget {
+class NovelReaderPage extends ConsumerStatefulWidget {
   const NovelReaderPage({required this.item, super.key});
   final NovelSummary item;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NovelReaderPage> createState() => _NovelReaderPageState();
+}
+
+class _NovelReaderPageState extends ConsumerState<NovelReaderPage> {
+  /// Whether the page bar is out. Scrolling and a tap on the text both move
+  /// it, so the page holds it rather than the bar.
+  final _barOut = ValueNotifier(true);
+
+  @override
+  void dispose() {
+    _barOut.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
     final detail = ref.watch(novelDetailProvider(item.sourceTid));
     final source = item.sourceUrl;
     final settings = ref.watch(
@@ -81,48 +99,57 @@ class NovelReaderPage extends ConsumerWidget {
           ? (dark ? const Color(0xFF1C1915) : const Color(0xFFF4ECDB))
           : null,
       extendBodyBehindAppBar: true,
-      appBar: AppPageBar(
-        title: Text(item.title.isEmpty ? '小说' : item.title),
-        actions: [
-          AppButton.icon(
-            tooltip: '阅读设置',
-            icon: const Icon(AppIcons.readingStyle),
-            onPressed: () => showAppPanel<void>(
-              context: context,
-              maxWidth: 480,
-              heightFactor: .55,
-              builder: (_) => const _ReadingSettings(),
+      appBar: _ReaderBar(
+        out: _barOut,
+        bar: AppPageBar(
+          collapseOnScroll: false,
+          title: Text(item.title.isEmpty ? '小说' : item.title),
+          actions: [
+            AppBarIconSlot(
+              child: Builder(
+                builder: (button) => AppButton.icon(
+                  tooltip: '阅读设置',
+                  icon: const Icon(AppIcons.readingStyle),
+                  onPressed: () => showAppSheet<void>(
+                    context,
+                    anchorContext: button,
+                    maxWidth: 420,
+                    detents: [
+                      _ReadingSettings.extentFor(context) /
+                          MediaQuery.sizeOf(context).height,
+                    ],
+                    builder: (_) => const _ReadingSettings(),
+                  ),
+                ),
+              ),
             ),
-          ),
-          if (source != null)
-            AppButton.icon(
-              tooltip: '打开豆瓣原帖',
-              icon: const Icon(AppIcons.externalLink),
-              onPressed: () => openNovelSource(context, ref, source),
-            ),
-        ],
+            if (source != null)
+              AppButton.icon(
+                tooltip: '打开豆瓣原帖',
+                icon: const Icon(AppIcons.externalLink),
+                onPressed: () => openNovelSource(context, ref, source),
+              ),
+          ],
+        ),
       ),
       // The bar's inset is only visible from inside the body.
-      body: Builder(
-        builder: (context) => detail.when(
-          skipLoadingOnRefresh: false,
-          data: (value) => _NovelReader(
-            detail: value,
-            textSize: settings.$1,
-            lineHeight: settings.$2,
-          ),
-          loading: () => const AppLoading(),
-          error: (error, _) {
-            final failure = error is ApiFailure ? error : null;
-            return FeedMessage(
-              icon: AppIcons.offline,
-              text: failure?.message ?? '内容加载失败',
-              failure: failure,
-              onRetry: () =>
-                  ref.invalidate(novelDetailProvider(item.sourceTid)),
-            );
-          },
+      body: detail.when(
+        skipLoadingOnRefresh: false,
+        data: (value) => _NovelReader(
+          detail: value,
+          textSize: settings.$1,
+          lineHeight: settings.$2,
+          barOut: _barOut,
         ),
+        loading: () => const _ReaderSkeleton(),
+        error: (error, _) {
+          final failure = error is ApiFailure ? error : null;
+          return AppError(
+            message: failure?.message ?? '内容加载失败',
+            failure: failure,
+            onRetry: () => ref.invalidate(novelDetailProvider(item.sourceTid)),
+          );
+        },
       ),
     );
     if (!paper) return page;
@@ -139,10 +166,126 @@ class NovelReaderPage extends ConsumerWidget {
   }
 }
 
+/// The page bar as [out] has it. It also stays while the keyboard is on its
+/// controls or a screen reader is on, so neither has to bring it back first.
+class _ReaderBar extends StatelessWidget implements PreferredSizeWidget {
+  const _ReaderBar({required this.out, required this.bar});
+  final ValueNotifier<bool> out;
+  final AppPageBar bar;
+
+  @override
+  Size get preferredSize => bar.preferredSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final held = MediaQuery.accessibleNavigationOf(context);
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      includeSemantics: false,
+      child: Builder(
+        builder: (context) {
+          final focused =
+              Focus.of(context).hasFocus &&
+              FocusManager.instance.highlightMode ==
+                  FocusHighlightMode.traditional;
+          return ValueListenableBuilder(
+            valueListenable: out,
+            child: bar,
+            builder: (context, out, child) => AnimatedSlide(
+              // Past the bar's own height: its veil reaches below it.
+              offset: out || held || focused
+                  ? Offset.zero
+                  : const Offset(0, -1.6),
+              duration: appMotion(context, AppTokens.controlMotion),
+              curve: AppCurves.standard,
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// The title and the first paragraphs, as bones, while the work loads.
+class _ReaderSkeleton extends StatelessWidget {
+  const _ReaderSkeleton();
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Semantics(
+      label: '正在加载',
+      excludeSemantics: true,
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: pageInsets(
+          context,
+          horizontal: _readingSide(constraints.maxWidth),
+        ),
+        children: [
+          for (final (share, height, gap) in const [
+            (.62, 26.0, 12.0),
+            (.4, 12.0, 32.0),
+            (1.0, 14.0, 16.0),
+            (.96, 14.0, 16.0),
+            (.7, 14.0, 28.0),
+            (1.0, 14.0, 16.0),
+            (.92, 14.0, 16.0),
+            (1.0, 14.0, 16.0),
+            (.48, 14.0, 0.0),
+          ])
+            Padding(
+              padding: EdgeInsets.only(bottom: gap),
+              child: FractionallySizedBox(
+                alignment: AlignmentDirectional.centerStart,
+                widthFactor: share,
+                child: AppLoading.box(
+                  height: height,
+                  radius: AppTokens.nestedThumbRadius,
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The margin that keeps the text column to a readable measure.
+double _readingSide(double width) =>
+    math.max(20, (width - AppTokens.readingWidth) / 2);
+
 /// Text size, line spacing and page tone for reading, saved with the
-/// preferences.
+/// preferences. The page behind takes each choice at once.
 class _ReadingSettings extends ConsumerWidget {
   const _ReadingSettings();
+
+  static const _labelGap = EdgeInsets.only(top: 18, bottom: 8);
+  static const _bottom = 24.0;
+
+  /// The three groups under their title, at the reader's text size, so the
+  /// panel opens with all of them in view.
+  static double extentFor(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final text = Theme.of(context).textTheme;
+    double line(TextStyle? style) => MediaCardMetrics.line(
+      scaler,
+      style?.fontSize ?? 14,
+      style?.height ?? 1.4,
+    );
+    final target = AppTokens.touchTarget(context);
+    // The sheet's handle and inset, then the panel's title row.
+    final header = 26 + 18 + math.max(target, line(text.titleMedium));
+    final group =
+        _labelGap.vertical +
+        line(text.titleSmall) +
+        math.max(AppSegments.heightFor(context), target);
+    return header +
+        3 * group +
+        _bottom +
+        MediaQuery.viewPaddingOf(context).bottom;
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -150,7 +293,7 @@ class _ReadingSettings extends ConsumerWidget {
     final controller = ref.read(preferencesControllerProvider.notifier);
     final theme = Theme.of(context);
     Widget label(String text) => Padding(
-      padding: const EdgeInsets.only(top: 18, bottom: 8),
+      padding: _labelGap,
       child: Text(text, style: theme.textTheme.titleSmall),
     );
     return Column(
@@ -158,40 +301,50 @@ class _ReadingSettings extends ConsumerWidget {
       children: [
         const AppPanelHeader(title: '阅读设置'),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-            children: [
-              label('字号'),
-              AppSegments<double>(
-                values: AppPreferences.novelTextSizes,
-                labelOf: (size) => switch (size) {
-                  15 => '小',
-                  17 => '标准',
-                  19 => '大',
-                  _ => '特大',
-                },
-                selected: state.values.novelTextSize,
-                onChanged: state.canEdit ? controller.setNovelTextSize : null,
-              ),
-              label('行距'),
-              AppSegments<double>(
-                values: AppPreferences.novelLineHeights,
-                labelOf: (height) => switch (height) {
-                  1.6 => '紧凑',
-                  1.85 => '标准',
-                  _ => '宽松',
-                },
-                selected: state.values.novelLineHeight,
-                onChanged: state.canEdit ? controller.setNovelLineHeight : null,
-              ),
-              label('背景'),
-              AppSegments<bool>(
-                values: const [false, true],
-                labelOf: (paper) => paper ? '纸张' : '默认',
-                selected: state.values.novelPaper,
-                onChanged: state.canEdit ? controller.setNovelPaper : null,
-              ),
-            ],
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              0,
+              20,
+              _bottom + MediaQuery.viewPaddingOf(context).bottom,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                label('字号'),
+                AppSegments<double>(
+                  values: AppPreferences.novelTextSizes,
+                  labelOf: (size) => switch (size) {
+                    15 => '小',
+                    17 => '标准',
+                    19 => '大',
+                    _ => '特大',
+                  },
+                  selected: state.values.novelTextSize,
+                  onChanged: state.canEdit ? controller.setNovelTextSize : null,
+                ),
+                label('行距'),
+                AppSegments<double>(
+                  values: AppPreferences.novelLineHeights,
+                  labelOf: (height) => switch (height) {
+                    1.6 => '紧凑',
+                    1.85 => '标准',
+                    _ => '宽松',
+                  },
+                  selected: state.values.novelLineHeight,
+                  onChanged: state.canEdit
+                      ? controller.setNovelLineHeight
+                      : null,
+                ),
+                label('背景'),
+                AppSegments<bool>(
+                  values: const [false, true],
+                  labelOf: (paper) => paper ? '纸张' : '默认',
+                  selected: state.values.novelPaper,
+                  onChanged: state.canEdit ? controller.setNovelPaper : null,
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -204,25 +357,46 @@ class _NovelReader extends StatefulWidget {
     required this.detail,
     required this.textSize,
     required this.lineHeight,
+    required this.barOut,
   });
   final NovelDetail detail;
   final double textSize;
   final double lineHeight;
+  final ValueNotifier<bool> barOut;
 
   @override
   State<_NovelReader> createState() => _NovelReaderState();
 }
 
 class _NovelReaderState extends State<_NovelReader> {
-  static const _measure = AppTokens.readingWidth;
-
   /// How far down the work the reader is, 0 to 1; shown, never kept.
   final _progress = ValueNotifier(0.0);
+
+  final _focus = FocusNode(debugLabel: 'NovelReader');
+
+  /// Travel in one direction since the last turn.
+  var _travel = 0.0;
+
+  /// Whether some of the text is selected: a tap then only clears it.
+  var _selecting = false;
+
+  /// A press that may become a tap on the text.
+  PointerDownEvent? _press;
 
   NovelDetail get detail => widget.detail;
 
   @override
+  void initState() {
+    super.initState();
+    // Enter and Space move the bar without the text being clicked first.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) FocusScope.of(context).autofocus(_focus);
+    });
+  }
+
+  @override
   void dispose() {
+    _focus.dispose();
     _progress.dispose();
     super.dispose();
   }
@@ -238,8 +412,56 @@ class _NovelReaderState extends State<_NovelReader> {
       _progress.value = extent <= 0
           ? 0
           : ((metrics.pixels - metrics.minScrollExtent) / extent).clamp(0, 1);
+      if (notification is ScrollUpdateNotification) {
+        _follow(metrics, notification.scrollDelta ?? 0);
+      }
     }
     return false;
+  }
+
+  /// As [AppPageBar] does elsewhere: reading on puts the bar away, turning
+  /// back or reaching the top brings it out.
+  void _follow(ScrollMetrics metrics, double delta) {
+    if (metrics.pixels <= metrics.minScrollExtent + 4) {
+      _travel = 0;
+      widget.barOut.value = true;
+    } else if (!metrics.outOfRange && delta != 0) {
+      if (delta.sign != _travel.sign) _travel = 0;
+      _travel += delta;
+      if (_travel.abs() > 6) widget.barOut.value = _travel < 0;
+    }
+  }
+
+  void _toggleBar() => widget.barOut.value = !widget.barOut.value;
+
+  // The text's taps belong to selection, and a recognizer here would take the
+  // first of a double-click from it, so a tap is read from the raw pointer.
+  // A double-click turns the bar there and back.
+  void _pressed(BuildContext text, PointerDownEvent event) {
+    final page = context.findRenderObject()! as RenderBox;
+    final height = page.globalToLocal(event.position).dy / page.size.height;
+    _press =
+        event.buttons == kPrimaryButton &&
+            height > .25 &&
+            height < .75 &&
+            !_selecting &&
+            // A press that stops a fling is not a tap.
+            !Scrollable.of(text).position.isScrollingNotifier.value
+        ? event
+        : null;
+  }
+
+  void _released(PointerUpEvent event) {
+    final press = _press;
+    _press = null;
+    if (press == null || press.pointer != event.pointer) return;
+    final slop = event.kind == PointerDeviceKind.mouse
+        ? kPrecisePointerPanSlop
+        : kTouchSlop;
+    if (event.timeStamp - press.timeStamp < kLongPressTimeout &&
+        (event.position - press.position).distance <= slop) {
+      _toggleBar();
+    }
   }
 
   @override
@@ -247,29 +469,52 @@ class _NovelReaderState extends State<_NovelReader> {
     builder: (context, constraints) {
       // The list spans the window so it scrolls from anywhere; the text
       // column keeps a readable measure on wide screens.
-      final side = math.max(20.0, (constraints.maxWidth - _measure) / 2);
       final header = _header(context);
       final tail = _tail(context);
       final blocks = detail.blocks;
-      final textSize = widget.textSize;
-      final lineHeight = widget.lineHeight;
-      final list = SelectionArea(
-        child: ListView.builder(
-          key: PageStorageKey('novel-reader-${detail.summary.sourceTid}'),
-          padding: pageInsets(context, horizontal: side, bottom: 48),
-          itemCount: header.length + blocks.length + tail.length,
-          itemBuilder: (context, index) {
-            if (index < header.length) return header[index];
-            index -= header.length;
-            if (index < blocks.length) {
-              return _BlockView(
-                block: blocks[index],
-                textSize: textSize,
-                lineHeight: lineHeight,
-              );
-            }
-            return tail[index - blocks.length];
-          },
+      final list = Actions(
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              _toggleBar();
+              return null;
+            },
+          ),
+        },
+        child: SelectionArea(
+          focusNode: _focus,
+          onSelectionChanged: (content) =>
+              _selecting = content != null && content.plainText.isNotEmpty,
+          child: ListView.builder(
+            key: PageStorageKey('novel-reader-${detail.summary.sourceTid}'),
+            padding: pageInsets(
+              context,
+              horizontal: _readingSide(constraints.maxWidth),
+              bottom: 48,
+            ),
+            itemCount: header.length + blocks.length + tail.length,
+            itemBuilder: (context, index) {
+              if (index < header.length) return header[index];
+              index -= header.length;
+              if (index < blocks.length) {
+                final block = blocks[index];
+                final view = _BlockView(
+                  block: block,
+                  textSize: widget.textSize,
+                  lineHeight: widget.lineHeight,
+                );
+                // Pictures and links keep their own taps.
+                if (block is! NovelTextBlock) return view;
+                return Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (event) => _pressed(context, event),
+                  onPointerUp: _released,
+                  child: view,
+                );
+              }
+              return tail[index - blocks.length];
+            },
+          ),
         ),
       );
       // A hairline under the status bar, filled as far as has been read;
@@ -332,6 +577,7 @@ class _NovelReaderState extends State<_NovelReader> {
         meta,
         style: theme.textTheme.bodySmall?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,
+          fontFeatures: AppTheme.tabular,
         ),
       ),
       if (work.characters.isNotEmpty) ...[
@@ -451,9 +697,9 @@ class _BlockView extends StatelessWidget {
         Container(
           margin: const EdgeInsets.only(bottom: 14),
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: theme.colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(AppTokens.inputRadius),
+            shape: AppShape.control,
           ),
           child: Text(
             text,
@@ -493,10 +739,10 @@ class _Notice extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
+      padding: const EdgeInsets.all(AppTokens.cardPadding),
+      decoration: ShapeDecoration(
         color: theme.colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(AppTokens.inputRadius),
+        shape: AppShape.control,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
