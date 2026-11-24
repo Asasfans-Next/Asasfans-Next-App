@@ -176,9 +176,12 @@ void _keepQueue(Ref ref, MusicAudioHandler handler, MusicQueueStore store) {
   }
 
   handler.addListener(changed);
+  // The half-minute save and a seek while paused only show in the position.
+  handler.positionListenable.addListener(changed);
   final lifecycle = AppLifecycleListener(onHide: save);
   ref.onDispose(() {
     handler.removeListener(changed);
+    handler.positionListenable.removeListener(changed);
     lifecycle.dispose();
   });
   unawaited(

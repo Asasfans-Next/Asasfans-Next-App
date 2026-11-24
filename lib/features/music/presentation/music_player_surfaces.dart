@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
@@ -91,6 +92,212 @@ class MusicPlayerSurface extends StatelessWidget {
   );
 }
 
+/// The playing song's cover where it grows out of the mini player into the
+/// player page and shrinks back. Only those two carry it: the wide players
+/// are on screen together while the shell flies a card between them.
+class MusicCoverHero extends StatelessWidget {
+  const MusicCoverHero({
+    super.key,
+    required this.members,
+    required this.size,
+    required this.radius,
+    this.lifted = false,
+  });
+  final List<String> members;
+  final double size;
+  final double radius;
+
+  /// Whether it casts the player page's shadow.
+  final bool lifted;
+
+  static const _tag = #musicNowPlayingCover;
+
+  @override
+  Widget build(BuildContext context) => Hero(
+    tag: _tag,
+    // In step with the page, whose spring already shapes the motion.
+    curve: const Interval(0, 1),
+    createRectTween: (begin, end) => RectTween(begin: begin, end: end),
+    flightShuttleBuilder: _shuttle,
+    child: _CoverArt(
+      members: members,
+      size: size,
+      radius: radius,
+      lift: lifted ? 1 : 0,
+    ),
+  );
+
+  static Widget _shuttle(
+    BuildContext context,
+    Animation<double> animation,
+    HeroFlightDirection direction,
+    BuildContext from,
+    BuildContext to,
+  ) {
+    _CoverArt art(BuildContext hero) =>
+        (hero.widget as Hero).child as _CoverArt;
+    final push = direction == HeroFlightDirection.push;
+    final small = art(push ? from : to);
+    final large = art(push ? to : from);
+    return LayoutBuilder(
+      builder: (context, constraints) => AnimatedBuilder(
+        animation: animation,
+        builder: (context, _) => _CoverArt(
+          members: large.members,
+          size: constraints.biggest.shortestSide,
+          radius: lerpDouble(small.radius, large.radius, animation.value)!,
+          lift: animation.value,
+        ),
+      ),
+    );
+  }
+}
+
+class _CoverArt extends StatelessWidget {
+  const _CoverArt({
+    required this.members,
+    required this.size,
+    required this.radius,
+    required this.lift,
+  });
+  final List<String> members;
+  final double size;
+  final double radius;
+  final double lift;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(radius),
+      boxShadow: [
+        if (lift > 0)
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .2 * lift),
+            blurRadius: 32 * lift,
+            offset: Offset(0, 14 * lift),
+          ),
+      ],
+    ),
+    child: MusicCover(members: members, size: size, radius: radius),
+  );
+}
+
+/// The sliders' look: a thin track and a thumb that grows while held.
+/// [reach] is the height a finger can land on; the track starts half of it
+/// in from each end.
+SliderThemeData _sliderLook(
+  BuildContext context, {
+  required double reach,
+  Color? inactive,
+}) => SliderTheme.of(context).copyWith(
+  trackHeight: 4,
+  trackShape: const _ThinTrack(),
+  thumbShape: const _GrowingThumb(),
+  overlayShape: RoundSliderOverlayShape(overlayRadius: reach / 2),
+  inactiveTrackColor:
+      inactive ?? Theme.of(context).colorScheme.surfaceContainerHigh,
+);
+
+class _ThinTrack extends RoundedRectSliderTrackShape {
+  const _ThinTrack();
+
+  // One thickness on both sides of the thumb.
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required TextDirection textDirection,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isDiscrete = false,
+    bool isEnabled = false,
+    double additionalActiveTrackHeight = 0,
+  }) => super.paint(
+    context,
+    offset,
+    parentBox: parentBox,
+    sliderTheme: sliderTheme,
+    enableAnimation: enableAnimation,
+    textDirection: textDirection,
+    thumbCenter: thumbCenter,
+    secondaryOffset: secondaryOffset,
+    isDiscrete: isDiscrete,
+    isEnabled: isEnabled,
+    additionalActiveTrackHeight: additionalActiveTrackHeight,
+  );
+}
+
+class _GrowingThumb extends SliderComponentShape {
+  const _GrowingThumb();
+
+  static const _rest = 5.0;
+  static const _held = 9.0;
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) =>
+      const Size.square(_held * 2);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) => context.canvas.drawCircle(
+    center,
+    lerpDouble(_rest, _held, activationAnimation.value)!,
+    Paint()
+      ..color = Color.lerp(
+        sliderTheme.disabledThumbColor,
+        sliderTheme.thumbColor,
+        enableAnimation.value,
+      )!,
+  );
+}
+
+/// How far the song is, as a line without a thumb. It alone follows the
+/// position; the player around it does not.
+class MusicProgressLine extends StatelessWidget {
+  const MusicProgressLine({super.key, required this.handler});
+  final MusicAudioHandler handler;
+
+  @override
+  Widget build(BuildContext context) {
+    final track = DefaultTextStyle.of(
+      context,
+    ).style.color?.withValues(alpha: .16);
+    return RepaintBoundary(
+      child: AppShape.clip(
+        AppTokens.pillRadius,
+        ListenableBuilder(
+          listenable: Listenable.merge([handler.positionListenable, handler]),
+          builder: (context, _) {
+            final total = handler.duration.inMilliseconds;
+            return LinearProgressIndicator(
+              value: total == 0
+                  ? 0
+                  : (handler.position.inMilliseconds / total).clamp(0.0, 1.0),
+              minHeight: 2,
+              backgroundColor: track,
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
 /// Where the song is, draggable. The thumb follows the finger and the song
 /// seeks once, on release, rather than on every frame of the drag.
 class MusicProgress extends StatefulWidget {
@@ -108,7 +315,17 @@ class _MusicProgressState extends State<MusicProgress> {
   double? _dragging;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: ListenableBuilder(
+      listenable: Listenable.merge([
+        widget.handler.positionListenable,
+        widget.handler,
+      ]),
+      builder: _build,
+    ),
+  );
+
+  Widget _build(BuildContext context, Widget? _) {
     final theme = Theme.of(context);
     final handler = widget.handler;
     final total = handler.duration.inMilliseconds.toDouble();
@@ -117,18 +334,16 @@ class _MusicProgressState extends State<MusicProgress> {
         handler.position.inMilliseconds.clamp(0, math.max(total, 0)).toDouble();
     // The dense bar sits on glass, and takes its ink from the surface.
     final ink = widget.dense ? DefaultTextStyle.of(context).style.color : null;
+    final reach = widget.dense ? 32.0 : 40.0;
     final time = theme.textTheme.labelSmall?.copyWith(
       color: ink?.withValues(alpha: .7) ?? theme.colorScheme.onSurfaceVariant,
       fontFeatures: AppTheme.tabular,
     );
     final slider = SliderTheme(
-      data: SliderTheme.of(context).copyWith(
-        trackHeight: 4,
-        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-        overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-        inactiveTrackColor:
-            ink?.withValues(alpha: .16) ??
-            theme.colorScheme.surfaceContainerHigh,
+      data: _sliderLook(
+        context,
+        reach: reach,
+        inactive: ink?.withValues(alpha: .16),
       ),
       child: Slider(
         value: math.min(value, total > 0 ? total : 1),
@@ -162,7 +377,7 @@ class _MusicProgressState extends State<MusicProgress> {
       children: [
         slider,
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(horizontal: reach / 2),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [position, length],
@@ -175,13 +390,16 @@ class _MusicProgressState extends State<MusicProgress> {
 
 /// The round play button music apps lead their controls with, in the
 /// primary colour: the one solid control of a player.
-class MusicPlayButton extends StatelessWidget {
+class MusicPlayButton extends ConsumerWidget {
   const MusicPlayButton({super.key, required this.handler, this.size = 30});
   final MusicAudioHandler handler;
   final double size;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = Theme.of(context).colorScheme;
+    final (playing, loading) = ref.watch(
+      musicAudioHandlerProvider.select((h) => (h.playing, h.loading)),
+    );
     return SizedBox.square(
       dimension: math.max(size, math.max(42, AppTokens.touchTarget(context))),
       child: FilledButton(
@@ -193,23 +411,21 @@ class MusicPlayButton extends StatelessWidget {
           foregroundColor: colors.onPrimary,
           disabledBackgroundColor: Colors.transparent,
         ),
-        onPressed: handler.loading
-            ? null
-            : () => handler.playing ? handler.pause() : handler.play(),
+        onPressed: loading ? null : (playing ? handler.pause : handler.play),
         child: Ink(
           width: size,
           height: size,
           decoration: ShapeDecoration(
             shape: const CircleBorder(),
-            color: colors.primary.withValues(alpha: handler.loading ? .6 : 1),
+            color: colors.primary.withValues(alpha: loading ? .6 : 1),
           ),
           child: Center(
-            child: handler.loading
+            child: loading
                 ? AppLoading.inline(size: size * .4, color: colors.onPrimary)
                 : Icon(
-                    handler.playing ? AppIcons.pause : AppIcons.play,
+                    playing ? AppIcons.pause : AppIcons.play,
                     size: size * .58,
-                    semanticLabel: handler.playing ? '暂停' : '播放',
+                    semanticLabel: playing ? '暂停' : '播放',
                   ),
           ),
         ),
@@ -218,25 +434,28 @@ class MusicPlayButton extends StatelessWidget {
   }
 }
 
-class MusicShuffleButton extends StatelessWidget {
+class MusicShuffleButton extends ConsumerWidget {
   const MusicShuffleButton({super.key, required this.handler});
   final MusicAudioHandler handler;
 
   @override
-  Widget build(BuildContext context) => AppButton.icon(
-    tooltip: handler.shuffled ? '关闭随机播放' : '随机播放',
-    selected: handler.shuffled,
-    onPressed: () => handler.setShuffleMode(
-      handler.shuffled
-          ? AudioServiceShuffleMode.none
-          : AudioServiceShuffleMode.all,
-    ),
-    icon: const Icon(AppIcons.shuffle),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shuffled = ref.watch(
+      musicAudioHandlerProvider.select((h) => h.shuffled),
+    );
+    return AppButton.icon(
+      tooltip: shuffled ? '关闭随机播放' : '随机播放',
+      selected: shuffled,
+      onPressed: () => handler.setShuffleMode(
+        shuffled ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all,
+      ),
+      icon: const Icon(AppIcons.shuffle),
+    );
+  }
 }
 
 /// The sleep timer: a moon while it is off, the time left once it is on.
-class MusicSleepButton extends StatelessWidget {
+class MusicSleepButton extends ConsumerStatefulWidget {
   const MusicSleepButton({
     super.key,
     required this.handler,
@@ -244,17 +463,48 @@ class MusicSleepButton extends StatelessWidget {
   });
   final MusicAudioHandler handler;
 
-  /// Shorter words, for a bar that large text has filled.
+  /// Shorter words and no moon beside them, for a bar that large text has
+  /// filled.
   final bool compact;
 
   @override
+  ConsumerState<MusicSleepButton> createState() => _MusicSleepButtonState();
+}
+
+class _MusicSleepButtonState extends ConsumerState<MusicSleepButton> {
+  /// The minutes left change with the clock, which nothing else redraws.
+  Timer? _minute;
+
+  @override
+  void dispose() {
+    _minute?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final left = handler.sleepAt?.difference(DateTime.now());
-    final label = handler.sleepAfterSong
+    final handler = widget.handler;
+    final compact = widget.compact;
+    final (sleepAt, afterSong) = ref.watch(
+      musicAudioHandlerProvider.select((h) => (h.sleepAt, h.sleepAfterSong)),
+    );
+    final left = sleepAt?.difference(DateTime.now());
+    _minute?.cancel();
+    _minute = null;
+    if (left != null) {
+      final over = left.inSeconds % 60;
+      _minute = Timer(
+        Duration(seconds: over == 0 ? 60 : over),
+        () => setState(() {}),
+      );
+    }
+    final label = afterSong
         ? (compact ? '播完' : '播完这首')
         : left == null
         ? null
         : '${math.max(1, (left.inSeconds / 60).ceil())} ${compact ? '分' : '分钟'}';
+    Widget words(String label) =>
+        Text(label, style: const TextStyle(fontFeatures: AppTheme.tabular));
     return AppMenu(
       items: [
         for (final minutes in const [15, 30, 60, 90])
@@ -278,47 +528,58 @@ class MusicSleepButton extends StatelessWidget {
               onPressed: toggle,
               icon: const Icon(AppIcons.sleepTimer),
             )
+          : compact
+          ? AppButton(tooltip: '定时停止', onPressed: toggle, child: words(label))
           : AppButton.withIcon(
               onPressed: toggle,
               icon: const Icon(AppIcons.sleepTimer),
-              label: Text(
-                label,
-                style: const TextStyle(fontFeatures: AppTheme.tabular),
-              ),
+              label: words(label),
             ),
     );
   }
 }
 
-class MusicRepeatButton extends StatelessWidget {
+class MusicRepeatButton extends ConsumerWidget {
   const MusicRepeatButton({super.key, required this.handler});
   final MusicAudioHandler handler;
   @override
-  Widget build(BuildContext context) => AppButton.icon(
-    tooltip: switch (handler.repeat) {
-      AudioServiceRepeatMode.none => '顺序播放',
-      AudioServiceRepeatMode.one => '单曲循环',
-      _ => '列表循环',
-    },
-    selected: handler.repeat != AudioServiceRepeatMode.none,
-    onPressed: () => handler.setRepeatMode(switch (handler.repeat) {
-      AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
-      AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
-      _ => AudioServiceRepeatMode.none,
-    }),
-    icon: Icon(
-      handler.repeat == AudioServiceRepeatMode.one
-          ? AppIcons.repeatOne
-          : AppIcons.repeat,
-    ),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final repeat = ref.watch(musicAudioHandlerProvider.select((h) => h.repeat));
+    return AppButton.icon(
+      tooltip: switch (repeat) {
+        AudioServiceRepeatMode.none => '顺序播放',
+        AudioServiceRepeatMode.one => '单曲循环',
+        _ => '列表循环',
+      },
+      selected: repeat != AudioServiceRepeatMode.none,
+      onPressed: () => handler.setRepeatMode(switch (repeat) {
+        AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
+        AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
+        _ => AudioServiceRepeatMode.none,
+      }),
+      icon: Icon(
+        repeat == AudioServiceRepeatMode.one
+            ? AppIcons.repeatOne
+            : AppIcons.repeat,
+      ),
+    );
+  }
 }
 
 /// The playing song's cover, title and who sang, as the players lead.
 class MusicNowPlaying extends StatelessWidget {
-  const MusicNowPlaying({super.key, required this.track, required this.cover});
+  const MusicNowPlaying({
+    super.key,
+    required this.track,
+    required this.cover,
+    this.hero = false,
+  });
   final MusicTrack track;
   final double cover;
+
+  /// Whether the cover flies to the player page as that opens.
+  final bool hero;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -327,7 +588,18 @@ class MusicNowPlaying extends StatelessWidget {
         DefaultTextStyle.of(context).style.color ?? theme.colorScheme.onSurface;
     return Row(
       children: [
-        MusicCover(members: track.members, size: cover, radius: 8),
+        if (hero)
+          MusicCoverHero(
+            members: track.members,
+            size: cover,
+            radius: AppTokens.smallRadius,
+          )
+        else
+          MusicCover(
+            members: track.members,
+            size: cover,
+            radius: AppTokens.smallRadius,
+          ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -369,10 +641,11 @@ class MusicMiniPlayer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final handler = ref.watch(musicAudioHandlerProvider);
-    final track = handler.current;
+    final handler = ref.watch(musicAudioHandlerProvider.notifier);
+    final (track, hasNext) = ref.watch(
+      musicAudioHandlerProvider.select((h) => (h.current, h.hasNext)),
+    );
     if (track == null) return const SizedBox.shrink();
-    final duration = handler.duration.inMilliseconds;
     void open() => unawaited(context.push('/music/player'));
     // A screen reader cannot swipe: the way back is offered as an action.
     return Semantics(
@@ -404,13 +677,19 @@ class MusicMiniPlayer extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(8, 8, 4, 6),
                   child: Row(
                     children: [
-                      Expanded(child: MusicNowPlaying(track: track, cover: 44)),
+                      Expanded(
+                        child: MusicNowPlaying(
+                          track: track,
+                          cover: 44,
+                          hero: true,
+                        ),
+                      ),
                       const SizedBox(width: 8),
                       MusicFavoriteButton(track: track),
                       MusicPlayButton(handler: handler),
                       AppButton.icon(
                         tooltip: '下一首',
-                        onPressed: handler.hasNext ? handler.skipToNext : null,
+                        onPressed: hasNext ? handler.skipToNext : null,
                         icon: const Icon(AppIcons.skipNext, size: 26),
                       ),
                     ],
@@ -418,21 +697,7 @@ class MusicMiniPlayer extends ConsumerWidget {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                  child: AppShape.clip(
-                    AppTokens.pillRadius,
-                    LinearProgressIndicator(
-                      value: duration == 0
-                          ? 0
-                          : (handler.position.inMilliseconds / duration).clamp(
-                              0.0,
-                              1.0,
-                            ),
-                      minHeight: 2,
-                      backgroundColor: DefaultTextStyle.of(
-                        context,
-                      ).style.color?.withValues(alpha: .16),
-                    ),
-                  ),
+                  child: MusicProgressLine(handler: handler),
                 ),
               ],
             ),
@@ -453,8 +718,10 @@ class MusicPlayerBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final handler = ref.watch(musicAudioHandlerProvider);
-    final track = handler.current;
+    final handler = ref.watch(musicAudioHandlerProvider.notifier);
+    final (track, hasNext) = ref.watch(
+      musicAudioHandlerProvider.select((h) => (h.current, h.hasNext)),
+    );
     if (track == null) return const SizedBox.shrink();
     void open() => unawaited(context.push('/music/player'));
     final content = LayoutBuilder(
@@ -496,7 +763,7 @@ class MusicPlayerBar extends ConsumerWidget {
                       MusicPlayButton(handler: handler, size: 36),
                       AppButton.icon(
                         tooltip: '下一首',
-                        onPressed: handler.hasNext ? handler.skipToNext : null,
+                        onPressed: hasNext ? handler.skipToNext : null,
                         icon: const Icon(AppIcons.skipNext, size: 24),
                       ),
                       MusicRepeatButton(handler: handler),
@@ -548,11 +815,10 @@ class MusicDockPlayer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final handler = ref.watch(musicAudioHandlerProvider);
-    final track = handler.current;
+    final handler = ref.watch(musicAudioHandlerProvider.notifier);
+    final track = ref.watch(musicAudioHandlerProvider.select((h) => h.current));
     if (track == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    final duration = handler.duration.inMilliseconds;
     final content = Padding(
       padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
       child: Column(
@@ -567,23 +833,15 @@ class MusicDockPlayer extends ConsumerWidget {
                 padding: const EdgeInsets.all(4),
                 child: Column(
                   children: [
-                    MusicCover(members: track.members, size: 48, radius: 10),
+                    MusicCover(
+                      members: track.members,
+                      size: 48,
+                      radius: AppTokens.smallRadius,
+                    ),
                     const SizedBox(height: 6),
                     SizedBox(
                       width: 48,
-                      child: AppShape.clip(
-                        AppTokens.pillRadius,
-                        LinearProgressIndicator(
-                          value: duration == 0
-                              ? 0
-                              : (handler.position.inMilliseconds / duration)
-                                    .clamp(0.0, 1.0),
-                          minHeight: 2,
-                          backgroundColor: DefaultTextStyle.of(
-                            context,
-                          ).style.color?.withValues(alpha: .16),
-                        ),
-                      ),
+                      child: MusicProgressLine(handler: handler),
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -663,14 +921,17 @@ class _MusicVolumeControlState extends ConsumerState<MusicVolumeControl> {
             ),
           ],
         ),
-        Slider(
-          value: volume,
-          label: '${(volume * 100).round()}%',
-          semanticFormatterCallback: (value) => '${(value * 100).round()}%',
-          onChanged: state.canEdit
-              ? (value) => setState(() => _dragging = value)
-              : null,
-          onChangeEnd: state.canEdit ? _save : null,
+        SliderTheme(
+          data: _sliderLook(context, reach: 40),
+          child: Slider(
+            value: volume,
+            label: '${(volume * 100).round()}%',
+            semanticFormatterCallback: (value) => '${(value * 100).round()}%',
+            onChanged: state.canEdit
+                ? (value) => setState(() => _dragging = value)
+                : null,
+            onChangeEnd: state.canEdit ? _save : null,
+          ),
         ),
       ],
     );

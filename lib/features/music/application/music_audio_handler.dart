@@ -53,6 +53,11 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   bool get playing => _engine?.playing ?? false;
   Duration get position => _resumeAt ?? _engine?.position ?? Duration.zero;
 
+  /// [position] for what draws it. It moves several times a second, so it
+  /// stays out of this object's own notifications.
+  ValueListenable<Duration> get positionListenable => _position;
+  final _position = ValueNotifier(Duration.zero);
+
   /// Where the current song starts when 播放 next opens it: set for a queue
   /// put back from the last run, and for the song a sleep timer stopped
   /// before. Null while a song is open.
@@ -163,7 +168,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       _subscriptions.add(
         _player.positionStream.listen((position) {
           _notePlayed(position);
-          notifyListeners();
+          _position.value = this.position;
         }),
       );
       _subscriptions.add(
@@ -695,8 +700,29 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         queueIndex: _index < 0 ? null : _index,
       ),
     );
+    _position.value = position;
+    // Engine events also report the position (on Windows each one does) and
+    // how much is buffered; only a change to what listeners show is told.
+    final told = (
+      current,
+      _index,
+      _tracks.length,
+      queueRevision,
+      playing,
+      _loading,
+      duration,
+      _repeat,
+      _shuffled,
+      _sleepAt,
+      _sleepAfterSong,
+    );
+    if (told == _told) return;
+    _told = told;
     notifyListeners();
   }
+
+  /// What the last notification from [_publish] covered.
+  Object? _told;
 
   @override
   void dispose() {
@@ -707,6 +733,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       unawaited(subscription.cancel());
     }
     unawaited(_engine?.dispose());
+    _position.dispose();
     super.dispose();
   }
 }
