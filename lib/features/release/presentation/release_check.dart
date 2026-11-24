@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../../../app/theme/app_theme.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
@@ -51,7 +52,7 @@ class _ReleaseDialog extends ConsumerWidget {
     final date = release.publishedAt?.toLocal();
     final notes = plainNotes(release.notes);
     return AppDialog(
-      icon: const Icon(AppIcons.appUpdate),
+      icon: Icon(AppIcons.appUpdate, color: theme.colorScheme.primary),
       title: Text('新版本 ${release.version}'),
       maxWidth: 440,
       content: ConstrainedBox(
@@ -67,8 +68,9 @@ class _ReleaseDialog extends ConsumerWidget {
                 if (date != null)
                   '${date.year}-${_two(date.month)}-${_two(date.day)} 发布',
               ].join(' · '),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontFeatures: AppTheme.tabular,
+              ),
             ),
             if (notes.isNotEmpty) ...[
               const SizedBox(height: 16),

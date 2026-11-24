@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
@@ -140,22 +141,21 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
                 padding: pageInsets(context, top: 8),
                 children: [
                   if (account.loading)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 48),
-                      child: AppLoading(),
-                    )
+                    const AppLoading.section(height: 200)
                   else if (session == null)
                     _card(_signIn(account.busy))
                   else ...[
-                    if (session.user.email != null) ...[
+                    if (session.user.email != null)
                       _card(_accountSummary(session.user, account.busy)),
-                      const SizedBox(height: AppTokens.sectionGap),
-                      const TappoCard(),
-                    ],
+                    // Under the button that opens it.
                     if (session.user.email == null || _changingEmail) ...[
                       if (session.user.email != null)
-                        const SizedBox(height: AppTokens.sectionGap),
+                        const SizedBox(height: AppTokens.itemGap),
                       _card(_bindEmail(session.user, account.busy)),
+                    ],
+                    if (session.user.email != null) ...[
+                      const SizedBox(height: AppTokens.itemGap),
+                      const TappoCard(),
                     ],
                   ],
                 ],
@@ -168,15 +168,11 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
   }
 
   Widget _card(List<Widget> children) => AppCard(
-    padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+    padding: const EdgeInsets.all(AppTokens.cardPadding),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var index = 0; index < children.length; index++) ...[
-          if (index > 0) const SizedBox(height: 14),
-          children[index],
-        ],
-      ],
+      spacing: 12,
+      children: children,
     ),
   );
 
@@ -188,17 +184,22 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
     if (text == null) return null;
     final colors = Theme.of(context).colorScheme;
     final color = error != null ? colors.error : colors.onSurfaceVariant;
-    return Row(
+    return Semantics(
+      liveRegion: true,
+      child: _status(
+        error != null ? AppIcons.error : AppIcons.confirmed,
+        text,
+        color,
+      ),
+    );
+  }
+
+  Widget _status(IconData icon, String text, Color color) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 1),
-          child: Icon(
-            error != null ? AppIcons.error : AppIcons.confirmed,
-            size: 18,
-            color: color,
-          ),
-        ),
+        Icon(icon, size: 20, color: color),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
@@ -209,14 +210,15 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
           ),
         ),
       ],
-    );
-  }
+    ),
+  );
 
-  Widget _title(String text) => Text(
-    text,
-    style: Theme.of(
-      context,
-    ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+  Widget _title(String text) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: Semantics(
+      header: true,
+      child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+    ),
   );
 
   Widget _field(
@@ -228,74 +230,98 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
     Iterable<String>? autofill,
     int? maxLength,
     Widget? trailing,
-  }) => TextField(
-    controller: controller,
-    obscureText: secret && !_showPassword,
-    keyboardType: keyboard,
-    autofillHints: autofill,
-    maxLength: maxLength,
-    inputFormatters: keyboard == TextInputType.number
-        ? [FilteringTextInputFormatter.digitsOnly]
-        : null,
-    decoration: InputDecoration(
-      hintText: label,
-      counterText: '',
-      prefixIcon: Icon(icon, size: 20),
-      suffixIcon: secret
-          ? AppButton.icon(
-              tooltip: _showPassword ? '隐藏密码' : '显示密码',
-              onPressed: () => setState(() => _showPassword = !_showPassword),
-              icon: Icon(
-                _showPassword ? AppIcons.hidePassword : AppIcons.showPassword,
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final suffix = secret
+        ? AppButton.icon(
+            tooltip: _showPassword ? '隐藏密码' : '显示密码',
+            onPressed: () => setState(() => _showPassword = !_showPassword),
+            icon: Icon(
+              _showPassword ? AppIcons.hidePassword : AppIcons.showPassword,
+              color: colors.onSurfaceVariant,
+            ),
+          )
+        : trailing;
+    return TextField(
+      controller: controller,
+      obscureText: secret && !_showPassword,
+      keyboardType: keyboard,
+      autofillHints: autofill,
+      maxLength: maxLength,
+      inputFormatters: keyboard == TextInputType.number
+          ? [FilteringTextInputFormatter.digitsOnly]
+          : null,
+      style: theme.textTheme.bodyLarge,
+      textAlignVertical: TextAlignVertical.center,
+      decoration: InputDecoration(
+        hintText: label,
+        hintStyle: theme.textTheme.bodyLarge?.copyWith(
+          color: colors.onSurfaceVariant,
+        ),
+        counterText: '',
+        constraints: const BoxConstraints(minHeight: 52),
+        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+        // 16 in and, with the decorator's own 4, 12 before the text.
+        prefixIconConstraints: const BoxConstraints(),
+        prefixIcon: Padding(
+          padding: const EdgeInsets.only(left: 16, right: 8),
+          child: Icon(icon, size: 20),
+        ),
+        prefixIconColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? colors.primary
+              : colors.onSurfaceVariant,
+        ),
+        suffixIconConstraints: const BoxConstraints(),
+        // One node for the field's own button, as AppSearchField has it.
+        suffixIcon: suffix == null
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: MergeSemantics(child: suffix),
               ),
-            )
-          : trailing == null
-          ? null
-          : Padding(padding: const EdgeInsets.only(right: 6), child: trailing),
-    ),
-  );
+      ),
+    );
+  }
 
   /// A code field with its send button inside, counting down after a send.
-  Widget _codeField(bool busy, bool sent, VoidCallback send) => _field(
-    _code,
-    '邮箱验证码',
-    AppIcons.verificationCode,
-    keyboard: TextInputType.number,
-    maxLength: 6,
-    trailing: TextButton(
-      style: TextButton.styleFrom(
-        foregroundColor: Theme.of(context).colorScheme.primary,
-        textStyle: Theme.of(
-          context,
-        ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
-        shape: AppShape.small,
+  Widget _codeField(bool busy, bool sent, VoidCallback send) {
+    final waiting = busy || _cooldown > 0;
+    return _field(
+      _code,
+      '邮箱验证码',
+      AppIcons.verificationCode,
+      keyboard: TextInputType.number,
+      maxLength: 6,
+      trailing: AppButton(
+        onPressed: waiting ? null : send,
+        child: Text(
+          _cooldown > 0
+              ? '$_cooldown 秒'
+              : sent
+              ? '重新发送'
+              : '发送验证码',
+          style: TextStyle(
+            color: waiting ? null : Theme.of(context).colorScheme.primary,
+            fontWeight: FontWeight.w600,
+            fontFeatures: AppTheme.tabular,
+          ),
+        ),
       ),
-      onPressed: busy || _cooldown > 0 ? null : send,
-      child: Text(
-        _cooldown > 0
-            ? '$_cooldown 秒'
-            : sent
-            ? '重新发送'
-            : '发送验证码',
-      ),
-    ),
-  );
+    );
+  }
 
   /// The form's one main action, the width of the form.
-  Widget _primary(String label, bool busy, VoidCallback onPressed) => SizedBox(
-    height: 48,
-    child: FilledButton(
-      onPressed: busy ? null : onPressed,
-      child: busy
-          ? const AppLoading.inline(size: 20)
-          : Text(
-              label,
-              style: Theme.of(
-                context,
-              ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-            ),
-    ),
-  );
+  Widget _primary(String label, bool busy, VoidCallback onPressed) =>
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: AppButton(
+          primary: true,
+          onPressed: busy ? null : onPressed,
+          child: busy ? const AppLoading.inline(size: 20) : Text(label),
+        ),
+      );
 
   Widget _link(String label, VoidCallback? onPressed) => Center(
     child: AppButton(onPressed: onPressed, child: Text(label)),
@@ -462,9 +488,12 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
     return [
       _title(replacing ? '更换邮箱' : '绑定邮箱'),
       if (!replacing)
-        Text(
-          '账号 ${user.username} 需要绑定邮箱，用于同步收藏和找回密码。',
-          style: Theme.of(context).textTheme.bodyMedium,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            '账号 ${user.username} 需要绑定邮箱，用于同步收藏和找回密码。',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
         ),
       _field(
         _email,
@@ -528,7 +557,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
       Row(
         children: [
           AccountAvatar(name: user.username, size: 56),
-          const SizedBox(width: 16),
+          const SizedBox(width: AppTokens.rowLeadingGap),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -537,10 +566,9 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
                   user.username,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: theme.textTheme.titleLarge,
                 ),
+                const SizedBox(height: 2),
                 Text(
                   user.email!,
                   maxLines: 1,
@@ -554,28 +582,11 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
           ),
         ],
       ),
-      if (status != null)
-        Row(
-          children: [
-            Icon(
-              icon,
-              size: 18,
-              color: sync?.error != null
-                  ? colors.error
-                  : colors.onSurfaceVariant,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                status,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: sync?.error != null
-                      ? colors.error
-                      : colors.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ],
+      if (icon != null && status != null)
+        _status(
+          icon,
+          status,
+          sync?.error != null ? colors.error : colors.onSurfaceVariant,
         ),
       ?message,
       _primary('同步收藏', sync == null || sync.busy, () => sync?.sync()),
