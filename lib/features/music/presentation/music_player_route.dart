@@ -130,9 +130,11 @@ class _MusicPlayerRoute extends PageRoute<void> {
     if (!_pulling) return;
     _pulling = false;
     // Popped some other way while the finger was down.
-    if (!isCurrent) return;
+    if (!isActive) return;
+    // With a page or a sheet opened over it meanwhile, it goes back up.
     final away =
-        velocity > _fling || (velocity > -_fling && _pulled > _height * .25);
+        isCurrent &&
+        (velocity > _fling || (velocity > -_fling && _pulled > _height * .25));
     if (away) {
       _thrown = math.max(0, velocity) / _height;
       navigator!.pop();

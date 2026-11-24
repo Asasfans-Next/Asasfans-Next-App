@@ -703,26 +703,32 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     _position.value = position;
     // Engine events also report the position (on Windows each one does) and
     // how much is buffered; only a change to what listeners show is told.
-    final told = (
-      current,
-      _index,
-      _tracks.length,
-      queueRevision,
-      playing,
-      _loading,
-      duration,
-      _repeat,
-      _shuffled,
-      _sleepAt,
-      _sleepAfterSong,
-    );
-    if (told == _told) return;
-    _told = told;
-    notifyListeners();
+    if (_shown != _told) notifyListeners();
   }
 
-  /// What the last notification from [_publish] covered.
+  /// What listeners show, apart from [message].
+  Object get _shown => (
+    current,
+    _index,
+    _tracks.length,
+    queueRevision,
+    playing,
+    _loading,
+    duration,
+    _repeat,
+    _shuffled,
+    _sleepAt,
+    _sleepAfterSong,
+  );
+
+  /// [_shown] as listeners were last told of it.
   Object? _told;
+
+  @override
+  void notifyListeners() {
+    _told = _shown;
+    super.notifyListeners();
+  }
 
   @override
   void dispose() {
