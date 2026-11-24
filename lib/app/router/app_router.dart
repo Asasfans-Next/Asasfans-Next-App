@@ -12,6 +12,7 @@ import '../../features/music/presentation/music_favorites_page.dart';
 import '../../features/music/presentation/music_page.dart';
 import '../../features/music/presentation/music_playlist_pages.dart';
 import '../../features/music/presentation/music_player_page.dart';
+import '../../features/music/presentation/music_player_route.dart';
 import '../../features/operations/presentation/collection_page.dart';
 import '../../features/operations/presentation/operation_widgets.dart';
 import '../../features/operations/presentation/support_page.dart';
@@ -41,7 +42,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/music/player',
-        builder: (context, state) => const MusicPlayerPage(),
+        pageBuilder: (context, state) => MusicPlayerRoutePage(
+          key: state.pageKey,
+          name: state.name ?? state.path,
+          restorationId: state.pageKey.value,
+          child: const MusicPlayerPage(),
+        ),
       ),
       GoRoute(
         path: '/search',

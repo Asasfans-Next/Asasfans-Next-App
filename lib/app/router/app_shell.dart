@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -99,13 +100,8 @@ class _AppShellState extends ConsumerState<AppShell>
     return box.localToGlobal(Offset.zero, ancestor: stack) & box.size;
   }
 
-  Rect? get _flightRect => _from == null
-      ? null
-      : Rect.lerp(
-          _from,
-          _to ?? _from,
-          AppCurves.standard.transform(_flight.value),
-        );
+  Rect? get _flightRect =>
+      _from == null ? null : Rect.lerp(_from, _to ?? _from, _flight.value);
 
   void _scheduleObstructionUpdate({required bool hasBottomChrome}) {
     _lastHasBottomChrome = hasBottomChrome;
@@ -177,13 +173,12 @@ class _AppShellState extends ConsumerState<AppShell>
     final wasDocked = oldWidget.navigationShell.currentIndex != _musicBranch;
     final docked = widget.navigationShell.currentIndex != _musicBranch;
     if (wasDocked == docked || !_wide || !_hasMusic) return;
-    final duration = appMotion(context, AppTokens.emphasisMotion);
     final from = _flightRect ?? _rectOf(wasDocked ? _dockKey : _barKey);
-    if (duration == Duration.zero || from == null) return;
-    _flight
-      ..stop()
-      ..duration = duration
-      ..value = 0;
+    if (appMotion(context, AppTokens.emphasisMotion) == Duration.zero ||
+        from == null) {
+      return;
+    }
+    _flight.value = 0;
     _from = from;
     _to = null;
     _toDock = docked;
@@ -194,11 +189,24 @@ class _AppShellState extends ConsumerState<AppShell>
       final to = _rectOf(docked ? _dockKey : _barKey);
       setState(() => to == null ? _from = null : _to = to);
       if (to == null) return;
-      _flight.forward(from: 0).whenCompleteOrCancel(() {
-        if (mounted && _flight.isCompleted) {
-          setState(() => _from = _to = null);
-        }
-      });
+      _flight
+          .animateWith(
+            SpringSimulation(
+              AppSprings.smooth,
+              0,
+              1,
+              0,
+              snapToEnd: true,
+              // The card gives way to the player under it once the rest of
+              // the spring could not be seen.
+              tolerance: const Tolerance(distance: .002, velocity: .05),
+            ),
+          )
+          .whenCompleteOrCancel(() {
+            if (mounted && _flight.isCompleted) {
+              setState(() => _from = _to = null);
+            }
+          });
     });
   }
 
@@ -773,11 +781,10 @@ class _InlineMiniPlayer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final handler = ref.watch(musicAudioHandlerProvider);
-    final track = handler.current;
+    final handler = ref.watch(musicAudioHandlerProvider.notifier);
+    final track = ref.watch(musicAudioHandlerProvider.select((h) => h.current));
     if (track == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    final duration = handler.duration.inMilliseconds;
     void open() => unawaited(context.push('/music/player'));
 
     return Semantics(
@@ -836,18 +843,7 @@ class _InlineMiniPlayer extends ConsumerWidget {
                                 ),
                               ),
                               const SizedBox(height: 3),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(2),
-                                child: LinearProgressIndicator(
-                                  value: duration == 0
-                                      ? 0
-                                      : (handler.position.inMilliseconds /
-                                                duration)
-                                            .clamp(0.0, 1.0),
-                                  minHeight: 2,
-                                  backgroundColor: ink.withValues(alpha: .16),
-                                ),
-                              ),
+                              MusicProgressLine(handler: handler),
                             ],
                           ),
                         ),
