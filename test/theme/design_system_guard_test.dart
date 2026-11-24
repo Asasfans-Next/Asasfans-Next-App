@@ -62,11 +62,6 @@ final guardRules = <GuardRule>[
 /// Documented exceptions where non-UI code legitimately uses a guarded token.
 const designSystemAllowlist = <GuardAllowEntry>[
   GuardAllowEntry(
-    file: 'lib/features/content/presentation/dynamic_feed_view.dart',
-    pattern: 'Duration(milliseconds:',
-    reason: 'Converts exclusive server end dates to inclusive calendar-day bounds in date range picker and display.',
-  ),
-  GuardAllowEntry(
     file: 'lib/features/library/data/library_codec.dart',
     pattern: 'Duration(milliseconds:',
     reason: 'Decodes persisted media duration milliseconds from JSON snapshots.',
