@@ -1,6 +1,7 @@
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_list.dart';
+import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_panel.dart';
 import '../../../shared/widgets/app_states.dart';
@@ -25,30 +26,49 @@ Future<void> showContentActions(
   BuildContext context,
   ContentSnapshot item, {
   RuleSubject? ruleSubject,
+  List<AppMenuItem> extra = const [],
 }) => showAppPanel<void>(
   context: context,
 
   maxWidth: 600,
-  builder: (_) => ContentActionsSheet(item: item, ruleSubject: ruleSubject),
+  builder: (_) => ContentActionsSheet(
+    item: item,
+    ruleSubject: ruleSubject,
+    extra: extra,
+  ),
 );
 
 class ContentActionsButton extends StatelessWidget {
-  const ContentActionsButton({required this.item, this.ruleSubject, super.key});
+  const ContentActionsButton({
+    required this.item,
+    this.ruleSubject,
+    this.extra = const [],
+    super.key,
+  });
   final ContentSnapshot item;
   final RuleSubject? ruleSubject;
+
+  /// Actions of the caller's own, after the shared ones.
+  final List<AppMenuItem> extra;
   @override
   Widget build(BuildContext context) => AppButton.icon(
     tooltip: '收藏与稍后看',
     icon: const Icon(AppIcons.saveItem),
     onPressed: () =>
-        showContentActions(context, item, ruleSubject: ruleSubject),
+        showContentActions(context, item, ruleSubject: ruleSubject, extra: extra),
   );
 }
 
 class ContentActionsSheet extends ConsumerStatefulWidget {
-  const ContentActionsSheet({required this.item, this.ruleSubject, super.key});
+  const ContentActionsSheet({
+    required this.item,
+    this.ruleSubject,
+    this.extra = const [],
+    super.key,
+  });
   final ContentSnapshot item;
   final RuleSubject? ruleSubject;
+  final List<AppMenuItem> extra;
   @override
   ConsumerState<ContentActionsSheet> createState() =>
       _ContentActionsSheetState();
@@ -219,6 +239,16 @@ class _ContentActionsSheetState extends ConsumerState<ContentActionsSheet> {
                         }
                       },
                     ),
+                    for (final action in widget.extra)
+                      AppRow(
+                        leading: Icon(action.icon),
+                        title: Text(action.label),
+                        enabled: !_busy && action.enabled,
+                        onTap: () {
+                          Navigator.pop(context);
+                          action.onSelected?.call();
+                        },
+                      ),
                     const Divider(),
                     AppRow(
                       leading: const Icon(AppIcons.newFolder),
