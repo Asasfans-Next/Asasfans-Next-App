@@ -257,14 +257,32 @@ class _EdgeSwipe extends StatelessWidget {
 /// Where a downward drag pulls the player page away, when the page is on
 /// its own route. Around a whole page it takes what nothing inside does;
 /// inside a scroll view it takes a drag from the top before the view does.
-class MusicPlayerPull extends StatelessWidget {
+class MusicPlayerPull extends StatefulWidget {
   const MusicPlayerPull({super.key, required this.child});
   final Widget child;
 
   @override
+  State<MusicPlayerPull> createState() => _MusicPlayerPullState();
+}
+
+class _MusicPlayerPullState extends State<MusicPlayerPull> {
+  _MusicPlayerRoute? _route;
+
+  @override
+  void dispose() {
+    // The layout changed under the finger: nothing is left to end the drag.
+    final route = _route;
+    if (route != null && route._pulling) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => route._pullEnd(0));
+    }
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final route = ModalRoute.of(context);
-    if (route is! _MusicPlayerRoute) return child;
+    if (route is! _MusicPlayerRoute) return widget.child;
+    _route = route;
     final scroll = Scrollable.maybeOf(context, axis: Axis.vertical);
     return RawGestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -283,7 +301,7 @@ class MusicPlayerPull extends StatelessWidget {
                 route._pullEnd(details.velocity.pixelsPerSecond.dy)),
         ),
       },
-      child: child,
+      child: widget.child,
     );
   }
 }
