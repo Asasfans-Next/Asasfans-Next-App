@@ -1,21 +1,57 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../../app/providers.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../core/domain/bilibili_id.dart';
 import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../handoff/application/handoff_providers.dart';
+import '../../handoff/domain/return_context.dart';
+import '../../handoff/presentation/watch_on_bilibili.dart';
 
-/// Creator profiles live on Bilibili; the app hands them off like videos.
+/// Creator profiles live on Bilibili; the app hands them off like videos, but
+/// a profile is not a work and leaves no history entry.
 Future<void> openCreatorPage(BuildContext context, String mid) async {
   if (!validBilibiliMid(mid)) return;
-  final opened = await ProviderScope.containerOf(context, listen: false)
-      .read(externalLinkServiceProvider)
-      .open(Uri.https('space.bilibili.com', '/$mid'));
-  if (!opened && context.mounted) {
-    showAppToast(context, '无法打开链接');
+  final showToast = captureAppToast(context);
+  final origin = WatchOriginScope.maybeOf(context) ?? _pageOrigin(context);
+  final result = await ProviderScope.containerOf(context, listen: false)
+      .read(handoffCoordinatorProvider)
+      .openCreator(
+        mid,
+        target: origin.target,
+        channel: origin.channel,
+        query: origin.query,
+        anchor: origin.anchorOf?.call(),
+      );
+  if (!result.accepted) {
+    if (result.outcome != HandoffOutcome.duplicate) showToast('无法打开链接');
+    return;
   }
+  if (!result.contextSaved) {
+    showToast('返回位置未保存，重新打开应用可能回到频道开头');
+  }
+}
+
+/// Where the page itself returns to, for a name outside any [WatchOriginScope]:
+/// the page's own list, without its query or position.
+WatchOrigin _pageOrigin(BuildContext context) {
+  final path = GoRouter.maybeOf(context)?.state.uri.pathSegments;
+  return switch (path) {
+    ['content', ...final rest] => WatchOrigin(
+      target: ReturnTarget.contentChannel,
+      channel: rest.firstOrNull,
+    ),
+    ['collections', final id] => WatchOrigin(
+      target: ReturnTarget.contentChannel,
+      channel: 'fanart',
+      query: {'collectionId': id},
+    ),
+    ['mine', 'updates', ...] => const WatchOrigin(target: ReturnTarget.updates),
+    ['mine', ...] => WatchOrigin.library,
+    _ => WatchOrigin.today,
+  };
 }
 
 /// Opens a creator's Bilibili space. With a [minHeight] the whole band is
