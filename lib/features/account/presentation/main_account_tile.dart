@@ -47,11 +47,11 @@ class MainAccountCard extends ConsumerWidget {
               // text on a narrow card puts it underneath, so 未登录 is never
               // squeezed out.
               final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-              final stacked = login && constraints.maxWidth < 94 + 146 * scale;
+              final stacked = login && constraints.maxWidth < 92 + 146 * scale;
               final row = Row(
                 children: [
                   AccountAvatar(name: user?.username, size: 48),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: AppTokens.rowLeadingGap),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -60,11 +60,10 @@ class MainAccountCard extends ConsumerWidget {
                           account.loading ? '' : user?.username ?? '未登录',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: theme.textTheme.titleMedium,
                         ),
-                        if (detail != null)
+                        if (detail != null) ...[
+                          const SizedBox(height: 2),
                           Text(
                             detail,
                             maxLines: 1,
@@ -76,6 +75,7 @@ class MainAccountCard extends ConsumerWidget {
                               fontWeight: unbound ? FontWeight.w600 : null,
                             ),
                           ),
+                        ],
                       ],
                     ),
                   ),
@@ -135,7 +135,7 @@ class AccountAvatar extends StatelessWidget {
                 // Initial glyph scales proportionally to the circular avatar size.
                 style: theme.textTheme.headlineSmall?.copyWith(
                   fontSize: size * .42,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: tone.text,
                   height: 1,
                 ),

@@ -39,7 +39,13 @@ class ReturnEntryController extends ChangeNotifier {
 
   /// Set when the user turns the entry on. Without an explicit opt-in no
   /// overlay is ever created, whatever the permission state happens to be.
+  /// A choice counts only once it is stored on the device.
   bool enabled = false;
+
+  /// How many choices could not be stored, each of which left [enabled] as it
+  /// was. A permission trip settles long after [enable] returned, so this is
+  /// where its failure shows.
+  int storeFailures = 0;
 
   ReturnSession get session => _session;
   ReturnEntryCapability? get capability => _capability;
@@ -88,12 +94,7 @@ class ReturnEntryController extends ChangeNotifier {
   Future<bool> enable() async {
     _chosen = true;
     final capability = await refreshCapability();
-    if (capability.available) {
-      enabled = true;
-      _notify();
-      await _service.writeEnabled(true);
-      return true;
-    }
+    if (capability.available) return _store(true);
     if (capability.block != ReturnEntryBlock.permissionMissing) {
       // Nothing to request: the platform or the OS version is the limit, and
       // sending the user to a settings screen would not change it.
@@ -118,18 +119,28 @@ class ReturnEntryController extends ChangeNotifier {
     if (!_awaitingPermission) return;
     _awaitingPermission = false;
     final capability = await refreshCapability();
-    enabled = capability.available;
-    _notify();
-    await _service.writeEnabled(enabled);
+    await _store(capability.available);
   }
 
-  void disable() {
+  /// Turns the feature off. False when that could not be stored, which leaves
+  /// it on.
+  Future<bool> disable() async {
     _chosen = true;
-    enabled = false;
-    // The switch follows even with no session for [_end] to close.
+    if (!await _store(false)) return false;
+    await _end(ReturnEntryEnd.dismissed);
+    return true;
+  }
+
+  /// Stores the choice and only then applies it.
+  Future<bool> _store(bool value) async {
+    final stored = await _service.writeEnabled(value);
+    if (stored) {
+      enabled = value;
+    } else {
+      storeFailures++;
+    }
     _notify();
-    unawaited(_service.writeEnabled(false));
-    unawaited(_end(ReturnEntryEnd.dismissed));
+    return stored;
   }
 
   /// Prepares an entry for a handoff that is about to happen.

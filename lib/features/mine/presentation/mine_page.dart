@@ -76,6 +76,19 @@ class MinePage extends ConsumerWidget {
     return Scaffold(
       // The shell's backdrop shows through the main pages.
       backgroundColor: Colors.transparent,
+      extendBodyBehindAppBar: true,
+      appBar: AppPageBar.root(
+        title: const Text('我的'),
+        floatingGlass: true,
+        actions: [
+          const AppBarIconSlot(child: ThemeToggleButton()),
+          AppButton.icon(
+            tooltip: '设置',
+            onPressed: () => context.go('/mine/settings'),
+            icon: const Icon(AppIcons.settings),
+          ),
+        ],
+      ),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final gutter = AppTokens.gutter(constraints.maxWidth);
@@ -138,27 +151,11 @@ class MinePage extends ConsumerWidget {
             ),
           );
           return ListView(
-            padding: EdgeInsets.fromLTRB(
-              gutter,
-              MediaQuery.paddingOf(context).top + 16,
-              gutter,
-              MediaQuery.paddingOf(context).bottom + 24,
-            ),
+            padding: pageInsets(context, horizontal: gutter),
             children: [
-              bounded(
-                _contentWidth,
-                RootHeading(
-                  title: '我的',
-                  actions: [
-                    const ThemeToggleButton(),
-                    AppButton.icon(
-                      tooltip: '设置',
-                      onPressed: () => context.go('/mine/settings'),
-                      icon: const Icon(AppIcons.settings),
-                    ),
-                  ],
-                ),
-              ),
+              const RootHeading(title: '我的', fadeOutOnScroll: true),
+              const SizedBox(height: AppTokens.itemGap),
+              bounded(_contentWidth, const MainAccountCard()),
               // Only while an earlier build's sign-in is still here.
               if (hasLocalLogin) ...[
                 const SizedBox(height: AppTokens.sectionGap),
@@ -170,8 +167,6 @@ class MinePage extends ConsumerWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 12),
-              bounded(_contentWidth, const MainAccountCard()),
               const SizedBox(height: AppTokens.sectionGap - 8),
               bounded(
                 _contentWidth,
@@ -267,13 +262,13 @@ class _LibraryGrid extends StatelessWidget {
       // Each card carries its badge's colour, fading from the badge.
       return AppCard(
         padding: EdgeInsets.zero,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: MemberTone.of(tone, theme.brightness).glow,
-          ),
-          child: AppPressable(
-            radius: AppTokens.cardRadius,
-            onTap: () => onOpen(path),
+        child: AppPressable(
+          radius: AppTokens.cardRadius,
+          onTap: () => onOpen(path),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: MemberTone.of(tone, theme.brightness).glow,
+            ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 56),
               child: Padding(
@@ -313,7 +308,7 @@ class _LibraryGrid extends StatelessWidget {
                     : Row(
                         children: [
                           ToneBadge(icon: icon, member: tone),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: AppTokens.rowLeadingGap),
                           Expanded(child: text),
                         ],
                       ),
@@ -404,10 +399,8 @@ class _RecentSection extends ConsumerWidget {
                 width: _recentWidth,
                 child: AppPressable(
                   radius: AppTokens.smallRadius,
-                  onTap: () => pushRootPage<void>(
-                    context,
-                    SavedContentPage(item: item),
-                  ),
+                  onTap: () =>
+                      pushRootPage<void>(context, SavedContentPage(item: item)),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -557,6 +550,10 @@ class _Link extends StatelessWidget {
 /// home modules. Same controls, same stored values.
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
+
+  /// Where a row's title starts: 16 in, a 24 icon and a 12 gap.
+  static const _textStart = 16.0 + 24 + AppTokens.rowLeadingGap;
+
   @override
   Widget build(BuildContext context) => Scaffold(
     extendBodyBehindAppBar: true,
@@ -570,18 +567,15 @@ class SettingsPage extends StatelessWidget {
           child: ListView(
             padding: pageInsets(context, top: 4),
             children: [
-              const AppSection(
-                header: '外观与首页',
-                children: [PreferencesControls()],
-              ),
+              const PreferencesControls(),
               const SizedBox(height: AppTokens.sectionGap),
               AppSection(
                 header: '音乐',
-                // The row's title: 16 in, a 24 icon and a 12 gap.
-                dividerIndent: AppTokens.rowInset.left + 24 + AppTokens.rowLeadingGap,
+                dividerIndent: _textStart,
                 children: [
                   const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    // The level ends where the switch below it does.
+                    padding: EdgeInsets.fromLTRB(16, 16, 12, 0),
                     child: MusicVolumeControl(),
                   ),
                   Consumer(
@@ -616,10 +610,13 @@ class SettingsPage extends StatelessWidget {
               ),
               const SizedBox(height: AppTokens.sectionGap),
               AppSection(
+                header: '其他',
+                dividerIndent: _textStart,
                 children: [
-                  _Link(
-                    label: '免责声明',
-                    icon: AppIcons.info,
+                  AppRow(
+                    leading: const Icon(AppIcons.info),
+                    title: const Text('免责声明'),
+                    showChevron: true,
                     onTap: () => context.go('/mine/settings/disclaimer'),
                   ),
                 ],
@@ -673,7 +670,7 @@ class AboutPage extends ConsumerWidget {
               padding: pageInsets(context, top: 4),
               children: [
                 const _AppIdentity(),
-                const SizedBox(height: 20),
+                const SizedBox(height: AppTokens.sectionGap),
                 AppSection(
                   header: '作者 · LEN5010',
                   dividerIndent: _Link.textStart,
@@ -695,7 +692,7 @@ class AboutPage extends ConsumerWidget {
                     ),
                   ]),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: AppTokens.sectionGap),
                 AppSection(
                   header: '致谢',
                   dividerIndent: _Link.textStart,
@@ -718,7 +715,7 @@ class AboutPage extends ConsumerWidget {
                     ),
                   ]),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: AppTokens.sectionGap),
                 AppSection(
                   header: '许可',
                   dividerIndent: _Link.textStart,
@@ -751,16 +748,11 @@ class _AppIdentity extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AppCard(
-      padding: const EdgeInsets.all(20),
       child: Row(
         children: [
           AppShape.clip(
             AppTokens.controlRadius,
-            Image.asset(
-              'assets/brand/asasfans.png',
-              width: 56,
-              height: 56,
-            ),
+            Image.asset('assets/brand/asasfans.png', width: 56, height: 56),
           ),
           const SizedBox(width: 16),
           Expanded(

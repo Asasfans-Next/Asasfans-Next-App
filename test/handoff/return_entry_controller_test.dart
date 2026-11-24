@@ -83,7 +83,7 @@ void main() {
       // Turned off before any handoff, the switch still hears of it.
       var heard = 0;
       controller.addListener(() => heard++);
-      controller.disable();
+      await controller.disable();
       expect(controller.enabled, isFalse);
       expect(heard, greaterThan(0));
     });
@@ -146,7 +146,7 @@ void main() {
         expect(revoked.enabled, isFalse);
         revoked.dispose();
 
-        controller.disable();
+        await controller.disable();
         await pumpEventQueue();
         expect(service.stored, isFalse);
       },
@@ -243,7 +243,7 @@ void main() {
 
     test('turning it off removes the entry immediately', () async {
       await enabledSession('s1');
-      controller.disable();
+      await controller.disable();
       await Future<void>.delayed(Duration.zero);
       expect(controller.enabled, isFalse);
       expect(controller.session.state, ReturnEntryState.ended);

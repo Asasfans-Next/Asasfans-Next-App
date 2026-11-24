@@ -1,9 +1,11 @@
+import 'package:dio/dio.dart' show DioException, DioExceptionType;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../core/network/api_failure.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_states.dart';
@@ -17,14 +19,32 @@ import '../data/tappo_api.dart';
 class TappoCard extends ConsumerWidget {
   const TappoCard({super.key});
 
+  static const _inset = EdgeInsets.fromLTRB(
+    AppTokens.cardPadding,
+    0,
+    AppTokens.cardPadding,
+    AppTokens.cardPadding,
+  );
+
+  /// The pet's server is read without the app's own API client, so its errors
+  /// arrive as the transport raised them.
+  static ApiFailure _failure(Object error) => ApiFailure(switch (error) {
+    DioException(
+      type: DioExceptionType.connectionTimeout ||
+          DioExceptionType.sendTimeout ||
+          DioExceptionType.receiveTimeout,
+    ) =>
+      ApiFailureKind.timeout,
+    DioException(response: != null) => ApiFailureKind.unavailable,
+    DioException() => ApiFailureKind.offline,
+    _ => ApiFailureKind.invalidResponse,
+  });
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final progress = ref.watch(tappoProgressProvider);
-    final muted = theme.textTheme.bodyMedium?.copyWith(
-      color: colors.onSurfaceVariant,
-    );
     Future<void> download() async {
       final toast = captureAppToast(context);
       final opened = await ref
@@ -36,62 +56,69 @@ class TappoCard extends ConsumerWidget {
     }
 
     final Widget body = switch (progress) {
-      AsyncData(value: final save?) => _Progress(save: save),
-      AsyncData() => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('这个账号还没有桌宠存档', style: muted),
-          const SizedBox(height: 14),
-          SizedBox(
-            height: 48,
-            child: FilledButton.icon(
-              onPressed: download,
-              icon: const Icon(AppIcons.download, size: 20),
-              label: Text(
-                '下载 AsoulTappo',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+      // A retry keeps the failure it is replacing, and shows as loading.
+      AsyncLoading() || AsyncError(isLoading: true) => const Padding(
+        padding: _inset,
+        child: AppLoading.box(height: 132),
+      ),
+      AsyncError(:final error) => AppError(
+        compact: true,
+        message: '桌宠进度暂时读不到',
+        detail: _failure(error).message,
+        onRetry: () => ref.invalidate(tappoProgressProvider),
+      ),
+      AsyncData(value: final save?) => Padding(
+        padding: _inset,
+        child: _Progress(save: save),
+      ),
+      _ => Padding(
+        padding: _inset,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '这个账号还没有桌宠存档',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
               ),
             ),
-          ),
-        ],
-      ),
-      AsyncError() => Row(
-        children: [
-          Expanded(child: Text('桌宠进度暂时读不到', style: muted)),
-          AppButton(
-            tonal: true,
-            onPressed: () => ref.invalidate(tappoProgressProvider),
-            child: const Text('重试'),
-          ),
-        ],
-      ),
-      _ => const Padding(
-        padding: EdgeInsets.symmetric(vertical: 12),
-        child: Center(child: AppLoading.inline(size: 22)),
+            const SizedBox(height: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: AppButton.withIcon(
+                primary: true,
+                onPressed: download,
+                icon: const Icon(AppIcons.download),
+                label: const Text('下载 AsoulTappo'),
+              ),
+            ),
+          ],
+        ),
       ),
     };
     return AppCard(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const ToneBadge(icon: AppIcons.companion, member: '贝拉'),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'AsoulTappo 桌宠',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+          Padding(
+            padding: const EdgeInsets.all(AppTokens.cardPadding),
+            child: Row(
+              children: [
+                const ToneBadge(icon: AppIcons.companion, member: '贝拉'),
+                const SizedBox(width: AppTokens.rowLeadingGap),
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      'AsoulTappo 桌宠',
+                      style: theme.textTheme.titleMedium,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 16),
           body,
         ],
       ),
@@ -111,7 +138,6 @@ class _Progress extends StatelessWidget {
       color: colors.onSurfaceVariant,
     );
     final value = theme.textTheme.titleMedium?.copyWith(
-      fontWeight: FontWeight.w700,
       fontFeatures: AppTheme.tabular,
     );
     Widget stat(String name, String number) => Expanded(
@@ -150,22 +176,23 @@ class _Progress extends StatelessWidget {
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
       children: [
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
           children: [
             stat('碎片', '${save.shards}'),
             stat('图鉴', '${save.owned} / ${save.items}'),
             stat('共鸣', '${save.draws} 次'),
           ],
         ),
-        const SizedBox(height: 16),
         meter(
           '大隐藏保底',
           save.legendaryPity,
           save.legendaryHard,
           AppTheme.dianaPink,
         ),
-        const SizedBox(height: 12),
         meter(
           '皮肤保底',
           save.skinPity,
