@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/platform/return_entry_service.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
-import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../application/handoff_providers.dart';
@@ -26,6 +26,10 @@ class ReturnEntryTile extends ConsumerStatefulWidget {
 }
 
 class _ReturnEntryTileState extends ConsumerState<ReturnEntryTile> {
+  /// Choices that did not take. A dragged thumb rests where it was let go
+  /// until its value changes, so each of these builds the switch anew.
+  int _declined = 0;
+
   @override
   void initState() {
     super.initState();
@@ -37,60 +41,43 @@ class _ReturnEntryTileState extends ConsumerState<ReturnEntryTile> {
     });
   }
 
+  Future<void> _toggle(bool value) async {
+    final controller = ref.read(returnEntryControllerProvider);
+    final failures = controller.storeFailures;
+    final changed = value
+        ? await controller.enable()
+        : await controller.disable();
+    if (changed || !mounted) return;
+    setState(() => _declined++);
+    // The listener has said so already.
+    if (controller.storeFailures != failures) return;
+    // enable() returns false both for a refusal and for a permission request
+    // still in flight; the permission screen's return settles the switch.
+    showAppToast(context, '请在系统设置里允许显示在其他应用上层，回来后会自动打开');
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen(
+      returnEntryControllerProvider.select((entry) => entry.storeFailures),
+      (_, _) => showAppToast(context, '悬浮返回球的开关没有保存，请稍后再试'),
+    );
     final controller = ref.watch(returnEntryControllerProvider);
     final capability = controller.capability;
     if (capability?.block == ReturnEntryBlock.unsupported) {
       return const SizedBox.shrink();
     }
     final tooOld = capability?.block == ReturnEntryBlock.osTooOld;
-    Future<void> toggle(bool value) async {
-      if (!value) {
-        controller.disable();
-        return;
-      }
-      final granted = await controller.enable();
-      if (granted || !context.mounted) return;
-      // enable() returns false both for a refusal and for a permission request
-      // still in flight; the permission screen's return settles the switch.
-      showAppToast(context, '请在系统设置里允许显示在其他应用上层，回来后会自动打开');
-    }
-
-    final theme = Theme.of(context);
-    return AppPressable(
-      onTap: tooOld ? null : () => toggle(!controller.enabled),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 54),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Row(
-            children: [
-              const ToneBadge(icon: AppIcons.returnOverlay, member: '贝拉'),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('悬浮返回球', style: theme.textTheme.bodyLarge),
-                    Text(
-                      tooOld ? '需要 Android 8.0 以上' : '看 B 站时点球回到刚才的列表',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              AppSwitch(
-                label: '悬浮返回球',
-                value: controller.enabled,
-                onChanged: tooOld ? null : toggle,
-              ),
-            ],
-          ),
-        ),
+    return AppRow(
+      leading: const ToneBadge(icon: AppIcons.returnOverlay, member: '贝拉'),
+      title: const Text('悬浮返回球'),
+      subtitle: Text(tooOld ? '需要 Android 8.0 以上' : '看 B 站时点球回到刚才的列表'),
+      onTap: tooOld ? null : () => _toggle(!controller.enabled),
+      trailing: AppSwitch(
+        key: ValueKey(_declined),
+        label: '悬浮返回球',
+        value: controller.enabled,
+        onChanged: tooOld ? null : _toggle,
       ),
     );
   }
