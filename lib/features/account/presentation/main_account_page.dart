@@ -261,7 +261,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         ),
         counterText: '',
         constraints: const BoxConstraints(minHeight: 52),
-        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+        contentPadding: const EdgeInsets.fromLTRB(0, 14, 12, 14),
         // 16 in and, with the decorator's own 4, 12 before the text.
         prefixIconConstraints: const BoxConstraints(),
         prefixIcon: Padding(
