@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/app_tokens.dart';
+import '../../../core/domain/content_identity.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_menu.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-
-import '../../../core/domain/content_identity.dart';
 import '../../calendar/application/calendar_providers.dart';
 import '../../handoff/application/handoff_coordinator.dart';
 import '../../handoff/application/handoff_providers.dart';
@@ -38,94 +37,84 @@ class UpdateCard extends ConsumerWidget {
   /// target so a return lands on the module the user actually left from.
   final ReturnTarget returnTo;
 
+  /// Where the words start, for the hairline between two entries.
+  static const dividerIndent = 68.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final controller = ref.watch(updateControllerProvider);
     final coordinator = ref.watch(handoffCoordinatorProvider);
     final unread = !event.read;
-    return LayoutBuilder(
-      builder: (context, constraints) => AppRow(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        leadingWidth: 40,
-        leading: _Badge(event: event, unread: unread),
-        title: Text(
-          event.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            fontWeight: unread ? FontWeight.w600 : FontWeight.normal,
-          ),
+    final isVideo = event.kind == UpdateKind.subscriptionVideo;
+    final readLabel = unread ? '标记已读' : '标记未读';
+    final readIcon = unread ? AppIcons.markRead : AppIcons.markUnread;
+    final fileLabel = event.archived ? '移回收件箱' : '归档';
+    final fileIcon = event.archived ? AppIcons.unarchive : AppIcons.archive;
+    void markRead() => controller.markRead([event.id], read: unread);
+    void file() => controller.archive([event.id], archived: !event.archived);
+    return AppRow(
+      leadingWidth: 40,
+      leading: _Badge(event: event, unread: unread),
+      title: Text(
+        event.title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodyLarge?.copyWith(
+          fontWeight: unread ? FontWeight.w600 : FontWeight.normal,
         ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            '${event.subtitle} · ${_when(context, event.occurredAt)}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        onTap: () => _open(context, ref),
-        trailing: constraints.maxWidth < AppTokens.compact
-            ? AppMenu(
-                tooltip: '更新操作',
-                items: [
-                  if (event.kind == UpdateKind.subscriptionVideo)
-                    AppMenuItem(
-                      label: '去 B 站看',
-                      enabled: !coordinator.busy,
-                      onSelected: () {
-                        if (context.mounted) _open(context, ref);
-                      },
-                    ),
-                  AppMenuItem(
-                    label: unread ? '标记已读' : '标记未读',
-                    onSelected: () =>
-                        controller.markRead([event.id], read: unread),
-                  ),
-                  AppMenuItem(
-                    label: event.archived ? '移回收件箱' : '归档',
-                    onSelected: () => controller.archive([
-                      event.id,
-                    ], archived: !event.archived),
-                  ),
-                ],
-              )
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (event.kind == UpdateKind.subscriptionVideo)
-                    AppButton.icon(
-                      tooltip: '去 B 站看',
-                      // One handoff at a time, matching every other video entry.
-                      onPressed: coordinator.busy
-                          ? null
-                          : () => _open(context, ref),
-                      icon: const Icon(AppIcons.play),
-                    ),
-                  AppButton.icon(
-                    tooltip: unread ? '标记已读' : '标记未读',
-                    onPressed: () =>
-                        controller.markRead([event.id], read: unread),
-                    icon: Icon(
-                      unread ? AppIcons.markRead : AppIcons.markUnread,
-                    ),
-                  ),
-                  AppButton.icon(
-                    tooltip: event.archived ? '移回收件箱' : '归档',
-                    onPressed: () => controller.archive([
-                      event.id,
-                    ], archived: !event.archived),
-                    icon: Icon(
-                      event.archived ? AppIcons.unarchive : AppIcons.archive,
-                    ),
-                  ),
-                ],
-              ),
       ),
+      subtitle: Text(
+        '${event.subtitle} · ${_when(context, event.occurredAt)}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      onTap: () => _open(context, ref),
+      trailing: MediaQuery.sizeOf(context).width < AppTokens.compact
+          ? AppMenu(
+              tooltip: '更新操作',
+              items: [
+                if (isVideo)
+                  AppMenuItem(
+                    icon: AppIcons.play,
+                    label: '去 B 站看',
+                    enabled: !coordinator.busy,
+                    onSelected: () {
+                      if (context.mounted) _open(context, ref);
+                    },
+                  ),
+                AppMenuItem(
+                  icon: readIcon,
+                  label: readLabel,
+                  onSelected: markRead,
+                ),
+                AppMenuItem(icon: fileIcon, label: fileLabel, onSelected: file),
+              ],
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isVideo)
+                  AppButton.icon(
+                    tooltip: '去 B 站看',
+                    // One handoff at a time, matching every other video entry.
+                    onPressed: coordinator.busy
+                        ? null
+                        : () => _open(context, ref),
+                    icon: const Icon(AppIcons.play),
+                  ),
+                AppButton.icon(
+                  tooltip: readLabel,
+                  onPressed: markRead,
+                  icon: Icon(readIcon),
+                ),
+                AppButton.icon(
+                  tooltip: fileLabel,
+                  onPressed: file,
+                  icon: Icon(fileIcon),
+                ),
+              ],
+            ),
     );
   }
 

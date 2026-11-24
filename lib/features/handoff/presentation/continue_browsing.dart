@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
-import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../../content/domain/community_video_repository.dart';
 import '../../content/domain/dynamic_repository.dart';
@@ -104,68 +104,50 @@ class ContinueBrowsingRow extends ConsumerWidget {
         final route = snapshot == null ? null : browseRoute(snapshot.channel);
         if (snapshot == null || route == null) return const SizedBox.shrink();
         final theme = Theme.of(context);
-        final colors = theme.colorScheme;
         final where = describeBrowse(snapshot).join(' · ');
         return Padding(
           padding: const EdgeInsets.only(top: AppTokens.itemGap),
-          child: AppCard(
-            padding: EdgeInsets.zero,
-            child: AppPressable(
-              radius: AppTokens.cardRadius,
-              onTap: () {
-                final request = handoff.resumeBrowsing();
-                if (request == null) return;
-                context.go(route);
-                // The feed claims the request when it is built (or at once,
-                // if it is). Should it never be built, the request is
-                // withdrawn rather than kept for a later visit; the id means
-                // this can only ever withdraw this request.
-                Timer(_claimWindow, () => handoff.cancelBrowseRestore(request));
-              },
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
-                child: Row(
-                  children: [
-                    const ToneBadge(icon: AppIcons.history, member: '嘉然'),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        label: '继续挑选：$where',
-                        excludeSemantics: true,
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text: '继续挑选  ',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: colors.onSurface,
-                                ),
-                              ),
-                              TextSpan(
-                                text: where,
-                                style: TextStyle(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium,
-                        ),
+          child: AppSection(
+            children: [
+              AppRow(
+                leading: const ToneBadge(icon: AppIcons.history, member: '嘉然'),
+                title: Semantics(
+                  button: true,
+                  label: '继续挑选：$where',
+                  excludeSemantics: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('继续挑选'),
+                      Text(
+                        where,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
                       ),
-                    ),
-                    AppButton.icon(
-                      tooltip: '不再显示继续挑选',
-                      onPressed: handoff.forgetBrowsing,
-                      icon: const Icon(AppIcons.close, size: 18),
-                    ),
-                  ],
+                    ],
+                  ),
+                ),
+                onTap: () {
+                  final request = handoff.resumeBrowsing();
+                  if (request == null) return;
+                  context.go(route);
+                  // The feed claims the request when it is built (or at once,
+                  // if it is). Should it never be built, the request is
+                  // withdrawn rather than kept for a later visit; the id means
+                  // this can only ever withdraw this request.
+                  Timer(
+                    _claimWindow,
+                    () => handoff.cancelBrowseRestore(request),
+                  );
+                },
+                trailing: AppButton.icon(
+                  tooltip: '不再显示继续挑选',
+                  onPressed: handoff.forgetBrowsing,
+                  icon: const Icon(AppIcons.close, size: 18),
                 ),
               ),
-            ),
+            ],
           ),
         );
       },
