@@ -21,8 +21,7 @@ class CalendarReminderSettings extends ConsumerWidget {
         state.ready && (!state.permission || !state.exactPermission);
     // The caller's card holds one column; every row starts its words past a
     // 24 icon, and so do the hairlines and what stands under a row.
-    final wordsStart =
-        AppTokens.rowInset.left + 24 + AppTokens.rowLeadingGap;
+    final wordsStart = AppTokens.rowInset.left + 24 + AppTokens.rowLeadingGap;
     final line = Divider(indent: wordsStart);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

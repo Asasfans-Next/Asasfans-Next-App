@@ -33,6 +33,11 @@ class CalendarFollowsPage extends ConsumerStatefulWidget {
 }
 
 class _CalendarFollowsPageState extends ConsumerState<CalendarFollowsPage> {
+  static const _starBarWidth = 4.0;
+
+  /// Past the members' bar, where a starred entry's words start.
+  static const _starTextStart = 16 + _starBarWidth + AppTokens.rowLeadingGap;
+
   bool _refreshing = false;
   final _changingMembers = <String>{};
 
@@ -251,9 +256,4 @@ class _CalendarFollowsPageState extends ConsumerState<CalendarFollowsPage> {
       ),
     );
   }
-
-  static const _starBarWidth = 4.0;
-
-  /// Past the members' bar, where a starred entry's words start.
-  static const _starTextStart = 16 + _starBarWidth + AppTokens.rowLeadingGap;
 }

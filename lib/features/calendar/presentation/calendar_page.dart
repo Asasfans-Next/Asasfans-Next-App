@@ -269,17 +269,18 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
                             following: _following,
                             isFollowed: isFollowed,
                             onFollowing: setFollowing,
-                            events: [
-                              for (final event
-                                  in snapshot.valueOrNull?.events ??
-                                      const <CalendarEvent>[])
-                                if (_startsIn(month, event)) event,
-                            ],
+                            events: switch (snapshot.valueOrNull) {
+                              null => null,
+                              final data => [
+                                for (final event in data.events)
+                                  if (_startsIn(month, event)) event,
+                              ],
+                            },
                             filter: _filter,
                             members: _members,
                             onFilter: setFilter,
                             onMember: toggleMember,
-                            onReset: reset,
+                            onReset: filtered ? reset : null,
                           ),
                         ],
                       ),
@@ -380,10 +381,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
                                   remove: () => setFilter(CalendarFilter.all),
                                 ),
                               for (final name in _members)
-                                (
-                                  label: name,
-                                  remove: () => toggleMember(name),
-                                ),
+                                (label: name, remove: () => toggleMember(name)),
                             ],
                           ),
                   ),
@@ -549,25 +547,27 @@ class _MonthOverview extends StatelessWidget {
   final bool Function(CalendarEvent) isFollowed;
   final ValueChanged<bool> onFollowing;
 
-  /// The month's events that are going ahead, whatever the filters.
-  final List<CalendarEvent> events;
+  /// The month's events that are going ahead, whatever the filters; null
+  /// until the month is read, when there is nothing to count.
+  final List<CalendarEvent>? events;
   final CalendarFilter filter;
   final Set<String> members;
   final ValueChanged<CalendarFilter> onFilter;
   final ValueChanged<String> onMember;
-  final VoidCallback onReset;
+
+  /// Null while nothing is narrowed.
+  final VoidCallback? onReset;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final ofKind = events
-        .where(
-          (event) =>
-              CalendarAgenda.visible(event, filter: filter) &&
-              (!following || isFollowed(event)),
-        )
-        .toList();
+    final ofKind = [
+      for (final event in events ?? const <CalendarEvent>[])
+        if (CalendarAgenda.visible(event, filter: filter) &&
+            (!following || isFollowed(event)))
+          event,
+    ];
     final shown = ofKind
         .where((event) => CalendarAgenda.visible(event, members: members))
         .length;
@@ -578,64 +578,76 @@ class _MonthOverview extends StatelessWidget {
             .length,
     };
     final most = counts.values.fold(1, math.max);
-    final filtered =
-        following || filter != CalendarFilter.all || members.isNotEmpty;
     return AppCard(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      padding: const EdgeInsets.symmetric(vertical: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text.rich(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text.rich(
                   TextSpan(
-                    children: [
-                      const TextSpan(text: '本月 '),
-                      TextSpan(
-                        text: '$shown',
-                        style: TextStyle(
-                          color: colors.primary,
-                          fontFeatures: AppTheme.tabular,
-                        ),
-                      ),
-                      TextSpan(text: filtered ? ' 场符合筛选' : ' 场安排'),
-                    ],
+                    children: events == null
+                        ? const [TextSpan(text: '本月安排')]
+                        : [
+                            const TextSpan(text: '本月 '),
+                            TextSpan(
+                              text: '$shown',
+                              style: TextStyle(
+                                color: colors.primary,
+                                fontFeatures: AppTheme.tabular,
+                              ),
+                            ),
+                            TextSpan(text: onReset != null ? ' 场符合筛选' : ' 场安排'),
+                          ],
                   ),
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
-              if (filtered)
-                AppButton(onPressed: onReset, child: const Text('重置')),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: AppChoice(
-              selected: following,
-              onSelected: onFollowing,
-              avatar: Icon(following ? AppIcons.followOn : AppIcons.follow),
-              label: const Text('只看关注'),
+                const SizedBox(height: 12),
+                AppSegments<CalendarFilter>(
+                  values: CalendarFilter.values,
+                  labelOf: (value) => value.label,
+                  selected: filter,
+                  onChanged: onFilter,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    AppChoice(
+                      selected: following,
+                      onSelected: onFollowing,
+                      avatar: Icon(
+                        following ? AppIcons.followOn : AppIcons.follow,
+                      ),
+                      label: const Text('只看关注'),
+                    ),
+                    if (onReset != null)
+                      AppButton(onPressed: onReset, child: const Text('重置')),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          AppSegments<CalendarFilter>(
-            values: CalendarFilter.values,
-            labelOf: (value) => value.label,
-            selected: filter,
-            onChanged: onFilter,
-          ),
-          const SizedBox(height: 10),
+          // Their words start where the rest of the card's do; the wash of
+          // a chosen one runs 8 past them.
           for (final MapEntry(key: name, value: count) in counts.entries)
-            _MemberShare(
-              name: name,
-              count: count,
-              share: count / most,
-              selected: members.contains(name),
-              onTap: () => onMember(name),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: _MemberShare(
+                name: name,
+                count: events == null ? null : count,
+                share: count / most,
+                selected: members.contains(name),
+                onTap: () => onMember(name),
+              ),
             ),
         ],
       ),
@@ -654,7 +666,9 @@ class _MemberShare extends StatelessWidget {
     required this.onTap,
   });
   final String name;
-  final int count;
+
+  /// Null until the month is read.
+  final int? count;
   final double share;
   final bool selected;
   final VoidCallback onTap;
@@ -667,7 +681,7 @@ class _MemberShare extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: '$name，本月 $count 场',
+      label: count == null ? name : '$name，本月 $count 场',
       onTap: onTap,
       excludeSemantics: true,
       child: AppPressable(
@@ -725,7 +739,7 @@ class _MemberShare extends StatelessWidget {
                   SizedBox(
                     width: 32,
                     child: Text(
-                      '$count',
+                      count == null ? '' : '$count',
                       textAlign: TextAlign.end,
                       style: theme.textTheme.labelLarge?.copyWith(
                         fontFeatures: AppTheme.tabular,
@@ -773,8 +787,7 @@ class _MonthPager extends StatelessWidget {
   final ValueChanged<DateTime> onSelect;
   final ValueChanged<DateTime> onTurn;
 
-  static DateTime _monthAt(int page) =>
-      DateTime.utc(page ~/ 12, page % 12 + 1);
+  static DateTime _monthAt(int page) => DateTime.utc(page ~/ 12, page % 12 + 1);
 
   @override
   Widget build(BuildContext context) {
@@ -925,9 +938,7 @@ class _WeekDays extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // A month is read with a week either side, so its own weeks are whole.
     final events = ref
-        .watch(
-          monthEventsProvider(DateTime.utc(selected.year, selected.month)),
-        )
+        .watch(monthEventsProvider(DateTime.utc(selected.year, selected.month)))
         .valueOrNull
         ?.events;
     return Padding(

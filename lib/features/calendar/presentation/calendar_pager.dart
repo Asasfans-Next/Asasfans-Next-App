@@ -94,6 +94,8 @@ class _CalendarPagerState extends State<CalendarPager>
       builder: (context, constraints) {
         _width = constraints.maxWidth;
         return GestureDetector(
+          // Days outside the month are empty, and pulled like the rest.
+          behavior: HitTestBehavior.opaque,
           onHorizontalDragStart: (_) => _shift.stop(),
           onHorizontalDragUpdate: _drag,
           onHorizontalDragEnd: _letGo,

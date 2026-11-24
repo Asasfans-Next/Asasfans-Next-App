@@ -400,7 +400,10 @@ class CalendarAgendaCard extends StatelessWidget {
         for (final row in rows)
           Padding(
             // The highlight and the press sit inside the card's edge.
-            padding: const EdgeInsets.symmetric(horizontal: _inset, vertical: 4),
+            padding: const EdgeInsets.symmetric(
+              horizontal: _inset,
+              vertical: 4,
+            ),
             child: row,
           ),
       ],
