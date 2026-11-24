@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 
+import '../../../core/network/api_failure.dart';
+
 /// The AsoulTappo save linked to a main-site account, as its server reports.
 class TappoProgress {
   const TappoProgress({
@@ -33,6 +35,20 @@ class TappoApi {
   /// The main site's download page, which also serves the installer from
   /// China; GitHub is one of its sources.
   static final downloads = Uri.parse('https://len5010.top/download?app=tappo');
+
+  /// This server is read without the app's own API client, so its errors
+  /// arrive as the transport raised them.
+  static ApiFailure failureOf(Object error) => ApiFailure(switch (error) {
+    DioException(
+      type: DioExceptionType.connectionTimeout ||
+          DioExceptionType.sendTimeout ||
+          DioExceptionType.receiveTimeout,
+    ) =>
+      ApiFailureKind.timeout,
+    DioException(response: != null) => ApiFailureKind.unavailable,
+    DioException() => ApiFailureKind.offline,
+    _ => ApiFailureKind.invalidResponse,
+  });
 
   Future<Map<String, dynamic>> _get(String path, String token) async {
     final response = await dio.get<Map<String, dynamic>>(

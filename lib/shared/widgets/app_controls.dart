@@ -496,14 +496,28 @@ class _AppSegmentsState<T> extends State<AppSegments<T>>
     if (targetIndex != _dragIndex) {
       unawaited(AppHaptics.selection(context));
     }
-    unawaited(
-      _thumbController.springTo(
-        context,
-        count <= 1 ? 0 : targetIndex / (count - 1),
-        spring: AppSprings.snappy,
-        velocity: normVel,
-      ),
-    );
+    _thumbController
+        .springTo(
+          context,
+          count <= 1 ? 0 : targetIndex / (count - 1),
+          spring: AppSprings.snappy,
+          velocity: normVel,
+        )
+        .whenCompleteOrCancel(() {
+          // The choice was not taken: back to the one that is.
+          if (!mounted ||
+              _dragging ||
+              widget.values.indexOf(widget.selected) == targetIndex) {
+            return;
+          }
+          unawaited(
+            _thumbController.springTo(
+              context,
+              _fractionFor(widget.selected),
+              spring: AppSprings.snappy,
+            ),
+          );
+        });
     unawaited(_dragController.springTo(context, 0, spring: AppSprings.snappy));
     final chosen = widget.values[targetIndex];
     if (chosen != widget.selected) {
@@ -1003,14 +1017,25 @@ class _CapsuleAppSwitchState extends State<_CapsuleAppSwitch>
           if (nextValue != _dragSide) {
             unawaited(AppHaptics.selection(context));
           }
-          unawaited(
-            _position.springTo(
-              context,
-              nextValue ? 1 : 0,
-              spring: AppSprings.snappy,
-              velocity: signedVel / 24,
-            ),
-          );
+          _position
+              .springTo(
+                context,
+                nextValue ? 1 : 0,
+                spring: AppSprings.snappy,
+                velocity: signedVel / 24,
+              )
+              .whenCompleteOrCancel(() {
+                // The choice was not taken (a failed write, a refusal):
+                // back to what is stored.
+                if (!mounted || _dragging || widget.value == nextValue) return;
+                unawaited(
+                  _position.springTo(
+                    context,
+                    widget.value ? 1 : 0,
+                    spring: AppSprings.snappy,
+                  ),
+                );
+              });
           if (nextValue != widget.value) {
             widget.onChanged?.call(nextValue);
           }

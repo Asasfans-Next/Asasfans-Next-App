@@ -31,6 +31,7 @@ import '../../library/domain/library_models.dart';
 import '../../library/domain/library_page.dart';
 import '../../library/presentation/saved_content_page.dart';
 import '../../handoff/presentation/return_entry_tile.dart';
+import '../../preferences/presentation/image_cache_row.dart';
 import '../../preferences/presentation/preferences_controls.dart';
 import '../../account/application/account_providers.dart';
 import '../../account/presentation/local_login_cleanup_tile.dart';
@@ -613,6 +614,7 @@ class SettingsPage extends StatelessWidget {
                 header: '其他',
                 dividerIndent: _textStart,
                 children: [
+                  const ImageCacheRow(),
                   AppRow(
                     leading: const Icon(AppIcons.info),
                     title: const Text('免责声明'),

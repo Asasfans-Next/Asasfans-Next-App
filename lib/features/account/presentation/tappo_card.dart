@@ -1,11 +1,9 @@
-import 'package:dio/dio.dart' show DioException, DioExceptionType;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
-import '../../../core/network/api_failure.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_states.dart';
@@ -25,20 +23,6 @@ class TappoCard extends ConsumerWidget {
     AppTokens.cardPadding,
     AppTokens.cardPadding,
   );
-
-  /// The pet's server is read without the app's own API client, so its errors
-  /// arrive as the transport raised them.
-  static ApiFailure _failure(Object error) => ApiFailure(switch (error) {
-    DioException(
-      type: DioExceptionType.connectionTimeout ||
-          DioExceptionType.sendTimeout ||
-          DioExceptionType.receiveTimeout,
-    ) =>
-      ApiFailureKind.timeout,
-    DioException(response: != null) => ApiFailureKind.unavailable,
-    DioException() => ApiFailureKind.offline,
-    _ => ApiFailureKind.invalidResponse,
-  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -64,7 +48,7 @@ class TappoCard extends ConsumerWidget {
       AsyncError(:final error) => AppError(
         compact: true,
         message: '桌宠进度暂时读不到',
-        detail: _failure(error).message,
+        detail: TappoApi.failureOf(error).message,
         onRetry: () => ref.invalidate(tappoProgressProvider),
       ),
       AsyncData(value: final save?) => Padding(
