@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_list.dart';
@@ -16,6 +17,12 @@ class CalendarReminderSettings extends ConsumerWidget {
     final state = ref.watch(calendarReminderControllerProvider);
     final controller = ref.read(calendarReminderControllerProvider.notifier);
     final editable = state.ready && !state.busy;
+    final blocked =
+        state.ready && (!state.permission || !state.exactPermission);
+    // The caller's card holds one column; every row starts its words past a
+    // 24 icon, and so do the hairlines and what stands under a row.
+    final wordsStart = AppTokens.rowInset.left + 24 + AppTokens.rowLeadingGap;
+    final line = Divider(indent: wordsStart);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -36,7 +43,11 @@ class CalendarReminderSettings extends ConsumerWidget {
           ),
         ),
         if (state.preferences.enabled) ...[
-          const AppRow(title: Text('提前多久')),
+          line,
+          const AppRow(
+            leading: Icon(AppIcons.scheduleTime),
+            title: Text('提前多久'),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: AppSegments<int>(
@@ -48,39 +59,51 @@ class CalendarReminderSettings extends ConsumerWidget {
                   : null,
             ),
           ),
-          if (state.ready && (!state.permission || !state.exactPermission))
+          if (blocked) ...[
+            line,
             AppRow(
+              leading: const Icon(AppIcons.warning),
               title: Text(!state.permission ? '通知未开启' : '精确定时权限未开启'),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(wordsStart, 0, 16, 12),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  if (!state.permission)
-                    AppButton(
-                      onPressed: () => ref
-                          .read(calendarReminderServiceProvider)
-                          .openSettings(),
-                      child: const Text('系统设置'),
-                    ),
                   AppButton(
                     primary: true,
                     onPressed: state.busy ? null : controller.requestPermission,
                     child: const Text('开启'),
                   ),
+                  if (!state.permission)
+                    AppButton(
+                      tonal: true,
+                      onPressed: () => ref
+                          .read(calendarReminderServiceProvider)
+                          .openSettings(),
+                      child: const Text('系统设置'),
+                    ),
                 ],
               ),
             ),
+          ],
         ],
-        if (state.failure != null)
+        if (state.failure case final failure?) ...[
+          line,
           AppRow(
+            leading: const Icon(AppIcons.error),
             title: Text(
-              state.failure!,
+              failure,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
             trailing: AppButton(
+              tonal: true,
               onPressed: controller.synchronize,
               child: const Text('重试'),
             ),
           ),
+        ],
       ],
     );
   }

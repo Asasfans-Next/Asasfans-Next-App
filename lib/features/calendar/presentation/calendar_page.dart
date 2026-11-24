@@ -1,40 +1,37 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-
-import '../../../shared/widgets/app_controls.dart';
-import '../../../shared/widgets/member_tone.dart';
-import '../../../app/theme/app_theme.dart';
-
-import '../../../shared/theme/app_icons.dart';
-import '../../../shared/widgets/app_page_bar.dart';
-import '../../../shared/widgets/page_heading.dart';
-import '../../../app/theme/app_tokens.dart';
-import '../../../shared/widgets/app_motion.dart';
-import '../../../shared/widgets/app_pressable.dart';
-import '../../../shared/widgets/app_states.dart';
-import '../../../shared/widgets/app_toast.dart';
-import '../../../shared/widgets/horizontal_choices.dart';
-import '../../../shared/widgets/query_summary.dart';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../shared/widgets/resume_when_visible.dart';
-
+import '../../../app/providers.dart';
+import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/app_tokens.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../core/time/calendar_time.dart';
 import '../../../core/time/local_date_provider.dart';
-import '../../../shared/widgets/retry_button.dart';
-import '../application/calendar_providers.dart';
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_list.dart';
+import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/feed_scroll_view.dart';
+import '../../../shared/widgets/member_tone.dart';
+import '../../../shared/widgets/page_heading.dart';
+import '../../../shared/widgets/query_summary.dart';
+import '../../../shared/widgets/resume_when_visible.dart';
+import '../../music/application/music_providers.dart';
+import '../../music/domain/music_track.dart';
+import '../../music/presentation/music_widgets.dart';
 import '../application/calendar_follow_selection.dart';
-import '../../../app/providers.dart';
+import '../application/calendar_providers.dart';
 import '../domain/calendar_agenda.dart';
 import '../domain/calendar_event.dart';
 import '../domain/event_classifier.dart';
 import 'calendar_event_widgets.dart';
-import '../../music/application/music_providers.dart';
-import '../../music/domain/music_track.dart';
-import '../../music/presentation/music_widgets.dart';
+import 'calendar_pager.dart';
 
 export '../domain/calendar_agenda.dart' show CalendarFilter;
 
@@ -56,6 +53,10 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
   bool _monthExpanded = false;
   bool _refreshing = false;
 
+  /// Whether the dates have been touched: from then on the months either
+  /// side are read ahead, so a turn lands on days already drawn.
+  bool _handled = false;
+
   // The repository's TTL, ETag/304 and single-flight decide whether this
   // touches the network; a hidden calendar need not ask at all.
   @override
@@ -67,6 +68,15 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
       day.year,
       day.month,
     );
+  }
+
+  /// Another month keeps the day asked for, so the 31st is back after a
+  /// shorter month. A selection that followed today stays on its day, or
+  /// the month being read would move with midnight.
+  void _turn(DateTime month) {
+    final picked = ref.read(selectedCalendarDayProvider.notifier);
+    picked.state ??= ref.read(localDateProvider);
+    ref.read(visibleMonthProvider.notifier).state = month;
   }
 
   void _today() {
@@ -96,11 +106,20 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
   Widget build(BuildContext context) {
     final month = ref.watch(visibleMonthProvider);
     final today = ref.watch(localDateProvider);
+    final now = ref.watch(currentTimeProvider)();
     final selected = CalendarTime.selectDayInMonth(
       month,
       ref.watch(selectedCalendarDayProvider) ?? today,
     );
     final snapshot = ref.watch(monthEventsProvider(month));
+    if (_handled) {
+      for (final delta in const [-1, 1]) {
+        ref.listen(
+          monthEventsProvider(DateTime.utc(month.year, month.month + delta)),
+          (_, _) {},
+        );
+      }
+    }
     ref.listen(localDateProvider, (previous, next) {
       if (previous != null &&
           ref.read(selectedCalendarDayProvider) == null &&
@@ -114,35 +133,12 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
     });
     final follows = ref.watch(calendarFollowSelectionProvider).valueOrNull;
     final source = ref.watch(appEnvironmentProvider).calendarUrl;
-    final events = (snapshot.valueOrNull?.events ?? const <CalendarEvent>[])
-        .where(
-          (event) =>
-              CalendarAgenda.visible(
-                event,
-                filter: _filter,
-                members: _members,
-              ) &&
-              (!_following || (follows?.contains(event, source) ?? false)),
-        )
-        .toList();
-    final byDay = CalendarAgenda.group(
-      events,
-      from: month,
-      until: DateTime.utc(month.year, month.month + 1),
-    );
+    bool isFollowed(CalendarEvent event) =>
+        follows?.contains(event, source) ?? false;
+    bool shows(CalendarEvent event) =>
+        CalendarAgenda.visible(event, filter: _filter, members: _members) &&
+        (!_following || isFollowed(event));
 
-    Widget monthHeader({bool collapsible = false}) => _MonthHeader(
-      month: month,
-      expanded: _monthExpanded,
-      collapsible: collapsible,
-      onToggle: () => setState(() => _monthExpanded = !_monthExpanded),
-      onChange: (delta) => _select(
-        CalendarTime.selectDayInMonth(
-          DateTime.utc(month.year, month.month + delta),
-          selected,
-        ),
-      ),
-    );
     final filtered =
         _following || _filter != CalendarFilter.all || _members.isNotEmpty;
     void reset() => setState(() {
@@ -155,263 +151,257 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
           ? ({..._members}..remove(value))
           : {..._members, value},
     );
-    Widget filters() => _CalendarFilters(
-      following: _following,
-      onFollowing: (value) => setState(() => _following = value),
-      filter: _filter,
-      members: _members,
-      onFilter: (value) => setState(() => _filter = value),
-      onMember: toggleMember,
-      onReset: reset,
-    );
-    Widget agenda({required bool scrollable, bool segments = true}) => _Agenda(
-      key: ValueKey('calendar-agenda-$scrollable'),
-      day: selected,
-      today: today,
-      now: ref.watch(currentTimeProvider)(),
-      week: _week,
-      segments: segments,
-      onWeek: (value) => setState(() => _week = value),
-      snapshot: snapshot,
-      events: events,
-      scrollable: scrollable,
-      filtered: filtered,
-      onRetry: () => _refresh(month),
-    );
-    final heading = RootHeading(
-      title: '日历',
-      actions: [
-        AppButton.icon(
-          tooltip: '回到今天',
-          onPressed: _today,
-          icon: const Icon(AppIcons.jumpToday),
-        ),
-        AppButton.icon(
-          tooltip: '刷新',
-          onPressed: _refreshing ? null : () => _refresh(month),
-          icon: const Icon(AppIcons.refresh),
-        ),
-      ],
-    );
-    final top = MediaQuery.paddingOf(context).top + 16;
-    return Scaffold(
-      // The shell's backdrop shows through the main pages.
-      backgroundColor: Colors.transparent,
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth >= AppTokens.expanded) {
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: (constraints.maxWidth * .32).clamp(300, 340),
-                  child: ListView(
-                    key: const ValueKey('calendar-sidebar'),
-                    padding: EdgeInsets.fromLTRB(
-                      12,
-                      top,
-                      12,
-                      MediaQuery.paddingOf(context).bottom + 24,
-                    ),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(left: 12, bottom: 16),
-                        child: heading,
-                      ),
-                      AppCard(
-                        padding: const EdgeInsets.fromLTRB(0, 12, 0, 12),
-                        child: Column(
-                          children: [
-                            monthHeader(),
-                            _MonthGrid(
-                              month: month,
-                              selected: selected,
-                              today: today,
-                              byDay: byDay,
-                              onSelect: _select,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _MonthOverview(
-                        following: _following,
-                        isFollowed: (event) =>
-                            follows?.contains(event, source) ?? false,
-                        onFollowing: (value) =>
-                            setState(() => _following = value),
-                        events: (snapshot.valueOrNull?.events ?? const [])
-                            .where((event) {
-                              final start = CalendarTime.dayOf(
-                                event.start,
-                                allDay: event.allDay,
-                              );
-                              return !event.isCancelled &&
-                                  start.year == month.year &&
-                                  start.month == month.month;
-                            })
-                            .toList(),
-                        filter: _filter,
-                        members: _members,
-                        onFilter: (value) => setState(() => _filter = value),
-                        onMember: toggleMember,
-                        onReset: reset,
-                      ),
-                    ],
-                  ),
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    // A reading column: an event's time, title and kind
-                    // stay together however wide the window.
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 640),
-                      child: agenda(scrollable: true),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          }
-          return ListView(
-            key: const ValueKey('calendar-compact'),
-            padding: EdgeInsets.fromLTRB(
-              0,
-              top,
-              0,
-              MediaQuery.paddingOf(context).bottom + 24,
-            ),
+    void setFollowing(bool value) => setState(() => _following = value);
+    void setFilter(CalendarFilter value) => setState(() => _filter = value);
+
+    // The days live in one card: the month's name and its turns over the
+    // grid, or over this week's strip.
+    Widget dates({required bool collapsible}) {
+      final expanded = !collapsible || _monthExpanded;
+      return Listener(
+        onPointerDown: (_) {
+          if (!_handled) setState(() => _handled = true);
+        },
+        child: AppCard(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
             children: [
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: AppTokens.gutter(constraints.maxWidth),
-                ),
-                child: heading,
-              ),
-              const SizedBox(height: 16),
-              // The month or the week, as one card the dates live in.
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: AppTokens.gutter(constraints.maxWidth),
-                ),
-                child: AppCard(
-                  padding: const EdgeInsets.fromLTRB(0, 12, 0, 12),
-                  child: Column(
-                    children: [
-                      monthHeader(collapsible: true),
-                      AnimatedSize(
-                        duration: appMotion(context, AppTokens.controlMotion),
-                        curve: AppCurves.standard,
-                        alignment: Alignment.topCenter,
-                        child: _monthExpanded
-                            ? _MonthGrid(
-                                month: month,
-                                selected: selected,
-                                today: today,
-                                byDay: byDay,
-                                onSelect: _select,
-                              )
-                            : Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                ),
-                                child: CalendarWeekStrip(
-                                  selected: selected,
-                                  today: today,
-                                  events: events,
-                                  onSelect: _select,
-                                ),
-                              ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              // One row of controls under the dates: day or week, and the
-              // less used type and member choices folded behind 筛选.
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: AppTokens.gutter(constraints.maxWidth),
-                ),
-                // Large text wraps the button under the switch rather than
-                // squeezing either.
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 240),
-                      child: _DayOrWeek(
-                        week: _week,
-                        onWeek: (value) => setState(() => _week = value),
-                      ),
-                    ),
-                    AppButton.withIcon(
-                      tooltip: _filtersOpen ? '收起筛选' : '按类型或成员筛选',
-                      selected: _filtersOpen || filtered,
-                      onPressed: () =>
-                          setState(() => _filtersOpen = !_filtersOpen),
-                      icon: const Icon(AppIcons.filter, size: 18),
-                      label: Text(
-                        filtered
-                            ? '筛选 ${(_following ? 1 : 0) + (_filter != CalendarFilter.all ? 1 : 0) + _members.length}'
-                            : '筛选',
-                      ),
-                    ),
-                  ],
-                ),
+              _MonthHeader(
+                month: month,
+                expanded: _monthExpanded,
+                collapsible: collapsible,
+                onToggle: () =>
+                    setState(() => _monthExpanded = !_monthExpanded),
+                onChange: (delta) =>
+                    _turn(DateTime.utc(month.year, month.month + delta)),
               ),
               AnimatedSize(
                 duration: appMotion(context, AppTokens.controlMotion),
                 curve: AppCurves.standard,
                 alignment: Alignment.topCenter,
-                child: _filtersOpen
-                    ? Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: filters(),
+                child: expanded
+                    ? _MonthPager(
+                        month: month,
+                        selected: selected,
+                        today: today,
+                        shows: shows,
+                        onSelect: _select,
+                        onTurn: _turn,
                       )
-                    : QuerySummary(
-                        padding: EdgeInsets.fromLTRB(
-                          AppTokens.gutter(constraints.maxWidth),
-                          4,
-                          AppTokens.gutter(constraints.maxWidth) - 8,
-                          0,
-                        ),
-                        clearTooltip: '清除日历筛选',
-                        onClear: reset,
-                        applied: [
-                          if (_following)
-                            (
-                              label: '只看关注',
-                              remove: () => setState(() => _following = false),
-                            ),
-                          if (_filter != CalendarFilter.all)
-                            (
-                              label: _filter.label,
-                              remove: () =>
-                                  setState(() => _filter = CalendarFilter.all),
-                            ),
-                          for (final name in _members)
-                            (
-                              label: name,
-                              remove: () => setState(
-                                () => _members = {..._members}..remove(name),
-                              ),
-                            ),
-                        ],
+                    : _WeekPager(
+                        selected: selected,
+                        today: today,
+                        shows: shows,
+                        onSelect: _select,
                       ),
               ),
-              const SizedBox(height: 12),
-              agenda(scrollable: false, segments: false),
             ],
-          );
-        },
-      ),
+          ),
+        ),
+      );
+    }
+
+    Widget agenda({required bool scrollable}) => _Agenda(
+      key: ValueKey('calendar-agenda-$scrollable'),
+      day: selected,
+      today: today,
+      now: now,
+      week: _week,
+      onWeek: (value) => setState(() => _week = value),
+      snapshot: snapshot,
+      shows: shows,
+      scrollable: scrollable,
+      onReset: filtered ? reset : null,
+      onRetry: () => _refresh(month),
     );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= AppTokens.expanded;
+        final gutter = AppTokens.gutter(constraints.maxWidth);
+        return Scaffold(
+          // The shell's backdrop shows through the main pages.
+          backgroundColor: Colors.transparent,
+          extendBodyBehindAppBar: true,
+          appBar: AppPageBar.root(
+            // Beside the agenda the heading keeps its place in the sidebar.
+            title: wide ? const SizedBox.shrink() : const Text('日历'),
+            floatingGlass: true,
+            actions: [
+              AppButton.withIcon(
+                tooltip: '回到今天',
+                onPressed: selected == today ? null : _today,
+                icon: const Icon(AppIcons.jumpToday),
+                label: const Text('今天'),
+              ),
+              AppButton.icon(
+                tooltip: '刷新',
+                onPressed: _refreshing ? null : () => _refresh(month),
+                icon: _refreshing
+                    ? const AppLoading.inline(size: 20)
+                    : const Icon(AppIcons.refresh),
+              ),
+            ],
+          ),
+          body: Builder(
+            builder: (context) {
+              final insets = pageInsets(context);
+              if (wide) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: (constraints.maxWidth * .32).clamp(324, 372),
+                      child: ListView(
+                        key: const ValueKey('calendar-sidebar'),
+                        padding: EdgeInsets.fromLTRB(
+                          gutter,
+                          insets.top,
+                          gutter / 2,
+                          insets.bottom,
+                        ),
+                        children: [
+                          const RootHeading(title: '日历'),
+                          const SizedBox(height: 16),
+                          dates(collapsible: false),
+                          const SizedBox(height: AppTokens.itemGap),
+                          _MonthOverview(
+                            following: _following,
+                            isFollowed: isFollowed,
+                            onFollowing: setFollowing,
+                            events: switch (snapshot.valueOrNull) {
+                              null => null,
+                              final data => [
+                                for (final event in data.events)
+                                  if (_startsIn(month, event)) event,
+                              ],
+                            },
+                            filter: _filter,
+                            members: _members,
+                            onFilter: setFilter,
+                            onMember: toggleMember,
+                            onReset: filtered ? reset : null,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        // A reading column: an event's time, title and kind
+                        // stay together however wide the window.
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: AppTokens.readingWidth,
+                          ),
+                          child: agenda(scrollable: true),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return ListView(
+                key: const ValueKey('calendar-compact'),
+                padding: EdgeInsets.fromLTRB(
+                  gutter,
+                  insets.top,
+                  gutter,
+                  insets.bottom,
+                ),
+                children: [
+                  const RootHeading(title: '日历', fadeOutOnScroll: true),
+                  const SizedBox(height: 16),
+                  dates(collapsible: true),
+                  const SizedBox(height: AppTokens.itemGap),
+                  // One row of controls under the dates: day or week, and
+                  // the less used type and member choices folded behind
+                  // 筛选. Large text wraps the button under the switch
+                  // rather than squeezing either.
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 240),
+                        child: _DayOrWeek(
+                          week: _week,
+                          onWeek: (value) => setState(() => _week = value),
+                        ),
+                      ),
+                      AppButton.withIcon(
+                        tooltip: _filtersOpen ? '收起筛选' : '按类型或成员筛选',
+                        tonal: true,
+                        selected: _filtersOpen || filtered,
+                        onPressed: () =>
+                            setState(() => _filtersOpen = !_filtersOpen),
+                        icon: const Icon(AppIcons.filter),
+                        label: Text(
+                          filtered
+                              ? '筛选 ${(_following ? 1 : 0) + (_filter != CalendarFilter.all ? 1 : 0) + _members.length}'
+                              : '筛选',
+                          style: const TextStyle(
+                            fontFeatures: AppTheme.tabular,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  AnimatedSize(
+                    duration: appMotion(context, AppTokens.controlMotion),
+                    curve: AppCurves.standard,
+                    alignment: Alignment.topCenter,
+                    child: _filtersOpen
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: _CalendarFilters(
+                              following: _following,
+                              onFollowing: setFollowing,
+                              filter: _filter,
+                              members: _members,
+                              onFilter: setFilter,
+                              onMember: toggleMember,
+                              onReset: filtered ? reset : null,
+                            ),
+                          )
+                        : QuerySummary(
+                            padding: const EdgeInsets.only(top: 4),
+                            clearTooltip: '清除日历筛选',
+                            onClear: reset,
+                            applied: [
+                              if (_following)
+                                (
+                                  label: '只看关注',
+                                  remove: () => setFollowing(false),
+                                ),
+                              if (_filter != CalendarFilter.all)
+                                (
+                                  label: _filter.label,
+                                  remove: () => setFilter(CalendarFilter.all),
+                                ),
+                              for (final name in _members)
+                                (label: name, remove: () => toggleMember(name)),
+                            ],
+                          ),
+                  ),
+                  const SizedBox(height: 20),
+                  agenda(scrollable: false),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  /// Going ahead, and starting in [month] itself rather than its margins.
+  static bool _startsIn(DateTime month, CalendarEvent event) {
+    final start = CalendarTime.dayOf(event.start, allDay: event.allDay);
+    return !event.isCancelled &&
+        start.year == month.year &&
+        start.month == month.month;
   }
 }
 
@@ -421,7 +411,7 @@ class _MonthHeader extends StatelessWidget {
     required this.onChange,
     required this.onToggle,
     required this.expanded,
-    this.collapsible = false,
+    required this.collapsible,
   });
   final DateTime month;
   final ValueChanged<int> onChange;
@@ -445,9 +435,10 @@ class _MonthHeader extends StatelessWidget {
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              fontFeatures: AppTheme.tabular,
+            ),
           ),
         ),
         AppButton.icon(
@@ -466,6 +457,7 @@ class _MonthHeader extends StatelessWidget {
   );
 }
 
+/// The type and member choices of the compact layout, as one card.
 class _CalendarFilters extends StatelessWidget {
   const _CalendarFilters({
     required this.filter,
@@ -482,48 +474,56 @@ class _CalendarFilters extends StatelessWidget {
   final Set<String> members;
   final ValueChanged<CalendarFilter> onFilter;
   final ValueChanged<String> onMember;
-  final VoidCallback onReset;
+
+  /// Null while nothing is narrowed.
+  final VoidCallback? onReset;
+
   @override
-  Widget build(BuildContext context) {
-    final types = [
-      AppChoice(
-        label: const Text('只看关注'),
-        selected: following,
-        onSelected: onFollowing,
-      ),
-      for (final value in CalendarFilter.values)
-        AppChoice(
-          label: Text(value.label),
-          selected: value == filter,
-          onSelected: (_) => onFilter(value),
+  Widget build(BuildContext context) => AppCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSegments<CalendarFilter>(
+          values: CalendarFilter.values,
+          labelOf: (value) => value.label,
+          selected: filter,
+          onChanged: onFilter,
         ),
-    ];
-    final roles = [
-      for (final name in EventClassifier.memberAliases.keys)
-        AppChoice(
-          avatar: CircleAvatar(
-            backgroundColor: AppTheme.memberColors[name],
-            radius: 5,
-          ),
-          label: Text(name),
-          selected: members.contains(name),
-          onSelected: (_) => onMember(name),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final name in EventClassifier.memberAliases.keys)
+              AppChoice(
+                avatar: Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: MemberDots(members: [name], size: 9),
+                ),
+                label: Text(name),
+                selected: members.contains(name),
+                onSelected: (_) => onMember(name),
+              ),
+          ],
         ),
-    ];
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          HorizontalChoices(children: types),
-          const SizedBox(height: 4),
-          HorizontalChoices(children: roles),
-          if (following || filter != CalendarFilter.all || members.isNotEmpty)
-            AppButton(onPressed: onReset, child: const Text('重置筛选')),
-        ],
-      ),
-    );
-  }
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            AppChoice(
+              avatar: Icon(following ? AppIcons.followOn : AppIcons.follow),
+              label: const Text('只看关注'),
+              selected: following,
+              onSelected: onFollowing,
+            ),
+            if (onReset != null)
+              AppButton(onPressed: onReset, child: const Text('重置筛选')),
+          ],
+        ),
+      ],
+    ),
+  );
 }
 
 /// The month at a glance beside its grid: how many events it holds, of
@@ -547,25 +547,27 @@ class _MonthOverview extends StatelessWidget {
   final bool Function(CalendarEvent) isFollowed;
   final ValueChanged<bool> onFollowing;
 
-  /// The month's events that are going ahead, whatever the filters.
-  final List<CalendarEvent> events;
+  /// The month's events that are going ahead, whatever the filters; null
+  /// until the month is read, when there is nothing to count.
+  final List<CalendarEvent>? events;
   final CalendarFilter filter;
   final Set<String> members;
   final ValueChanged<CalendarFilter> onFilter;
   final ValueChanged<String> onMember;
-  final VoidCallback onReset;
+
+  /// Null while nothing is narrowed.
+  final VoidCallback? onReset;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final ofKind = events
-        .where(
-          (event) =>
-              CalendarAgenda.visible(event, filter: filter) &&
-              (!following || isFollowed(event)),
-        )
-        .toList();
+    final ofKind = [
+      for (final event in events ?? const <CalendarEvent>[])
+        if (CalendarAgenda.visible(event, filter: filter) &&
+            (!following || isFollowed(event)))
+          event,
+    ];
     final shown = ofKind
         .where((event) => CalendarAgenda.visible(event, members: members))
         .length;
@@ -576,64 +578,76 @@ class _MonthOverview extends StatelessWidget {
             .length,
     };
     final most = counts.values.fold(1, math.max);
-    final filtered =
-        following || filter != CalendarFilter.all || members.isNotEmpty;
     return AppCard(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      padding: const EdgeInsets.symmetric(vertical: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text.rich(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text.rich(
                   TextSpan(
-                    children: [
-                      const TextSpan(text: '本月 '),
-                      TextSpan(
-                        text: '$shown',
-                        style: TextStyle(
-                          color: colors.primary,
-                          fontFeatures: AppTheme.tabular,
-                        ),
-                      ),
-                      TextSpan(text: filtered ? ' 场符合筛选' : ' 场安排'),
-                    ],
+                    children: events == null
+                        ? const [TextSpan(text: '本月安排')]
+                        : [
+                            const TextSpan(text: '本月 '),
+                            TextSpan(
+                              text: '$shown',
+                              style: TextStyle(
+                                color: colors.primary,
+                                fontFeatures: AppTheme.tabular,
+                              ),
+                            ),
+                            TextSpan(text: onReset != null ? ' 场符合筛选' : ' 场安排'),
+                          ],
                   ),
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
-              if (filtered)
-                AppButton(onPressed: onReset, child: const Text('重置')),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: AppButton.withIcon(
-              selected: following,
-              onPressed: () => onFollowing(!following),
-              icon: Icon(following ? AppIcons.followOn : AppIcons.follow),
-              label: const Text('只看关注'),
+                const SizedBox(height: 12),
+                AppSegments<CalendarFilter>(
+                  values: CalendarFilter.values,
+                  labelOf: (value) => value.label,
+                  selected: filter,
+                  onChanged: onFilter,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    AppChoice(
+                      selected: following,
+                      onSelected: onFollowing,
+                      avatar: Icon(
+                        following ? AppIcons.followOn : AppIcons.follow,
+                      ),
+                      label: const Text('只看关注'),
+                    ),
+                    if (onReset != null)
+                      AppButton(onPressed: onReset, child: const Text('重置')),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          AppSegments<CalendarFilter>(
-            values: CalendarFilter.values,
-            labelOf: (value) => value.label,
-            selected: filter,
-            onChanged: onFilter,
-          ),
-          const SizedBox(height: 10),
+          // Their words start where the rest of the card's do; the wash of
+          // a chosen one runs 8 past them.
           for (final MapEntry(key: name, value: count) in counts.entries)
-            _MemberShare(
-              name: name,
-              count: count,
-              share: count / most,
-              selected: members.contains(name),
-              onTap: () => onMember(name),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: _MemberShare(
+                name: name,
+                count: events == null ? null : count,
+                share: count / most,
+                selected: members.contains(name),
+                onTap: () => onMember(name),
+              ),
             ),
         ],
       ),
@@ -652,7 +666,9 @@ class _MemberShare extends StatelessWidget {
     required this.onTap,
   });
   final String name;
-  final int count;
+
+  /// Null until the month is read.
+  final int? count;
   final double share;
   final bool selected;
   final VoidCallback onTap;
@@ -665,18 +681,22 @@ class _MemberShare extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: '$name，本月 $count 场',
+      label: count == null ? name : '$name，本月 $count 场',
+      onTap: onTap,
       excludeSemantics: true,
-      child: Material(
-        color: selected ? tone.wash : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppTokens.smallRadius),
-        clipBehavior: Clip.antiAlias,
-        child: AppPressable(
-          onTap: onTap,
-          radius: AppTokens.smallRadius,
-          pressScale: 0.985,
+      child: AppPressable(
+        onTap: onTap,
+        radius: AppTokens.smallRadius,
+        pressScale: 0.985,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: selected ? tone.wash : null,
+            shape: AppShape.small,
+          ),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
+            constraints: BoxConstraints(
+              minHeight: math.max(40, AppTokens.touchTarget(context)),
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               child: Row(
@@ -719,7 +739,7 @@ class _MemberShare extends StatelessWidget {
                   SizedBox(
                     width: 32,
                     child: Text(
-                      '$count',
+                      count == null ? '' : '$count',
                       textAlign: TextAlign.end,
                       style: theme.textTheme.labelLarge?.copyWith(
                         fontFeatures: AppTheme.tabular,
@@ -750,58 +770,184 @@ class _DayOrWeek extends StatelessWidget {
   );
 }
 
-class _MonthGrid extends StatelessWidget {
-  const _MonthGrid({
+/// The month's days, turned sideways a month at a time.
+class _MonthPager extends StatelessWidget {
+  const _MonthPager({
     required this.month,
     required this.selected,
     required this.today,
-    required this.byDay,
+    required this.shows,
+    required this.onSelect,
+    required this.onTurn,
+  });
+  final DateTime month;
+  final DateTime selected;
+  final DateTime today;
+  final bool Function(CalendarEvent) shows;
+  final ValueChanged<DateTime> onSelect;
+  final ValueChanged<DateTime> onTurn;
+
+  static DateTime _monthAt(int page) => DateTime.utc(page ~/ 12, page % 12 + 1);
+
+  @override
+  Widget build(BuildContext context) {
+    final row = CalendarDayCell.heightFor(context);
+    return Column(
+      children: [
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 8),
+          child: _Weekdays(),
+        ),
+        const SizedBox(height: 6),
+        CalendarPager(
+          page: month.year * 12 + month.month - 1,
+          onPage: (page) => onTurn(_monthAt(page)),
+          heightOf: (page) => _MonthDays.weeksIn(_monthAt(page)) * row,
+          builder: (page) => _MonthDays(
+            month: _monthAt(page),
+            selected: selected,
+            today: today,
+            shows: shows,
+            onSelect: onSelect,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MonthDays extends ConsumerWidget {
+  const _MonthDays({
+    required this.month,
+    required this.selected,
+    required this.today,
+    required this.shows,
     required this.onSelect,
   });
   final DateTime month;
   final DateTime selected;
   final DateTime today;
-  final Map<DateTime, List<CalendarEvent>> byDay;
+  final bool Function(CalendarEvent) shows;
   final ValueChanged<DateTime> onSelect;
+
+  static int _leading(DateTime month) =>
+      DateTime.utc(month.year, month.month).weekday - 1;
+
+  static int _days(DateTime month) =>
+      DateTime.utc(month.year, month.month + 1, 0).day;
+
+  static int weeksIn(DateTime month) =>
+      ((_leading(month) + _days(month)) / 7).ceil();
+
   @override
-  Widget build(BuildContext context) {
-    final first = DateTime.utc(month.year, month.month);
-    final leading = first.weekday - 1;
-    final days = DateTime.utc(month.year, month.month + 1, 0).day;
-    final cells = ((leading + days) / 7).ceil() * 7;
-    final height = CalendarDayCell.heightFor(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final events =
+        ref.watch(monthEventsProvider(month)).valueOrNull?.events ??
+        const <CalendarEvent>[];
+    final byDay = CalendarAgenda.group(
+      events.where(shows),
+      from: month,
+      until: DateTime.utc(month.year, month.month + 1),
+    );
+    // On its way in, a month shows the day it will open on.
+    final chosen = CalendarTime.selectDayInMonth(month, selected);
+    final leading = _leading(month);
+    final days = _days(month);
+    Widget cell(int number) {
+      if (number < 1 || number > days) return const SizedBox.shrink();
+      final day = DateTime.utc(month.year, month.month, number);
+      return CalendarDayCell(
+        day: day,
+        events: byDay[day] ?? const [],
+        isSelected: day == chosen,
+        isToday: day == today,
+        onTap: () => onSelect(day),
+      );
+    }
+
+    final row = CalendarDayCell.heightFor(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Column(
         children: [
-          const _Weekdays(),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: cells / 7 * height,
-            child: GridView.builder(
-              primary: false,
-              physics: const NeverScrollableScrollPhysics(),
-              padding: EdgeInsets.zero,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 7,
-                mainAxisExtent: height,
+          for (var week = 0; week < weeksIn(month); week++)
+            SizedBox(
+              height: row,
+              child: Row(
+                children: [
+                  for (var i = 0; i < 7; i++)
+                    Expanded(child: cell(week * 7 + i - leading + 1)),
+                ],
               ),
-              itemCount: cells,
-              itemBuilder: (_, index) {
-                final number = index - leading + 1;
-                if (number < 1 || number > days) return const SizedBox.shrink();
-                final day = DateTime.utc(month.year, month.month, number);
-                return CalendarDayCell(
-                  day: day,
-                  events: byDay[day] ?? const [],
-                  isSelected: day == selected,
-                  isToday: day == today,
-                  onTap: () => onSelect(day),
-                );
-              },
             ),
-          ),
         ],
+      ),
+    );
+  }
+}
+
+/// The selected day's week, turned sideways a week at a time; the same
+/// weekday is selected in the next one.
+class _WeekPager extends StatelessWidget {
+  const _WeekPager({
+    required this.selected,
+    required this.today,
+    required this.shows,
+    required this.onSelect,
+  });
+  final DateTime selected;
+  final DateTime today;
+  final bool Function(CalendarEvent) shows;
+  final ValueChanged<DateTime> onSelect;
+
+  static final _firstMonday = DateTime.utc(2001);
+
+  @override
+  Widget build(BuildContext context) {
+    final page =
+        CalendarAgenda.weekStart(selected).difference(_firstMonday).inDays ~/ 7;
+    DateTime dayOn(int other) =>
+        selected.add(Duration(days: (other - page) * 7));
+    return CalendarPager(
+      page: page,
+      onPage: (page) => onSelect(dayOn(page)),
+      heightOf: (_) => CalendarDayCell.heightFor(context, weekday: true),
+      builder: (page) => _WeekDays(
+        selected: dayOn(page),
+        today: today,
+        shows: shows,
+        onSelect: onSelect,
+      ),
+    );
+  }
+}
+
+class _WeekDays extends ConsumerWidget {
+  const _WeekDays({
+    required this.selected,
+    required this.today,
+    required this.shows,
+    required this.onSelect,
+  });
+  final DateTime selected;
+  final DateTime today;
+  final bool Function(CalendarEvent) shows;
+  final ValueChanged<DateTime> onSelect;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // A month is read with a week either side, so its own weeks are whole.
+    final events = ref
+        .watch(monthEventsProvider(DateTime.utc(selected.year, selected.month)))
+        .valueOrNull
+        ?.events;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: CalendarWeekStrip(
+        selected: selected,
+        today: today,
+        events: [...?events?.where(shows)],
+        onSelect: onSelect,
       ),
     );
   }
@@ -829,10 +975,9 @@ class _Agenda extends StatelessWidget {
     required this.now,
     required this.week,
     required this.onWeek,
-    this.segments = true,
     required this.snapshot,
-    required this.events,
-    required this.filtered,
+    required this.shows,
+    required this.onReset,
     required this.onRetry,
     required this.scrollable,
     super.key,
@@ -845,14 +990,16 @@ class _Agenda extends StatelessWidget {
   final DateTime now;
   final bool week;
   final ValueChanged<bool> onWeek;
-
-  /// Whether the day/week switch leads the agenda (the compact layout puts
-  /// it in the control row instead).
-  final bool segments;
   final AsyncValue<CalendarSnapshot> snapshot;
-  final List<CalendarEvent> events;
-  final bool filtered;
+  final bool Function(CalendarEvent) shows;
+
+  /// Null while nothing is narrowed.
+  final VoidCallback? onReset;
   final VoidCallback onRetry;
+
+  /// Beside the month the agenda scrolls by itself and leads with the
+  /// day/week switch; under it, it is part of the page, whose control row
+  /// has the switch.
   final bool scrollable;
 
   CalendarEvent? nextToday(List<CalendarEvent> events) => events
@@ -866,13 +1013,22 @@ class _Agenda extends StatelessWidget {
   Widget build(BuildContext context) {
     final from = week ? CalendarAgenda.weekStart(day) : day;
     final until = from.add(Duration(days: week ? 7 : 1));
+    final data = snapshot.valueOrNull;
+    final events = [...?data?.events.where(shows)];
     final going = CalendarAgenda.group(
       events.where((event) => !event.isCancelled),
       from: from,
       until: until,
     ).values.expand((list) => list).toSet().length;
+    final phase = data != null
+        ? #data
+        : snapshot.hasError && !snapshot.isLoading
+        ? #error
+        : #loading;
+    final error = snapshot.error;
+    final failure = error is ApiFailure ? error : null;
     final children = <Widget>[
-      if (segments) ...[
+      if (scrollable) ...[
         Align(
           alignment: Alignment.centerLeft,
           child: ConstrainedBox(
@@ -880,186 +1036,182 @@ class _Agenda extends StatelessWidget {
             child: _DayOrWeek(week: week, onWeek: onWeek),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
       ],
-      Row(
-        children: [
-          Expanded(
-            child: Row(
-              children: [
-                Flexible(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      week
-                          ? '${CalendarAgenda.date(from)} — ${CalendarAgenda.date(until.subtract(const Duration(days: 1)))}'
-                          : CalendarAgenda.date(day),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                ),
-                if (!week) ...[
-                  const SizedBox(width: 10),
-                  _DayTag(day: day, today: today),
-                ],
-              ],
+      _heading(context, from, until, going: data == null ? null : going),
+      const SizedBox(height: 8),
+      AppFadeSwitcher(
+        phase: (phase, week, from),
+        child: switch (phase) {
+          #data => _content(context, data!, events, from, until),
+          #error => AppCard(
+            padding: EdgeInsets.zero,
+            child: AppError(
+              message: failure?.message ?? '日历加载失败',
+              failure: failure,
+              onRetry: onRetry,
             ),
           ),
-          // How full the day (or week) is, once it is known.
-          if (snapshot.hasValue)
-            Padding(
-              padding: const EdgeInsets.only(left: 12, right: 4),
-              child: Text(
-                '$going 场',
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontFeatures: AppTheme.tabular,
-                ),
-              ),
-            ),
-        ],
-      ),
-      const SizedBox(height: 8),
-      snapshot.when(
-        loading: () =>
-            const Padding(padding: EdgeInsets.all(32), child: AppLoading()),
-        error: (error, _) => Column(
-          children: [
-            Text(error is ApiFailure ? error.message : '日历加载失败'),
-            const SizedBox(height: 12),
-            RetryButton(
-              failure: error is ApiFailure ? error : null,
-              onRetry: onRetry,
-              filled: true,
-            ),
-          ],
-        ),
-        data: (data) {
-          final grouped = CalendarAgenda.group(
-            events,
-            from: from,
-            until: until,
-          );
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (data.isStale) CalendarStaleBanner(fetchedAt: data.fetchedAt),
-              if (data.offlineCacheUnavailable)
-                const CalendarCacheFailureBanner(),
-              if (data.followSyncUnavailable) const CalendarFollowSyncBanner(),
-              if (grouped.values.every((list) => list.isEmpty))
-                _AgendaCard(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 28),
-                      child: Column(
-                        children: [
-                          Icon(
-                            AppIcons.calendarFollows,
-                            size: 28,
-                            color: Theme.of(context).colorScheme.outline,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            '${week ? '这一周' : CalendarAgenda.date(day)}${filtered ? '没有符合条件的安排' : '没有安排'}',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              for (final entry in grouped.entries.where(
-                (entry) => entry.value.isNotEmpty,
-              )) ...[
-                if (week)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 14, 0, 6),
-                    child: Text(
-                      CalendarAgenda.date(entry.key),
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                  ),
-                // Quiet lines on one card: a day with several events reads
-                // as a schedule, not a stack of coloured banners. Today's
-                // next event is the one lifted.
-                _AgendaCard(
-                  children: [
-                    for (final event in entry.value)
-                      CalendarAgendaRow(
-                        event: event,
-                        now: now,
-                        highlight:
-                            entry.key == today &&
-                            event == nextToday(entry.value),
-                      ),
-                  ],
-                ),
-              ],
-              // A day that has been also offers what was sung on it.
-              if (!week && !day.isAfter(today)) _DaySongs(day: day),
-              // A single day also says what comes next, from what is
-              // already loaded, so the next event is never a hunt.
-              if (!week)
-                ...() {
-                  final later =
-                      events
-                          .where(
-                            (event) =>
-                                !event.isCancelled &&
-                                !CalendarTime.dayOf(
-                                  event.start,
-                                  allDay: event.allDay,
-                                ).isBefore(until),
-                          )
-                          .toList()
-                        ..sort((a, b) => a.start.compareTo(b.start));
-                  return [
-                    if (later.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 20, 0, 6),
-                        child: Text(
-                          '之后',
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                        ),
-                      ),
-                      _AgendaCard(
-                        children: [
-                          for (final event in later.take(3))
-                            CalendarAgendaRow(
-                              event: event,
-                              showDay: true,
-                              now: now,
-                            ),
-                        ],
-                      ),
-                    ],
-                  ];
-                }(),
-            ],
-          );
+          _ => const AppLoading.list(itemCount: 3),
         },
       ),
     ];
+    if (!scrollable) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
+    final insets = pageInsets(context);
+    final gutter = AppTokens.gutter(MediaQuery.sizeOf(context).width);
     return ListView(
-      padding: scrollable
-          ? pageInsets(context, top: 16)
-          : const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      shrinkWrap: !scrollable,
+      padding: EdgeInsets.fromLTRB(
+        gutter / 2,
+        insets.top,
+        gutter,
+        insets.bottom,
+      ),
       primary: false,
-      physics: scrollable ? null : const NeverScrollableScrollPhysics(),
       children: children,
+    );
+  }
+
+  /// Which day (or week), and how full it is once that is known.
+  Widget _heading(
+    BuildContext context,
+    DateTime from,
+    DateTime until, {
+    required int? going,
+  }) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    week
+                        ? '${CalendarAgenda.date(from)} — ${CalendarAgenda.date(until.subtract(const Duration(days: 1)))}'
+                        : CalendarAgenda.date(day),
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontFeatures: AppTheme.tabular,
+                    ),
+                  ),
+                ),
+              ),
+              if (!week) ...[
+                const SizedBox(width: 10),
+                _DayTag(day: day, today: today),
+              ],
+            ],
+          ),
+        ),
+        if (going != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 12),
+            child: Text(
+              '$going 场',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontFeatures: AppTheme.tabular,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _content(
+    BuildContext context,
+    CalendarSnapshot data,
+    List<CalendarEvent> events,
+    DateTime from,
+    DateTime until,
+  ) {
+    final theme = Theme.of(context);
+    Widget subheading(String text, {bool current = false}) => Text(
+      text,
+      style: theme.textTheme.titleMedium?.copyWith(
+        color: current ? theme.colorScheme.primary : null,
+        fontFeatures: AppTheme.tabular,
+      ),
+    );
+    final grouped = CalendarAgenda.group(events, from: from, until: until);
+    final filled = grouped.entries.where((entry) => entry.value.isNotEmpty);
+    // A single day also says what comes next, from what is already loaded,
+    // so the next event is never a hunt.
+    final later = week
+        ? const <CalendarEvent>[]
+        : ([
+            for (final event in events)
+              if (!event.isCancelled &&
+                  !CalendarTime.dayOf(
+                    event.start,
+                    allDay: event.allDay,
+                  ).isBefore(until))
+                event,
+          ]..sort((a, b) => a.start.compareTo(b.start)));
+    final failure = snapshot.error;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (snapshot.hasError)
+          FeedStaleNotice(
+            failure: failure is ApiFailure ? failure : null,
+            onRetry: onRetry,
+          ),
+        if (data.isStale) CalendarStaleBanner(fetchedAt: data.fetchedAt),
+        if (data.offlineCacheUnavailable) const CalendarCacheFailureBanner(),
+        if (data.followSyncUnavailable) const CalendarFollowSyncBanner(),
+        if (filled.isEmpty)
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: AppEmpty(
+              icon: AppIcons.calendarFollows,
+              title:
+                  '${week ? '这一周' : CalendarAgenda.date(day)}${onReset != null ? '没有符合条件的安排' : '没有安排'}',
+              actionLabel: '清除筛选',
+              onAction: onReset,
+            ),
+          ),
+        for (final (index, entry) in filled.indexed) ...[
+          if (week && index > 0) const SizedBox(height: 20),
+          CalendarAgendaCard(
+            header: week
+                ? subheading(
+                    CalendarAgenda.date(entry.key),
+                    current: entry.key == today,
+                  )
+                : null,
+            rows: [
+              for (final event in entry.value)
+                CalendarAgendaRow(
+                  event: event,
+                  now: now,
+                  // Today's next event is the one lifted.
+                  highlight:
+                      entry.key == today && event == nextToday(entry.value),
+                ),
+            ],
+          ),
+        ],
+        // A day that has been also offers what was sung on it.
+        if (!week && !day.isAfter(today))
+          _DaySongs(day: day, header: subheading('这天的歌回')),
+        if (later.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          CalendarAgendaCard(
+            header: subheading('之后'),
+            rows: [
+              for (final event in later.take(3))
+                CalendarAgendaRow(event: event, showDay: true, now: now),
+            ],
+          ),
+        ],
+      ],
     );
   }
 }
@@ -1067,8 +1219,9 @@ class _Agenda extends StatelessWidget {
 /// The 歌回 the song catalogue dates to [day], as one line with a button
 /// that plays them; nothing when there are none or the list is not read.
 class _DaySongs extends ConsumerWidget {
-  const _DaySongs({required this.day});
+  const _DaySongs({required this.day, required this.header});
   final DateTime day;
+  final Widget header;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1082,76 +1235,61 @@ class _DaySongs extends ConsumerWidget {
     if (songs.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final members = MusicSession(day, songs).members;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final handler = ref.read(musicAudioHandlerProvider);
+    final button = AppButton.withIcon(
+      tonal: true,
+      onPressed: () => handler.playTracks(songs),
+      icon: const Icon(AppIcons.play),
+      label: const Text('播放这天'),
+    );
+    // Large text moves the button to a line of its own.
+    final stacked = MediaQuery.textScalerOf(context).scale(14) > 19;
+    return AppSection(
+      margin: const EdgeInsets.only(top: 20),
+      header: header,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(4, 20, 0, 6),
-          child: Text(
-            '这天的歌回',
-            style: theme.textTheme.titleSmall?.copyWith(
-              color: theme.colorScheme.primary,
-            ),
-          ),
-        ),
-        AppCard(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-          child: Row(
+          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              MusicCover(members: members, size: 44),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${songs.length} 首',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: AppTheme.tabular,
-                      ),
+              Row(
+                children: [
+                  MusicCover(members: members, size: 44),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${songs.length} 首',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: AppTheme.tabular,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          members.join('、'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      members.join('、'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  if (!stacked) ...[const SizedBox(width: 8), button],
+                ],
               ),
-              const SizedBox(width: 8),
-              AppButton.withIcon(
-                tonal: true,
-                onPressed: () =>
-                    ref.read(musicAudioHandlerProvider).playTracks(songs),
-                icon: const Icon(AppIcons.play),
-                label: const Text('播放这天'),
-              ),
+              if (stacked) ...[const SizedBox(height: 8), button],
             ],
           ),
         ),
       ],
     );
   }
-}
-
-/// A day's events on one card; rows keep [CalendarAgendaRow]'s own
-/// corners, inset so they follow the card's.
-class _AgendaCard extends StatelessWidget {
-  const _AgendaCard({required this.children});
-  final List<Widget> children;
-  @override
-  Widget build(BuildContext context) => AppCard(
-    padding: const EdgeInsets.all(6),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
-    ),
-  );
 }
 
 /// Beside a day's heading: 今天, 明天 or the day of the week.
@@ -1174,7 +1312,7 @@ class _DayTag extends StatelessWidget {
     return DecoratedBox(
       decoration: ShapeDecoration(
         color: current
-            ? AppTheme.dianaPink
+            ? theme.colorScheme.primaryContainer
             : theme.colorScheme.surfaceContainerHigh,
         shape: const StadiumBorder(),
       ),
@@ -1183,7 +1321,9 @@ class _DayTag extends StatelessWidget {
         child: Text(
           label,
           style: theme.textTheme.labelMedium?.copyWith(
-            color: current ? AppTheme.ink : theme.colorScheme.onSurfaceVariant,
+            color: current
+                ? theme.colorScheme.onPrimaryContainer
+                : theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ),

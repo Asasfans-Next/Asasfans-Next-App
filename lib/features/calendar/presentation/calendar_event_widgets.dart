@@ -1,25 +1,24 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import '../../../shared/widgets/app_panel.dart';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
-import '../../../shared/widgets/app_controls.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
-import '../../../app/theme/app_tokens.dart';
 import '../../../app/theme/app_theme.dart';
-import '../../../shared/theme/app_icons.dart';
-import '../../../shared/widgets/app_motion.dart';
-import '../../../shared/widgets/app_pressable.dart';
-import '../../../shared/widgets/member_tone.dart';
-import '../../../shared/widgets/keyword_marks.dart';
+import '../../../app/theme/app_tokens.dart';
 import '../../../core/time/calendar_time.dart';
 import '../../../core/time/local_date_provider.dart';
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_list.dart';
+import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_panel.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/keyword_marks.dart';
+import '../../../shared/widgets/member_tone.dart';
 import '../application/calendar_follow_selection.dart';
 import '../application/calendar_reminders.dart';
 import '../domain/calendar_agenda.dart';
@@ -34,9 +33,13 @@ Future<void> showCalendarEvent(
   BuildContext context,
   CalendarEvent event, {
   Uri? source,
-}) => showAppPanel<void>(
-  context: context,
-
+}) => showAppSheet<void>(
+  context,
+  // Half height first, for when and what; the rest is a pull away. A wide
+  // window centres one panel, so it opens at the height it keeps.
+  detents: MediaQuery.sizeOf(context).width >= AppTokens.expanded
+      ? const [.80]
+      : const [.60, .92],
   maxWidth: 680,
   builder: (_) => CalendarEventDetail(event: event, source: source),
 );
@@ -138,6 +141,61 @@ class CalendarAgendaRow extends ConsumerWidget {
   final DateTime? now;
   final bool highlight;
 
+  static const _inset = 10.0;
+  static const _barWidth = 4.0;
+  static const _barGap = 12.0;
+
+  /// The time column: as wide as its widest words at this text size, so the
+  /// rows of a list line up and a time never breaks across lines when the
+  /// type is large.
+  static double _timeWidth(BuildContext context, {required bool showDay}) {
+    final text = Theme.of(context).textTheme;
+    double measure(String words, TextStyle? style) {
+      final painter = TextPainter(
+        text: TextSpan(text: words, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    return math.max(
+      54.0,
+      math.max(
+            measure('00:00', _timeStyle(text)),
+            showDay ? measure('00月00日', _dayStyle(text)) : 0.0,
+          ) +
+          8,
+    );
+  }
+
+  static TextStyle? _timeStyle(TextTheme text) => text.titleMedium?.copyWith(
+    fontWeight: FontWeight.w700,
+    fontFeatures: AppTheme.tabular,
+  );
+
+  static TextStyle? _dayStyle(TextTheme text) =>
+      text.bodySmall?.copyWith(fontFeatures: AppTheme.tabular);
+
+  /// Whether the time stands beside the words: at very large text it goes
+  /// above them instead of squeezing them out. The star's 48 and the row's
+  /// own padding are not theirs to use.
+  static bool _beside(double timeWidth, double rowWidth) =>
+      timeWidth <= (rowWidth - _inset * 2 - 48) * .4;
+
+  /// Where the words of a row [width] wide start, for a hairline above it.
+  static double wordsStart(
+    BuildContext context, {
+    required double width,
+    required bool showDay,
+  }) {
+    final time = _timeWidth(context, showDay: showDay);
+    return _inset + (_beside(time, width) ? time : 0) + _barWidth + _barGap;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final followed = ref.watch(isCalendarSelectedProvider(event));
@@ -173,45 +231,22 @@ class CalendarAgendaRow extends ConsumerWidget {
           : tone.text,
     );
     final lifted = highlight && !muted && !over;
-    final timeStyle = theme.textTheme.titleMedium?.copyWith(
-      fontWeight: FontWeight.w700,
-      fontFeatures: AppTheme.tabular,
-      color: muted || over ? colors.onSurfaceVariant : null,
-    );
-    // The column is as wide as its widest words at this text size, so a
-    // time never breaks across lines when the type is large.
-    double measure(String text, TextStyle? style) {
-      final painter = TextPainter(
-        text: TextSpan(text: text, style: style),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-        maxLines: 1,
-      )..layout();
-      final width = painter.width;
-      painter.dispose();
-      return width;
-    }
-
-    final timeWidth = math.max(
-      54.0,
-      math.max(
-            measure('00:00', timeStyle),
-            showDay ? measure(day, theme.textTheme.bodySmall) : 0.0,
-          ) +
-          8,
-    );
+    final timeWidth = _timeWidth(context, showDay: showDay);
     final time = Text(
       event.allDay ? '全天' : CalendarAgenda.time(event.start),
       maxLines: 1,
-      style: timeStyle,
+      style: _timeStyle(
+        theme.textTheme,
+      )?.copyWith(color: muted || over ? colors.onSurfaceVariant : null),
     );
-    final dayLabel = Text(day, maxLines: 1, style: theme.textTheme.bodySmall);
+    final dayLabel = Text(day, maxLines: 1, style: _dayStyle(theme.textTheme));
     // Who appears: one segment per member.
     final bar = MemberBar(
       members: muted || over ? const [] : cast,
       fallback: muted || over
           ? colors.outlineVariant
           : calendarEventColor(event),
+      thickness: _barWidth,
       length: 38,
     );
     final words = Column(
@@ -267,12 +302,8 @@ class CalendarAgendaRow extends ConsumerWidget {
         ),
       ],
     );
-    // Beside the words while the time column leaves them room; at very
-    // large text the time goes above them instead of squeezing them out.
-    final line = LayoutBuilder(
-      builder: (context, constraints) {
-        if (timeWidth <= constraints.maxWidth * .4) {
-          return Row(
+    Widget line(double rowWidth) => _beside(timeWidth, rowWidth)
+        ? Row(
             children: [
               SizedBox(
                 width: timeWidth,
@@ -282,55 +313,56 @@ class CalendarAgendaRow extends ConsumerWidget {
                 ),
               ),
               bar,
-              const SizedBox(width: 12),
+              const SizedBox(width: _barGap),
               Expanded(child: words),
             ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                children: [time, if (showDay) dayLabel],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  bar,
+                  const SizedBox(width: _barGap),
+                  Expanded(child: words),
+                ],
+              ),
+            ],
           );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.end,
-              children: [time, if (showDay) dayLabel],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                bar,
-                const SizedBox(width: 12),
-                Expanded(child: words),
-              ],
-            ),
-          ],
-        );
-      },
-    );
     return Semantics(
       button: true,
       child: Opacity(
         opacity: over ? .55 : 1,
-        child: Material(
-          color: lifted ? tone.wash : Colors.transparent,
-          // Inside a card's padding, so the corners follow the card's.
-          borderRadius: BorderRadius.circular(AppTokens.smallRadius),
-          clipBehavior: Clip.antiAlias,
-          child: AppPressable(
-            onTap: () => showCalendarEvent(context, event),
-            radius: AppTokens.smallRadius,
-            pressScale: 0.985,
+        child: AppPressable(
+          onTap: () => showCalendarEvent(context, event),
+          radius: AppTokens.controlRadius,
+          pressScale: 0.985,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: lifted ? tone.wash : null,
+              // Inside a card's padding, so the corners follow the card's.
+              shape: AppShape.control,
+            ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 56),
               child: Padding(
-                padding: lifted
-                    ? const EdgeInsets.fromLTRB(10, 10, 10, 10)
-                    : const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                child: Row(
-                  children: [
-                    Expanded(child: line),
-                    CalendarFollowButton(event: event, iconOnly: true),
-                  ],
+                padding: EdgeInsets.symmetric(
+                  horizontal: _inset,
+                  vertical: lifted ? 10 : 7,
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Row(
+                    children: [
+                      Expanded(child: line(constraints.maxWidth + _inset * 2)),
+                      CalendarFollowButton(event: event, iconOnly: true),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -341,9 +373,49 @@ class CalendarAgendaRow extends ConsumerWidget {
   }
 }
 
-/// One day in a strip or a month: its number in a circle (filled when
-/// selected, ringed when today) and a dot per event in its member's colour.
-/// With [weekday], the day's name sits above, for a strip with no header.
+/// Agenda rows as one grouped card: quiet lines rather than a stack of
+/// coloured banners, with a hairline between them from where their words
+/// start.
+class CalendarAgendaCard extends StatelessWidget {
+  const CalendarAgendaCard({required this.rows, this.header, super.key});
+  final List<CalendarAgendaRow> rows;
+
+  /// As [AppSection.header].
+  final Object? header;
+
+  static const _inset = 6.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => AppSection(
+      header: header,
+      dividerIndent:
+          _inset +
+          CalendarAgendaRow.wordsStart(
+            context,
+            width: constraints.maxWidth - _inset * 2,
+            showDay: rows.any((row) => row.showDay),
+          ),
+      children: [
+        for (final row in rows)
+          Padding(
+            // The highlight and the press sit inside the card's edge.
+            padding: const EdgeInsets.symmetric(
+              horizontal: _inset,
+              vertical: 4,
+            ),
+            child: row,
+          ),
+      ],
+    ),
+  );
+}
+
+/// One day in a strip or a month. Its states add up rather than compete:
+/// the selected day is filled, today is ringed (filled or not), and a day
+/// with events has a dot for each in its member's colour, grey once over.
+/// A followed event marks the corner with a star. With [weekday], the day's
+/// name sits above, for a strip with no header.
 class CalendarDayCell extends ConsumerWidget {
   const CalendarDayCell({
     required this.day,
@@ -389,7 +461,7 @@ class CalendarDayCell extends ConsumerWidget {
       fontWeight: isSelected || isToday ? FontWeight.w700 : FontWeight.w500,
       fontFeatures: AppTheme.tabular,
       color: isSelected
-          ? AppTheme.ink
+          ? colors.onPrimaryContainer
           : isToday
           ? colors.primary
           : colors.onSurface,
@@ -398,7 +470,8 @@ class CalendarDayCell extends ConsumerWidget {
       button: true,
       selected: isSelected,
       label:
-          '${day.year} 年 ${CalendarAgenda.date(day)}，$count 项安排${hasFollow ? '，有关注场次' : ''}',
+          '${day.year} 年 ${CalendarAgenda.date(day)}${isToday ? '，今天' : ''}，$count 项安排${hasFollow ? '，有关注场次' : ''}',
+      onTap: onTap,
       excludeSemantics: true,
       child: AppPressable(
         onTap: onTap,
@@ -431,10 +504,10 @@ class CalendarDayCell extends ConsumerWidget {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: isSelected
-                            ? AppTheme.dianaPink
+                            ? colors.primaryContainer
                             : Colors.transparent,
                         border: Border.all(
-                          color: isToday && !isSelected
+                          color: isToday
                               ? colors.primary.withValues(alpha: .7)
                               : Colors.transparent,
                           width: 1.5,
@@ -612,9 +685,11 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
   Widget build(BuildContext context) {
     final event = widget.event;
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final members = EventClassifier.members(event);
     final now = ref.watch(currentTimeProvider)();
     final timing = calendarEventTiming(event, now);
+    final reminder = _reminderText(ref, event);
     // A stream that is over may have its recording up.
     final replay =
         EventClassifier.classify(event) == EventKind.live &&
@@ -630,41 +705,89 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
             now: now,
           )
         : null;
-    return SizedBox(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppPanelHeader(
-            title: '日程详情',
-            closeLabel: '关闭日程',
-            actions: [
-              AppButton.icon(
-                tooltip: _copied ? '已复制' : '复制日程',
-                onPressed: _copy,
-                icon: Icon(_copied ? AppIcons.check : AppIcons.copy, size: 20),
-              ),
-              CalendarFollowButton(
-                event: event,
-                source: widget.source,
-                iconOnly: true,
-              ),
-            ],
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+    final lines = [
+      _line(
+        icon: AppIcons.scheduleTime,
+        label: event.allDay ? '日期' : '时间',
+        value: CalendarAgenda.range(event),
+      ),
+      _line(
+        icon: event.isCancelled
+            ? AppIcons.scheduleCancelled
+            : AppIcons.calendarFollows,
+        label: '状态',
+        value: switch (event.status) {
+          EventStatus.confirmed => '已确认',
+          EventStatus.tentative => '待定',
+          EventStatus.cancelled => '已取消',
+        },
+        color: event.isCancelled ? colors.error : null,
+      ),
+      if (reminder != null)
+        _line(icon: AppIcons.reminder, label: '提醒', value: reminder),
+      if (event.location.isNotEmpty)
+        _line(icon: AppIcons.location, label: '地点', value: event.location),
+      if (event.categories.isNotEmpty)
+        _line(
+          icon: AppIcons.category,
+          label: '分类',
+          value: event.categories.join(' · '),
+        ),
+    ];
+    final actions = [
+      // Over, there is nothing left to star; its recording takes the place.
+      if (!event.hasEnded(now))
+        CalendarFollowButton(event: event, source: widget.source),
+      if (replay != null)
+        AppButton.withIcon(
+          tonal: true,
+          icon: const Icon(AppIcons.recordings),
+          label: const Text('搜录播'),
+          onPressed: _opening ? null : () => _open(replay),
+        ),
+      if (event.sourceUrl case final source?)
+        AppButton.withIcon(
+          primary: true,
+          icon: const Icon(AppIcons.externalLink),
+          label: const Text('打开原站'),
+          onPressed: _opening ? null : () => _open(source),
+        ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppPanelHeader(
+          title: '日程详情',
+          closeLabel: '关闭日程',
+          actions: [
+            AppButton.icon(
+              tooltip: _copied ? '已复制' : '复制日程',
+              onPressed: _copy,
+              icon: Icon(_copied ? AppIcons.check : AppIcons.copy),
+            ),
+          ],
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(top: 18, bottom: 10),
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
                   child: SelectableText(
                     event.title.isEmpty ? '未命名安排' : event.title,
-                    style: theme.textTheme.titleLarge,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      decoration: event.isCancelled
+                          ? TextDecoration.lineThrough
+                          : null,
+                    ),
                   ),
                 ),
                 // Who, in their colours, and where it stands by the clock.
                 if (members.isNotEmpty || timing != null)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                     child: Wrap(
                       spacing: 6,
                       runSpacing: 6,
@@ -677,7 +800,9 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
                             child: Text(
                               timing,
                               style: theme.textTheme.labelMedium?.copyWith(
-                                color: theme.colorScheme.primary,
+                                color: event.hasEnded(now)
+                                    ? colors.onSurfaceVariant
+                                    : colors.primary,
                                 fontFeatures: AppTheme.tabular,
                               ),
                             ),
@@ -685,128 +810,113 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
                       ],
                     ),
                   ),
-                if (_reminderText(ref, event) case final reminder?)
-                  _DetailLine(
-                    icon: AppIcons.reminder,
-                    label: '提醒',
-                    value: reminder,
-                  ),
-                _DetailLine(
-                  icon: AppIcons.scheduleTime,
-                  label: event.allDay ? '日期' : '时间',
-                  value: CalendarAgenda.range(event),
-                ),
-                _DetailLine(
-                  icon: AppIcons.calendarFollows,
-                  label: '状态',
-                  value: switch (event.status) {
-                    EventStatus.confirmed => '已确认',
-                    EventStatus.tentative => '待定',
-                    EventStatus.cancelled => '已取消',
-                  },
-                ),
-                if (event.location.isNotEmpty)
-                  _DetailLine(
-                    icon: AppIcons.location,
-                    label: '地点',
-                    value: event.location,
-                  ),
-                if (event.categories.isNotEmpty)
-                  _DetailLine(
-                    icon: AppIcons.category,
-                    label: '分类',
-                    value: event.categories.join(' · '),
-                  ),
+                for (final (index, line) in lines.indexed) ...[
+                  if (index > 0)
+                    Divider(indent: line.textStartIndent, endIndent: 20),
+                  line,
+                ],
                 // A stream that has begun may already be in the song
                 // catalogue; a future one never is, so it does not load it.
                 if (EventClassifier.classify(event) == EventKind.live &&
-                    !ref.watch(currentTimeProvider)().isBefore(event.start))
-                  _StreamSongs(event: event, members: members),
-                if (event.description.isNotEmpty) ...[
-                  const Divider(height: 32),
-                  Text('简介', style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 10),
-                  SelectableText(
-                    event.description,
-                    style: theme.textTheme.bodyMedium,
+                    !now.isBefore(event.start))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: _StreamSongs(event: event, members: members),
                   ),
-                ],
-                const SizedBox(height: 24),
+                if (event.description.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Divider(height: 32),
+                        Text('简介', style: theme.textTheme.titleSmall),
+                        const SizedBox(height: 8),
+                        SelectableText(
+                          event.description,
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
-          if (event.sourceUrl != null || replay != null)
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_openFailed)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            '无法打开链接',
-                            style: TextStyle(color: theme.colorScheme.error),
-                          ),
+        ),
+        if (actions.isNotEmpty) ...[
+          const Divider(),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_openFailed)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          '无法打开链接',
+                          style: TextStyle(color: colors.error),
                         ),
                       ),
-                    // Side by side while both fit; one over the other
-                    // in a narrow window or with large text.
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final stacked =
-                            constraints.maxWidth <
-                            MediaQuery.textScalerOf(context).scale(280);
-                        Widget fill(Widget button) =>
-                            stacked ? button : Expanded(child: button);
-                        return Flex(
-                          direction: stacked ? Axis.vertical : Axis.horizontal,
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: stacked
-                              ? CrossAxisAlignment.stretch
-                              : CrossAxisAlignment.center,
-                          spacing: stacked ? 8 : 12,
-                          children: [
-                            if (replay != null)
-                              fill(
-                                AppButton.withIcon(
-                                  tonal: true,
-                                  icon: const Icon(
-                                    AppIcons.recordings,
-                                    size: 18,
-                                  ),
-                                  label: const Text('搜录播'),
-                                  onPressed: _opening
-                                      ? null
-                                      : () => _open(replay),
-                                ),
-                              ),
-                            if (event.sourceUrl case final source?)
-                              fill(
-                                AppButton.withIcon(
-                                  primary: true,
-                                  icon: const Icon(
-                                    AppIcons.externalLink,
-                                    size: 18,
-                                  ),
-                                  label: const Text('打开原站'),
-                                  onPressed: _opening
-                                      ? null
-                                      : () => _open(source),
-                                ),
-                              ),
-                          ],
-                        );
-                      },
                     ),
-                  ],
-                ),
+                  // Side by side while they fit; one over the other in a
+                  // narrow window or with large text.
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final stacked =
+                          constraints.maxWidth <
+                          MediaQuery.textScalerOf(
+                            context,
+                          ).scale(140.0 * actions.length);
+                      return Flex(
+                        direction: stacked ? Axis.vertical : Axis.horizontal,
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: stacked
+                            ? CrossAxisAlignment.stretch
+                            : CrossAxisAlignment.center,
+                        spacing: stacked ? 8 : 12,
+                        children: [
+                          for (final action in actions)
+                            stacked ? action : Expanded(child: action),
+                        ],
+                      );
+                    },
+                  ),
+                ],
               ),
             ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  AppRow _line({
+    required IconData icon,
+    required String label,
+    required String value,
+    Color? color,
+  }) {
+    final text = Theme.of(context).textTheme;
+    return AppRow(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      leading: Icon(icon, size: 20),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: text.labelSmall),
+          const SizedBox(height: 2),
+          SelectableText(
+            value,
+            style: text.bodyMedium?.copyWith(
+              color: color,
+              fontFeatures: AppTheme.tabular,
+            ),
+          ),
         ],
       ),
     );
@@ -884,38 +994,6 @@ class _StreamSongs extends ConsumerWidget {
   }
 }
 
-class _DetailLine extends StatelessWidget {
-  const _DetailLine({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-  final IconData icon;
-  final String label;
-  final String value;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 10),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 20, color: Theme.of(context).colorScheme.secondary),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: Theme.of(context).textTheme.labelSmall),
-              const SizedBox(height: 4),
-              SelectableText(value),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 class CalendarStaleBanner extends StatelessWidget {
   const CalendarStaleBanner({required this.fetchedAt, super.key});
   final DateTime fetchedAt;
@@ -928,6 +1006,7 @@ class CalendarStaleBanner extends StatelessWidget {
         '缓存内容 · 上次同步 ${local.month}-${local.day} ${CalendarAgenda.time(fetchedAt)}',
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
           color: Theme.of(context).colorScheme.outline,
+          fontFeatures: AppTheme.tabular,
         ),
       ),
     );
