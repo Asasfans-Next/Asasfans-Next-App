@@ -8,6 +8,7 @@ import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/app_routes.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/glass/app_glass_button.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../rules/application/feed_visibility.dart';
@@ -25,6 +26,7 @@ import '../../../core/domain/bilibili_id.dart';
 import '../../creator/presentation/creator_link.dart';
 import '../domain/fanart_repository.dart';
 import '../../../shared/widgets/media_image_policy.dart';
+import 'fanart_feedback.dart';
 import 'fanart_image_viewer.dart';
 import '../../library/application/content_snapshots.dart';
 import '../../library/presentation/content_actions.dart';
@@ -42,6 +44,7 @@ void openFanart(
   Map<String, Object?>? query,
   ReturnAnchor? anchor,
   Object? heroTag,
+  ImageProvider? art,
 }) {
   if (item.contentType == FanartContentType.video && item.sourceUrl != null) {
     openContentSource(
@@ -66,7 +69,7 @@ void openFanart(
   );
   pushRootPage<void>(
     context,
-    FanartDetailPage(item: item, origin: origin, heroTag: heroTag),
+    FanartDetailPage(item: item, origin: origin, heroTag: heroTag, art: art),
   );
 }
 
@@ -80,11 +83,12 @@ void openFanart(
 /// wrote, then the rest of the set as a grid. The two ways on — the
 /// originals and the post at its source — are named buttons on a bar that
 /// stays in reach, not icons in the corner.
-class FanartDetailPage extends ConsumerWidget {
+class FanartDetailPage extends ConsumerStatefulWidget {
   const FanartDetailPage({
     required this.item,
     this.origin = WatchOrigin.today,
     this.heroTag,
+    this.art,
     super.key,
   });
 
@@ -93,19 +97,40 @@ class FanartDetailPage extends ConsumerWidget {
   /// The tile's tag, when opened from a tile that has one.
   final Object? heroTag;
 
+  /// The picture as that tile shows it, drawn until the page's own has
+  /// loaded.
+  final ImageProvider? art;
+
   /// Where the work was picked from, handed on to any trip out of the page.
   final WatchOrigin origin;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FanartDetailPage> createState() => _FanartDetailPageState();
+}
+
+class _FanartDetailPageState extends ConsumerState<FanartDetailPage> {
+  final _lead = GlobalKey<_DetailImageState>();
+
+  /// The work's pictures keep the page's own tags: without a tile to come
+  /// from, the first must not match one in a list elsewhere.
+  Object _tagOf(int index) => index == 0 && widget.heroTag != null
+      ? widget.heroTag!
+      : ('fanart-detail', widget.item.identity, index);
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final origin = widget.origin;
     final text = item.text.trim();
-    void openViewer(int index) {
+    void openViewer(int index, ImageProvider? shown) {
       final linkService = ref.read(externalLinkServiceProvider);
       pushRootPage<void>(
         context,
         FanartImageViewer(
           images: item.images,
           initial: index,
+          heroTagOf: _tagOf,
+          preview: shown,
           onOpenOriginal: (uri) async {
             final opened = await linkService.open(uri);
             if (!opened && context.mounted) {
@@ -113,12 +138,15 @@ class FanartDetailPage extends ConsumerWidget {
             }
           },
         ),
+        transition: AppRootTransition.viewer,
       );
     }
 
     final actions = _ActionBar(
       item: item,
-      onViewer: item.images.isEmpty ? null : () => openViewer(0),
+      onViewer: item.images.isEmpty
+          ? null
+          : () => openViewer(0, _lead.currentState?.shown),
       onSource: item.sourceUrl == null
           ? null
           : () => openContentSource(
@@ -143,6 +171,7 @@ class FanartDetailPage extends ConsumerWidget {
             ContentActionsButton(
               item: ContentSnapshots.fanart(item),
               ruleSubject: RuleSubjects.fanart(item),
+              extra: [fanartFeedbackAction(context, item)],
             ),
           ],
         ),
@@ -162,9 +191,9 @@ class FanartDetailPage extends ConsumerWidget {
                   ),
               ],
               if (item.images.isEmpty && text.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 48),
-                  child: Center(child: Text('这条动态没有可显示的正文或图片')),
+                const AppEmpty(
+                  icon: AppIcons.emptyBody,
+                  title: '这条动态没有可显示的正文或图片',
                 ),
               _Facts(item: item),
             ];
@@ -172,7 +201,9 @@ class FanartDetailPage extends ConsumerWidget {
                 item.images.isNotEmpty) {
               return _WideDetail(
                 item: item,
-                heroTag: heroTag,
+                lead: _lead,
+                art: widget.art,
+                tagOf: _tagOf,
                 info: info,
                 actions: actions,
                 sideWidth: (constraints.maxWidth * .34).clamp(340, 440),
@@ -183,7 +214,7 @@ class FanartDetailPage extends ConsumerWidget {
             // The bar floats over the end of the page; the page ends clear
             // of it.
             final barSpace = hasActions
-                ? AppSegments.heightFor(context) + 16 + 12
+                ? _FloatingActions.heightFor(context) + 12
                 : 0.0;
             final rest = item.images.length - 1;
             return Stack(
@@ -199,13 +230,15 @@ class FanartDetailPage extends ConsumerWidget {
                       children: [
                         if (item.images.isNotEmpty) ...[
                           _DetailImage(
+                            key: _lead,
                             item: item,
                             index: 0,
                             // The first picture leads the page, so it may not
                             // push the author and the words far down.
                             cap: math.max(240, constraints.maxHeight * .55),
-                            heroTag: heroTag,
-                            onTap: () => openViewer(0),
+                            heroTag: _tagOf(0),
+                            art: widget.art,
+                            onTap: (shown) => openViewer(0, shown),
                           ),
                           const SizedBox(height: 16),
                         ],
@@ -218,6 +251,7 @@ class FanartDetailPage extends ConsumerWidget {
                             item: item,
                             first: 1,
                             columns: rest <= 2 ? 2 : 3,
+                            tagOf: _tagOf,
                             onOpen: openViewer,
                           ),
                         ],
@@ -233,7 +267,7 @@ class FanartDetailPage extends ConsumerWidget {
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 520),
-                        child: _FloatingBar(child: actions),
+                        child: _FloatingActions(actions: actions),
                       ),
                     ),
                   ),
@@ -252,18 +286,22 @@ class FanartDetailPage extends ConsumerWidget {
 class _WideDetail extends StatefulWidget {
   const _WideDetail({
     required this.item,
-    required this.heroTag,
+    required this.lead,
+    required this.art,
+    required this.tagOf,
     required this.info,
     required this.actions,
     required this.sideWidth,
     required this.onOpen,
   });
   final FanartItem item;
-  final Object? heroTag;
+  final Key lead;
+  final ImageProvider? art;
+  final Object Function(int index) tagOf;
   final List<Widget> info;
   final Widget actions;
   final double sideWidth;
-  final ValueChanged<int> onOpen;
+  final void Function(int index, ImageProvider? shown) onOpen;
 
   @override
   State<_WideDetail> createState() => _WideDetailState();
@@ -275,10 +313,10 @@ class _WideDetailState extends State<_WideDetail> {
   /// Scrolls the gallery to picture [index]. Pictures are built only near
   /// the screen, and one just built has no height until it loads, so one
   /// not built yet opens in the viewer instead.
-  void _reveal(int index) {
+  void _reveal(int index, ImageProvider? shown) {
     final target = _keys[index].currentContext;
     if (target == null) {
-      widget.onOpen(index);
+      widget.onOpen(index, shown);
       return;
     }
     Scrollable.ensureVisible(
@@ -312,10 +350,12 @@ class _WideDetailState extends State<_WideDetail> {
                         key: _keys[index],
                         padding: const EdgeInsets.only(bottom: 16),
                         child: _DetailImage(
+                          key: index == 0 ? widget.lead : null,
                           item: widget.item,
                           index: index,
-                          heroTag: index == 0 ? widget.heroTag : null,
-                          onTap: () => widget.onOpen(index),
+                          heroTag: widget.tagOf(index),
+                          art: index == 0 ? widget.art : null,
+                          onTap: (shown) => widget.onOpen(index, shown),
                         ),
                       ),
                   ],
@@ -380,10 +420,16 @@ class _ActionBar extends StatelessWidget {
   final VoidCallback? onViewer;
   final VoidCallback? onSource;
 
+  String get viewerLabel =>
+      item.images.length > 1 ? '看原图 · ${item.images.length} 张' : '看原图';
+
+  String get sourceLabel => item.identity.source == ContentSource.doubanTopic
+      ? '去豆瓣看原帖'
+      : '去 B 站看原动态';
+
   @override
   Widget build(BuildContext context) {
     final height = AppSegments.heightFor(context);
-    final count = item.images.length;
     return Row(
       spacing: 8,
       children: [
@@ -396,7 +442,7 @@ class _ActionBar extends StatelessWidget {
                 onPressed: onViewer,
                 icon: const Icon(AppIcons.gallery),
                 label: Text(
-                  count > 1 ? '看原图 · $count 张' : '看原图',
+                  viewerLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -414,9 +460,7 @@ class _ActionBar extends StatelessWidget {
               onPressed: onSource,
               icon: const Icon(AppIcons.externalLink, size: 18),
               label: Text(
-                item.identity.source == ContentSource.doubanTopic
-                    ? '去豆瓣看原帖'
-                    : '去 B 站看原动态',
+                sourceLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -427,26 +471,43 @@ class _ActionBar extends StatelessWidget {
   }
 }
 
-/// The action bar's own surface where it floats over the page.
-class _FloatingBar extends StatelessWidget {
-  const _FloatingBar({required this.child});
-  final Widget child;
+/// The same two on one glass capsule, where they float over the page.
+class _FloatingActions extends StatelessWidget {
+  const _FloatingActions({required this.actions});
+  final _ActionBar actions;
+
+  static const _button = 48.0;
+  static const _inset = 4.0;
+
+  static double heightFor(BuildContext context) =>
+      math.max(_button, MediaQuery.textScalerOf(context).scale(14) * 1.3 + 12) +
+      _inset * 2;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    const padding = 8.0;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        // Concentric with the pill buttons inside it: a pill itself.
-        borderRadius: BorderRadius.circular(AppTokens.pillRadius),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: .7)),
-        boxShadow: AppTokens.cardShadow(colors.brightness),
-      ),
-      child: Padding(padding: const EdgeInsets.all(padding), child: child),
-    );
-  }
+  Widget build(BuildContext context) => AppGlassGroup(
+    height: _button + _inset * 2,
+    children: [
+      if (actions.onViewer case final open?)
+        Expanded(
+          child: AppGlassButton.withIcon(
+            size: _button,
+            onPressed: open,
+            icon: const Icon(AppIcons.gallery),
+            label: Text(actions.viewerLabel),
+          ),
+        ),
+      if (actions.onSource case final open?)
+        Expanded(
+          child: AppGlassButton.withIcon(
+            size: _button,
+            primary: true,
+            onPressed: open,
+            icon: const Icon(AppIcons.externalLink),
+            label: Text(actions.sourceLabel),
+          ),
+        ),
+    ],
+  );
 }
 
 /// A work that is only words, set as a letter: on the wash of the member
@@ -464,14 +525,14 @@ class _Letter extends StatelessWidget {
       for (final tag in item.characterTags) ...AppTheme.membersIn(tag.wire),
     };
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: members.length == 1
             ? Color.alphaBlend(
                 MemberTone.of(members.single, theme.brightness).wash,
                 colors.surfaceContainerLow,
               )
             : colors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(AppTokens.cardRadius),
+        shape: AppShape.card,
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
@@ -529,11 +590,15 @@ class _ImageGrid extends StatelessWidget {
     required this.first,
     required this.columns,
     required this.onOpen,
+    this.tagOf,
   });
   final FanartItem item;
   final int first;
   final int columns;
-  final ValueChanged<int> onOpen;
+  final void Function(int index, ImageProvider? shown) onOpen;
+
+  /// The pictures' tags, unless the page already shows them large.
+  final Object Function(int index)? tagOf;
 
   @override
   Widget build(BuildContext context) {
@@ -547,45 +612,57 @@ class _ImageGrid extends StatelessWidget {
           runSpacing: gap,
           children: [
             for (var index = first; index < item.images.length; index++)
-              SizedBox.square(
-                dimension: side,
-                child: Semantics(
-                  button: true,
-                  label: '第 ${index + 1} 张图片',
-                  child: AppPressable(
-                    radius: AppTokens.controlRadius,
-                    onTap: () => onOpen(index),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(
-                        AppTokens.controlRadius,
-                      ),
-                      child: Image(
-                        image: MediaImagePolicy.preview(
-                          item.images[index],
-                          logicalWidth: side,
-                          logicalHeight: side,
-                          devicePixelRatio: MediaQuery.devicePixelRatioOf(
-                            context,
-                          ),
-                        ),
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => ColoredBox(
-                          color: theme.colorScheme.surfaceContainerHigh,
-                          child: Icon(
-                            AppIcons.imageError,
-                            color: theme.colorScheme.outline,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+              _thumb(
+                context,
+                index,
+                side,
+                MediaImagePolicy.preview(
+                  item.images[index],
+                  logicalWidth: side,
+                  logicalHeight: side,
+                  devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
                 ),
+                theme.colorScheme,
               ),
           ],
         );
       },
     );
   }
+
+  Widget _thumb(
+    BuildContext context,
+    int index,
+    double side,
+    ImageProvider image,
+    ColorScheme colors,
+  ) => SizedBox.square(
+    dimension: side,
+    child: Semantics(
+      button: true,
+      label: '第 ${index + 1} 张图片',
+      child: AppPressable(
+        radius: AppTokens.controlRadius,
+        onTap: () => onOpen(index, image),
+        child: ArtworkHero(
+          tag: tagOf?.call(index),
+          imageFor: (_) => image,
+          radius: AppTokens.controlRadius,
+          child: AppShape.clip(
+            AppTokens.controlRadius,
+            Image(
+              image: image,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => ColoredBox(
+                color: colors.surfaceContainerHigh,
+                child: Icon(AppIcons.imageError, color: colors.outline),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _AuthorCard extends ConsumerWidget {
@@ -687,16 +764,24 @@ class _DetailImage extends StatefulWidget {
   const _DetailImage({
     required this.item,
     required this.index,
+    required this.heroTag,
     required this.onTap,
     this.cap,
-    this.heroTag,
+    this.art,
+    super.key,
   });
 
   final FanartItem item;
   final int index;
-  final VoidCallback onTap;
+  final Object heroTag;
+
+  /// Opens the original, from the picture as it is drawn here.
+  final ValueChanged<ImageProvider?> onTap;
   final double? cap;
-  final Object? heroTag;
+
+  /// A smaller copy already decoded, in the picture's place until the
+  /// preview is: the page then opens at its final layout.
+  final ImageProvider? art;
 
   @override
   State<_DetailImage> createState() => _DetailImageState();
@@ -706,7 +791,11 @@ class _DetailImageState extends State<_DetailImage> {
   /// How far past the cap a picture must reach to count as long.
   static const _longFactor = 1.4;
 
+  /// What is drawn, once laid out.
+  ImageProvider? shown;
+
   ImageStream? _stream;
+  ImageStream? _artStream;
   late final _listener = ImageStreamListener((info, synchronous) {
     final ratio = info.image.width / info.image.height;
     // The listener holds its own handle to the image; only the ratio is
@@ -722,21 +811,21 @@ class _DetailImageState extends State<_DetailImage> {
     }
   }, onError: (_, _) {});
 
-  /// Width over height, once the preview has decoded.
+  /// Width over height, once a copy has decoded.
   double? _ratio;
 
   @override
   void dispose() {
     _stream?.removeListener(_listener);
+    _artStream?.removeListener(_listener);
     super.dispose();
   }
 
-  void _watch(ImageProvider provider) {
-    if (widget.cap == null) return;
+  ImageStream _watch(ImageStream? current, ImageProvider provider) {
     final stream = provider.resolve(createLocalImageConfiguration(context));
-    if (stream.key == _stream?.key) return;
-    _stream?.removeListener(_listener);
-    _stream = stream..addListener(_listener);
+    if (stream.key == current?.key) return current!;
+    current?.removeListener(_listener);
+    return stream..addListener(_listener);
   }
 
   @override
@@ -751,7 +840,12 @@ class _DetailImageState extends State<_DetailImage> {
           devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
           detail: true,
         );
-        _watch(provider);
+        shown = provider;
+        final art = widget.art;
+        if (widget.cap != null) {
+          if (art != null) _artStream = _watch(_artStream, art);
+          _stream = _watch(_stream, provider);
+        }
         final cap = widget.cap;
         final ratio = _ratio;
         // Only long art is cut: a picture that overshoots the cap by a
@@ -761,6 +855,12 @@ class _DetailImageState extends State<_DetailImage> {
             cap != null &&
             ratio != null &&
             constraints.maxWidth / ratio > cap * _longFactor;
+        final pending = Container(
+          height: 160,
+          color: theme.colorScheme.surfaceContainerHighest,
+          alignment: Alignment.center,
+          child: const AppLoading.inline(size: 22),
+        );
         Widget image = Image(
           image: provider,
           fit: BoxFit.fitWidth,
@@ -778,13 +878,18 @@ class _DetailImageState extends State<_DetailImage> {
               ),
             ),
           ),
-          loadingBuilder: (context, child, progress) => progress == null
+          frameBuilder: (context, child, frame, synchronous) =>
+              synchronous || frame != null
               ? child
-              : Container(
-                  height: 160,
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  alignment: Alignment.center,
-                  child: const AppLoading.inline(size: 22),
+              : art == null
+              ? pending
+              : Image(
+                  image: art,
+                  fit: BoxFit.fitWidth,
+                  alignment: Alignment.topCenter,
+                  width: double.infinity,
+                  height: capped ? cap : null,
+                  errorBuilder: (_, _, _) => pending,
                 ),
         );
         if (capped) {
@@ -816,7 +921,7 @@ class _DetailImageState extends State<_DetailImage> {
                 child: Center(
                   child: AppButton.withIcon(
                     filled: true,
-                    onPressed: widget.onTap,
+                    onPressed: () => widget.onTap(provider),
                     icon: const Icon(AppIcons.expandImage, size: 18),
                     label: const Text('看完整长图'),
                   ),
@@ -825,17 +930,16 @@ class _DetailImageState extends State<_DetailImage> {
             ],
           );
         }
-        Widget framed = ClipRRect(
-          borderRadius: BorderRadius.circular(AppTokens.cardRadius),
-          child: image,
+        return GestureDetector(
+          onTap: () => widget.onTap(provider),
+          child: ArtworkHero(
+            tag: widget.heroTag,
+            imageFor: (_) => provider,
+            radius: AppTokens.cardRadius,
+            alignment: Alignment.topCenter,
+            child: AppShape.clip(AppTokens.cardRadius, image),
+          ),
         );
-        if (widget.heroTag case final tag?) {
-          framed = HeroMode(
-            enabled: !MediaQuery.disableAnimationsOf(context),
-            child: Hero(tag: tag, child: framed),
-          );
-        }
-        return GestureDetector(onTap: widget.onTap, child: framed);
       },
     );
   }

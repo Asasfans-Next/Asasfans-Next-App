@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../../shared/widgets/app_panel.dart';
 
 import 'package:flutter/material.dart';
@@ -9,6 +11,7 @@ import '../../../shared/widgets/query_summary.dart';
 import '../application/fanart_filter_rules.dart';
 import '../domain/fanart_repository.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/app_tokens.dart';
 import '../../../shared/widgets/member_tone.dart';
 import 'content_images.dart';
 
@@ -137,45 +140,46 @@ class FanartFilterBar extends StatelessWidget {
   }
 }
 
+/// Opens the panel of every condition: out of the button itself on a wide
+/// window, from the bottom of a phone. The badge counts what is applied.
 class FanartFilterButton extends StatelessWidget {
   const FanartFilterButton({
     required this.query,
     required this.onChanged,
-    this.expanded = false,
-    this.onPressed,
     super.key,
   });
   final FanartQuery query;
   final ValueChanged<FanartQuery> onChanged;
-  final bool expanded;
-  final VoidCallback? onPressed;
+
+  Future<void> _open(BuildContext context) async {
+    final wide = MediaQuery.sizeOf(context).width >= AppTokens.expanded;
+    final result = await showAppSheet<FanartQuery>(
+      context,
+      anchorContext: context,
+      detents: wide ? const [.8] : const [.6, .92],
+      builder: (context) => FanartFilterPanel(
+        query: query,
+        onApply: (query) => Navigator.pop(context, query),
+        onClose: () => Navigator.pop(context),
+      ),
+    );
+    if (result != null && context.mounted && result != query) {
+      onChanged(result);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final count = FanartFilterRules.count(query);
     return AppButton.icon(
       tooltip: '筛选',
-      selected: expanded || count > 0,
+      selected: count > 0,
       icon: Badge(
         isLabelVisible: count > 0,
         label: Text('$count'),
         child: const Icon(AppIcons.filter),
       ),
-      onPressed:
-          onPressed ??
-          () async {
-            final result = await showAppPanel<FanartQuery>(
-              context: context,
-              builder: (context) => FanartFilterPanel(
-                query: query,
-                onApply: (query) => Navigator.pop(context, query),
-                onClose: () => Navigator.pop(context),
-              ),
-            );
-            if (result != null && context.mounted && result != query) {
-              onChanged(result);
-            }
-          },
+      onPressed: () => unawaited(_open(context)),
     );
   }
 }
@@ -185,13 +189,11 @@ class FanartFilterPanel extends StatefulWidget {
     required this.query,
     required this.onApply,
     required this.onClose,
-    this.embedded = false,
     super.key,
   });
   final FanartQuery query;
   final ValueChanged<FanartQuery> onApply;
   final VoidCallback onClose;
-  final bool embedded;
   @override
   State<FanartFilterPanel> createState() => _FilterPanelState();
 }
@@ -203,7 +205,6 @@ class _FilterPanelState extends State<FanartFilterPanel> {
   @override
   Widget build(BuildContext context) => AppFilterPanel(
     title: '筛选二创',
-    embedded: widget.embedded,
     onReset: () => _change(FanartFilterRules.reset(_draft)),
     onApply: () => widget.onApply(_draft),
     onClose: widget.onClose,

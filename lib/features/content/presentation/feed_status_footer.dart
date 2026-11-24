@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_failure.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_states.dart';
-import '../../../shared/widgets/retry_button.dart';
 import '../application/fanart_feed_controller.dart' show FeedStatus;
 
 class FeedStatusFooter extends StatelessWidget {
@@ -26,22 +26,26 @@ class FeedStatusFooter extends StatelessWidget {
         child: AppLoading.inline(size: 22),
       ),
       // A failed refresh is said at the top of the list (FeedStaleNotice).
-      FeedStatus.appendFailed || FeedStatus.stalled => Column(
-        children: [
-          Text(
-            status == FeedStatus.stalled
-                ? '后面没有新的内容了，可以刷新后再试'
-                : '加载更多失败：${failure?.message ?? '请重试'}',
-            style: Theme.of(context).textTheme.bodySmall,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 8),
-          RetryButton(
-            failure: failure,
-            onRetry: status == FeedStatus.appendFailed ? onRetry : onRefresh,
-            label: status == FeedStatus.stalled ? '刷新' : '重试',
-          ),
-        ],
+      FeedStatus.appendFailed || FeedStatus.stalled => Center(
+        child: ConstrainedBox(
+          // One short line and its button, not a row as wide as the window.
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: status == FeedStatus.stalled
+              ? AppError(
+                  compact: true,
+                  icon: AppIcons.empty,
+                  message: '后面没有新的内容了，可以刷新后再试',
+                  failure: failure,
+                  onRetry: onRefresh,
+                  retryLabel: '刷新',
+                )
+              : AppError(
+                  compact: true,
+                  message: '加载更多失败：${failure?.message ?? '请重试'}',
+                  failure: failure,
+                  onRetry: onRetry,
+                ),
+        ),
       ),
       FeedStatus.endOfList => Center(
         child: Text(
