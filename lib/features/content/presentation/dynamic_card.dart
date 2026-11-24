@@ -75,8 +75,12 @@ class DynamicCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final snapshot = ContentSnapshots.dynamic(post);
     final subject = RuleSubjects.dynamic(post);
-    void actions() =>
-        showContentActions(context, snapshot, ruleSubject: subject);
+    void actions({Offset? at}) => showContentActions(
+      context,
+      snapshot,
+      ruleSubject: subject,
+      position: at,
+    );
     final origin = WatchOrigin(
       target: returnTo,
       channel: returnTo == ReturnTarget.contentChannel ? 'dynamics' : null,
@@ -106,7 +110,7 @@ class DynamicCard extends ConsumerWidget {
 
   Widget _entry(
     BuildContext context,
-    VoidCallback actions,
+    void Function({Offset? at}) actions,
     ValueChanged<Uri> open,
   ) {
     final theme = Theme.of(context);
@@ -119,6 +123,7 @@ class DynamicCard extends ConsumerWidget {
     return MediaActionRegion(
       // Prose is selectable; only explicit media/source controls leave the app.
       onMore: actions,
+      onMoreAt: (at) => actions(at: at),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: AppTokens.cardPadding),
         child: Column(
@@ -291,7 +296,7 @@ class DynamicCard extends ConsumerWidget {
     );
   }
 
-  Widget _history(BuildContext context, VoidCallback actions) {
+  Widget _history(BuildContext context, void Function({Offset? at}) actions) {
     final theme = Theme.of(context);
     final original = post.forwardedFrom;
     final visual = post.media
@@ -329,6 +334,7 @@ class DynamicCard extends ConsumerWidget {
     return MediaCardSurface(
       onTap: showFull,
       onMore: actions,
+      onMoreAt: (at) => actions(at: at),
       child: Padding(
         // The 48 dp rows at both ends carry their own space above and below.
         padding: const EdgeInsets.symmetric(

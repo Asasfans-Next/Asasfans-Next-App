@@ -13,10 +13,14 @@ class MediaCardSurface extends StatefulWidget {
     required this.child,
     this.onTap,
     this.onMore,
+    this.onMoreAt,
   });
   final Widget child;
   final VoidCallback? onTap;
   final VoidCallback? onMore;
+
+  /// A right click, where it was made; without it a right click is [onMore].
+  final ValueChanged<Offset>? onMoreAt;
   @override
   State<MediaCardSurface> createState() => _MediaCardSurfaceState();
 }
@@ -43,7 +47,8 @@ class _MediaCardSurfaceState extends State<MediaCardSurface> {
     return AppPressable(
       onTap: widget.onTap,
       onLongPress: widget.onMore,
-      onSecondaryTap: widget.onMore,
+      onSecondaryTap: widget.onMoreAt == null ? widget.onMore : null,
+      onSecondaryTapAt: widget.onMoreAt,
       shape: AppShape.card,
       enableHoverPlate: false,
       enableFocusRing: false,
@@ -97,12 +102,16 @@ class MediaActionRegion extends StatefulWidget {
     required this.child,
     this.onTap,
     this.onMore,
+    this.onMoreAt,
     this.radius = AppTokens.artworkRadius,
     this.pressScale = true,
   });
   final Widget child;
   final VoidCallback? onTap;
   final VoidCallback? onMore;
+
+  /// A right click, where it was made; without it a right click is [onMore].
+  final ValueChanged<Offset>? onMoreAt;
   final double radius;
 
   /// Whether a press sinks the region in. Off for tall reading entries,
@@ -142,7 +151,8 @@ class _MediaActionRegionState extends State<MediaActionRegion> {
       enableFocusRing: false,
       onTap: widget.onTap,
       onLongPress: widget.onMore,
-      onSecondaryTap: widget.onMore,
+      onSecondaryTap: widget.onMoreAt == null ? widget.onMore : null,
+      onSecondaryTapAt: widget.onMoreAt,
       onHover: tappable ? (value) => setState(() => hovered = value) : null,
       onHighlightChanged: (value) => setState(() => pressed = value),
       onFocusChange: (value) => setState(() => focused = value),

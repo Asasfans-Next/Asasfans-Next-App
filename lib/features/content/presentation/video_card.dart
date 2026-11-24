@@ -29,12 +29,16 @@ void _openVideo(
 
 /// The one set of actions behind the more button, a long press and a
 /// right-click.
-void _showVideoActions(BuildContext context, VideoSummary video) =>
-    showContentActions(
-      context,
-      ContentSnapshots.video(video),
-      ruleSubject: RuleSubjects.video(video),
-    );
+void _showVideoActions(
+  BuildContext context,
+  VideoSummary video, {
+  Offset? at,
+}) => showContentActions(
+  context,
+  ContentSnapshots.video(video),
+  ruleSubject: RuleSubjects.video(video),
+  position: at,
+);
 
 class VideoCard extends ConsumerWidget {
   const VideoCard({
@@ -77,7 +81,7 @@ class VideoCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     final now = ref.watch(currentTimeProvider)();
-    void more() => _showVideoActions(context, video);
+    void more({Offset? at}) => _showVideoActions(context, video, at: at);
     final quiet = theme.textTheme.bodySmall?.copyWith(
       height: 1.35,
       fontFeatures: AppTheme.tabular,
@@ -133,6 +137,7 @@ class VideoCard extends ConsumerWidget {
       child: MediaActionRegion(
         onTap: () => _openVideo(context, ref, video, origin),
         onMore: more,
+        onMoreAt: (at) => more(at: at),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -280,7 +285,7 @@ class VideoRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scaler = MediaQuery.textScalerOf(context);
-    void more() => _showVideoActions(context, video);
+    void more({Offset? at}) => _showVideoActions(context, video, at: at);
     final cover = AppShape.clip(
       AppTokens.smallRadius,
       MediaCover(
@@ -336,6 +341,7 @@ class VideoRow extends ConsumerWidget {
         radius: AppTokens.smallRadius,
         onTap: () => _openVideo(context, ref, video, origin),
         onMore: more,
+        onMoreAt: (at) => more(at: at),
         child: Padding(
           padding: const EdgeInsets.only(top: 6),
           child: LayoutBuilder(
