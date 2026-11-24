@@ -205,4 +205,7 @@ abstract final class AppIcons {
   static const IconData subtitles = Icons.subtitles_rounded;
   static const IconData commentSearch = Icons.manage_search_rounded;
   static const IconData communityData = Icons.groups_rounded;
+
+  // <P8>
+  static const IconData unchecked = Icons.radio_button_unchecked_rounded;
 }

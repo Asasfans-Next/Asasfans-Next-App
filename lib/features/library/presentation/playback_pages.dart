@@ -1,15 +1,16 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_routes.dart';
-
-import 'package:flutter/material.dart';
-
-import '../../../shared/widgets/app_controls.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
+import '../../../shared/widgets/app_toast.dart';
 import '../application/library_providers.dart';
 import '../domain/library_models.dart';
 import 'library_common.dart';
@@ -43,6 +44,7 @@ class ContinueWatchingPage extends ConsumerWidget {
     final state = ref.watch(playbackProgressProvider);
     final pager = ref.read(playbackProgressProvider.notifier);
     final repository = ref.read(libraryRepositoryProvider);
+    final showToast = captureAppToast(context);
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppPageBar(
@@ -55,12 +57,13 @@ class ContinueWatchingPage extends ConsumerWidget {
                 ? null
                 : () async {
                     if (await confirmLibraryAction(
-                          context,
-                          '清空播放进度？',
-                          body: '不会删除书签、收藏、稍后看或历史记录。',
-                        ) &&
-                        context.mounted) {
-                      await libraryAction(context, repository.clearProgress);
+                      context,
+                      '清空播放进度？',
+                      body: '不会删除书签、收藏、稍后看或历史记录。',
+                      confirmLabel: '清空',
+                      destructive: true,
+                    )) {
+                      await libraryWrite(showToast, repository.clearProgress);
                     }
                   },
           ),
@@ -71,6 +74,7 @@ class ContinueWatchingPage extends ConsumerWidget {
           state: state,
           pager: pager,
           empty: '还没有观看进度',
+          dividerIndent: 96,
           itemBuilder: (context, entry) {
             final item = entry.item;
             final progress = entry.progress;
@@ -130,6 +134,43 @@ class BookmarksPage extends ConsumerWidget {
     final state = ref.watch(playbackBookmarksProvider);
     final pager = ref.read(playbackBookmarksProvider.notifier);
     final repository = ref.read(libraryRepositoryProvider);
+    final showToast = captureAppToast(context);
+
+    Future<void> edit(PlaybackBookmark bookmark) async {
+      if (!pageContext.mounted) return;
+      final edited = await showAppDialog<({String title, String note})>(
+        pageContext,
+        builder: (_) => _BookmarkDialog(bookmark: bookmark),
+      );
+      if (edited != null) {
+        await libraryWrite(
+          showToast,
+          () => repository.updateBookmark(
+            bookmark.id,
+            title: edited.title,
+            note: edited.note,
+          ),
+        );
+      }
+    }
+
+    Future<void> remove(BookmarkRecord entry) {
+      final bookmark = entry.bookmark;
+      return libraryWrite(
+        showToast,
+        () => repository.removeBookmark(bookmark.id),
+        done: '已删除书签',
+        undo: () => repository.addBookmark(
+          entry.item,
+          bookmark.part.partId,
+          bookmark.start,
+          end: bookmark.end,
+          title: bookmark.title,
+          note: bookmark.note,
+        ),
+      );
+    }
+
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppPageBar(title: const Text('时间书签')),
@@ -138,6 +179,7 @@ class BookmarksPage extends ConsumerWidget {
           state: state,
           pager: pager,
           empty: '还没有书签',
+          dividerIndent: 96,
           itemBuilder: (context, entry) {
             final bookmark = entry.bookmark;
             final title = bookmark.title.isEmpty
@@ -146,59 +188,56 @@ class BookmarksPage extends ConsumerWidget {
             final range = bookmark.end == null
                 ? formatPosition(bookmark.start)
                 : '${formatPosition(bookmark.start)} – ${formatPosition(bookmark.end!)}';
-            return AppRow(
-              leadingWidth: 68,
-              leading: const SizedBox(
-                width: 68,
-                height: 48,
-                child: Icon(AppIcons.bookmark),
+            final menu = [
+              AppMenuItem(
+                icon: AppIcons.edit,
+                label: '编辑',
+                onSelected: () => unawaited(edit(bookmark)),
               ),
-              title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-              subtitle: Text(
-                [
-                  range,
-                  entry.item.title,
-                  if (bookmark.note.isNotEmpty) bookmark.note,
-                ].join(' · '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+              AppMenuItem(
+                icon: AppIcons.delete,
+                label: '删除书签',
+                destructive: true,
+                onSelected: () => unawaited(remove(entry)),
               ),
-              onTap: () => pushRootPage<void>(
-                context,
-                SavedContentPage(item: entry.item),
-              ),
-              trailing: AppMenu(
-                tooltip: '管理书签',
-                items: [
-                  AppMenuItem(
-                    label: '编辑',
-                    onSelected: () async {
-                      if (!pageContext.mounted) return;
-                      final edited =
-                          await showAppDialog<({String title, String note})>(
-                            pageContext,
-                            builder: (_) => _BookmarkDialog(bookmark: bookmark),
-                          );
-                      if (edited != null && pageContext.mounted) {
-                        await libraryAction(
-                          pageContext,
-                          () => repository.updateBookmark(
-                            bookmark.id,
-                            title: edited.title,
-                            note: edited.note,
-                          ),
-                        );
-                      }
-                    },
-                  ),
-                  AppMenuItem(
-                    label: '删除书签',
-                    onSelected: () => libraryAction(
-                      pageContext,
-                      () => repository.removeBookmark(bookmark.id),
-                    ),
-                  ),
-                ],
+            ];
+            return LibraryRowActions(
+              key: ValueKey(bookmark.id),
+              menu: menu,
+              swipe: [
+                AppSwipeAction(
+                  label: '删除',
+                  icon: AppIcons.delete,
+                  destructive: true,
+                  onTrigger: () => unawaited(remove(entry)),
+                ),
+              ],
+              child: AppRow(
+                leadingWidth: 68,
+                leading: const SizedBox(
+                  width: 68,
+                  height: 48,
+                  child: Icon(AppIcons.bookmark),
+                ),
+                title: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  [
+                    range,
+                    entry.item.title,
+                    if (bookmark.note.isNotEmpty) bookmark.note,
+                  ].join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () => pushRootPage<void>(
+                  context,
+                  SavedContentPage(item: entry.item),
+                ),
+                trailing: AppMenu(tooltip: '管理书签', items: menu),
               ),
             );
           },
@@ -253,6 +292,7 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
         child: const Text('取消'),
       ),
       AppButton(
+        primary: true,
         onPressed: () =>
             Navigator.pop(context, (title: _title.text, note: _note.text)),
         child: const Text('保存'),

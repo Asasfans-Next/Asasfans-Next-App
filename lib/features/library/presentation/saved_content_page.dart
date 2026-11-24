@@ -1,24 +1,22 @@
-import '../../../app/theme/app_tokens.dart';
-import '../../../shared/theme/app_icons.dart';
-import '../../../shared/widgets/app_page_bar.dart';
-import '../../../shared/widgets/app_routes.dart';
-import '../../creator/presentation/creator_link.dart';
-
 import 'package:flutter/material.dart';
-
-import '../../../shared/widgets/media_image_policy.dart';
-
-import '../../../shared/widgets/app_controls.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme/app_tokens.dart';
+import '../../../core/domain/bilibili_id.dart';
+import '../../../core/domain/content_identity.dart';
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_routes.dart';
+import '../../../shared/widgets/media_image_policy.dart';
 import '../../content/presentation/fanart_image_viewer.dart';
+import '../../creator/presentation/creator_link.dart';
+import '../../handoff/domain/return_context.dart';
 import '../domain/library_models.dart';
 import 'content_actions.dart';
 import 'history_recorder.dart';
 import 'library_common.dart';
-import '../../../core/domain/bilibili_id.dart';
-import '../../../core/domain/content_identity.dart';
-import '../../handoff/domain/return_context.dart';
 
 class SavedContentPage extends ConsumerWidget {
   const SavedContentPage({required this.item, super.key});
@@ -64,6 +62,7 @@ class SavedContentPage extends ConsumerWidget {
                     alignment: Alignment.centerLeft,
                     // Videos are watched on Bilibili; the app has no detail page.
                     child: AppButton.withIcon(
+                      primary: true,
                       onPressed: () => openContentSource(
                         context,
                         ref,
@@ -79,13 +78,13 @@ class SavedContentPage extends ConsumerWidget {
                 for (var index = 0; index < item.images.length; index++)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 16),
-                    child: GestureDetector(
+                    child: AppPressable(
+                      shape: AppShape.card,
+                      pressScale: 0.985,
+                      semanticLabel: '查看大图',
                       onTap: () => pushRootPage<void>(
                         context,
-                        FanartImageViewer(
-                          images: item.images,
-                          initial: index,
-                        ),
+                        FanartImageViewer(images: item.images, initial: index),
                       ),
                       child: AppShape.clip(
                         AppTokens.cardRadius,
