@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/router/app_router.dart';
+import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
@@ -342,56 +344,10 @@ class _OperationsHostState extends ConsumerState<OperationsHost> {
           ),
         ),
         if (required)
-          Scaffold(
-            body: SafeArea(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(32),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 480),
-                    child: AppCard(
-                      padding: const EdgeInsets.all(28),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 20,
-                        children: [
-                          Center(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(
-                                AppTokens.cardRadius,
-                              ),
-                              child: Image.asset(
-                                'assets/brand/asasfans.png',
-                                width: 64,
-                                height: 64,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '发现新版本 ${policy!.recommendedVersion}',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.headlineSmall,
-                          ),
-                          _UpdateDetails(policy: policy),
-                          AppButton(
-                            onPressed: _download,
-                            primary: true,
-                            child: const Text('前往下载'),
-                          ),
-                          AppButton(
-                            onPressed: ref
-                                .read(operationsProvider.notifier)
-                                .refresh,
-                            child: const Text('重新检查'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          _RequiredUpdatePage(
+            policy: policy!,
+            onDownload: _download,
+            onCheck: ref.read(operationsProvider.notifier).refresh,
           )
         else if (showSplash)
           _SplashView(
@@ -415,6 +371,72 @@ class _OperationsHostState extends ConsumerState<OperationsHost> {
   }
 }
 
+/// Covers the whole app until this build is replaced or the policy withdrawn.
+class _RequiredUpdatePage extends StatelessWidget {
+  const _RequiredUpdatePage({
+    required this.policy,
+    required this.onDownload,
+    required this.onCheck,
+  });
+  final AppUpdatePolicy policy;
+  final VoidCallback onDownload, onCheck;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.all(
+            AppTokens.gutter(MediaQuery.sizeOf(context).width),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: AppCard(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: AppShape.clip(
+                      AppTokens.controlRadius,
+                      Image.asset(
+                        'assets/brand/asasfans.png',
+                        width: 64,
+                        height: 64,
+                        excludeFromSemantics: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    '发现新版本 ${policy.recommendedVersion}',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  _UpdateDetails(policy: policy),
+                  const SizedBox(height: 24),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: AppButton(
+                      onPressed: onDownload,
+                      primary: true,
+                      child: const Text('前往下载'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  AppButton(onPressed: onCheck, child: const Text('重新检查')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// Version step and notes, shared by the important-update dialog and the
 /// required-update screen.
 class _UpdateDetails extends StatelessWidget {
@@ -430,18 +452,21 @@ class _UpdateDetails extends StatelessWidget {
       children: [
         Text(
           '$currentVersion → ${policy.recommendedVersion}',
-          textAlign: TextAlign.center,
           style: theme.textTheme.titleSmall?.copyWith(
             color: theme.colorScheme.primary,
-            fontWeight: FontWeight.w700,
-            fontFeatures: const [FontFeature.tabularFigures()],
+            fontFeatures: AppTheme.tabular,
           ),
         ),
         if (policy.message.isNotEmpty) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Flexible(
             child: SingleChildScrollView(
-              child: Text(policy.message, style: theme.textTheme.bodyMedium),
+              child: Text(
+                policy.message,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
             ),
           ),
         ],
@@ -523,7 +548,6 @@ class _SplashView extends StatelessWidget {
                             item.title,
                             style: theme.textTheme.headlineSmall?.copyWith(
                               color: light,
-                              fontWeight: FontWeight.w800,
                             ),
                           ),
                           if (item.body.isNotEmpty)
@@ -536,8 +560,10 @@ class _SplashView extends StatelessWidget {
                               ),
                             ),
                           const SizedBox(height: 8),
-                          Row(
+                          Wrap(
                             spacing: 12,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               if (onOpen != null)
                                 AppButton.withIcon(
@@ -546,13 +572,7 @@ class _SplashView extends StatelessWidget {
                                   icon: const Icon(AppIcons.proceed),
                                   label: Text(item.buttonLabel),
                                 ),
-                              TextButton(
-                                onPressed: onMute,
-                                style: TextButton.styleFrom(
-                                  foregroundColor: light.withValues(alpha: .8),
-                                ),
-                                child: const Text('不再提醒'),
-                              ),
+                              _PosterButton(label: '不再提醒', onTap: onMute),
                             ],
                           ),
                         ],
@@ -569,33 +589,10 @@ class _SplashView extends StatelessWidget {
             child: SafeArea(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: AppPressable(
-                  shape: AppShape.pill,
+                child: _PosterButton(
+                  label: '跳过 $remaining',
                   onTap: onSkip,
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: Colors.black.withValues(alpha: .45),
-                      shape: AppShape.pill,
-                    ),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 40),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Center(
-                          widthFactor: 1,
-                          child: Text(
-                            '跳过 $remaining',
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: light,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  filled: true,
                 ),
               ),
             ),
@@ -616,4 +613,51 @@ class _SplashView extends StatelessWidget {
       child: view,
     );
   }
+}
+
+/// White words on the poster, on a dark pill of their own where nothing else
+/// darkens the picture behind them.
+class _PosterButton extends StatelessWidget {
+  const _PosterButton({
+    required this.label,
+    required this.onTap,
+    this.filled = false,
+  });
+  final String label;
+  final VoidCallback onTap;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: AppPressable(
+      shape: AppShape.pill,
+      onTap: onTap,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: Colors.black.withValues(alpha: filled ? .45 : 0),
+          shape: AppShape.pill,
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: math.max(40, AppTokens.touchTarget(context)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: Colors.white,
+                  fontFeatures: AppTheme.tabular,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }

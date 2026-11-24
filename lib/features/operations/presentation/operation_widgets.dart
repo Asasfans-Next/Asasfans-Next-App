@@ -5,13 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
+import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_panel.dart';
 import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/media_cover.dart';
 import '../application/operations_controller.dart';
@@ -53,56 +56,90 @@ class CampaignStrip extends ConsumerWidget {
     for (final item in campaigns) {
       controller.report('strip', item.id, 'impression');
     }
-    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 8),
       child: Column(
         spacing: 8,
         children: [
           for (final item in campaigns)
-            AppCard(
-              padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  AppButton.withIcon(
-                    primary: true,
-                    onPressed: () {
-                      controller.report('strip', item.id, 'click');
-                      openOperation(context, ref, item.action!);
-                    },
-                    icon: const Icon(AppIcons.proceed),
-                    label: Text(item.buttonLabel),
-                  ),
-                  AppButton.icon(
-                    tooltip: '收起',
-                    onPressed: () async {
-                      controller.report('strip', item.id, 'dismiss');
-                      final toast = captureAppToast(context);
-                      try {
-                        await controller.collapse(item.id);
-                      } catch (_) {
-                        toast('收起状态保存失败');
-                      }
-                    },
-                    icon: const Icon(AppIcons.close),
-                  ),
-                ],
-              ),
+            _CampaignRow(
+              item: item,
+              onOpen: () {
+                controller.report('strip', item.id, 'click');
+                openOperation(context, ref, item.action!);
+              },
+              onCollapse: () async {
+                controller.report('strip', item.id, 'dismiss');
+                final toast = captureAppToast(context);
+                try {
+                  await controller.collapse(item.id);
+                } catch (_) {
+                  toast('收起状态保存失败');
+                }
+              },
             ),
         ],
       ),
+    );
+  }
+}
+
+class _CampaignRow extends StatelessWidget {
+  const _CampaignRow({
+    required this.item,
+    required this.onOpen,
+    required this.onCollapse,
+  });
+  final AppOperation item;
+  final VoidCallback onOpen, onCollapse;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // With large text the button takes a row of its own, so the title keeps
+    // its words.
+    final stacked = MediaQuery.textScalerOf(context).scale(1) >= 1.6;
+    final open = AppButton.withIcon(
+      primary: true,
+      onPressed: onOpen,
+      icon: const Icon(AppIcons.proceed),
+      label: Text(item.buttonLabel),
+    );
+    final row = Row(
+      children: [
+        // The icon it collapses into, beside the channel tabs.
+        Icon(AppIcons.activity, size: 20, color: theme.colorScheme.primary),
+        const SizedBox(width: AppTokens.rowLeadingGap),
+        Expanded(
+          child: Text(
+            item.title,
+            maxLines: stacked ? 2 : 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.primary,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        if (!stacked) open,
+        AppButton.icon(
+          tooltip: '收起',
+          onPressed: onCollapse,
+          icon: const Icon(AppIcons.close),
+        ),
+      ],
+    );
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                row,
+                Padding(padding: const EdgeInsets.only(bottom: 8), child: open),
+              ],
+            )
+          : row,
     );
   }
 }
@@ -168,94 +205,112 @@ class AnnouncementList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(operationsProvider);
+    final now = ref.watch(operationsProvider).now;
     final controller = ref.read(operationsProvider.notifier);
+    return AppSection(
+      dividerIndent: _AnnouncementRow.textStart,
+      children: [
+        for (final item in items)
+          _AnnouncementRow(
+            item: item,
+            unread: !controller.read(item.id),
+            ended: item.endedAt(now),
+            onTap: () => showAnnouncement(context, ref, item),
+          ),
+      ],
+    );
+  }
+}
+
+class _AnnouncementRow extends StatelessWidget {
+  const _AnnouncementRow({
+    required this.item,
+    required this.unread,
+    required this.ended,
+    required this.onTap,
+  });
+  final AppOperation item;
+  final bool unread, ended;
+  final VoidCallback onTap;
+
+  static const _dot = 8.0, _dotGap = 12.0;
+  static final textStart = AppTokens.rowInset.left + _dot + _dotGap;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
-    return AppCard(
-      padding: EdgeInsets.zero,
-      child: Column(
-        children: [
-          for (final (index, item) in items.indexed) ...[
-            if (index > 0) const Divider(height: 1, indent: 16, endIndent: 16),
-            AppPressable(
-              radius: AppTokens.controlRadius,
-              onTap: () => showAnnouncement(context, ref, item),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 7, right: 10),
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: controller.read(item.id)
-                              ? Colors.transparent
-                              : theme.colorScheme.primary,
-                        ),
-                      ),
+    final titleStyle = theme.textTheme.titleSmall!;
+    return AppPressable(
+      radius: AppTokens.controlRadius,
+      pressScale: 0.985,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Centred on the title's line at any text size.
+            SizedBox(
+              height:
+                  MediaQuery.textScalerOf(context).scale(titleStyle.fontSize!) *
+                  titleStyle.height!,
+              child: Center(
+                child: Semantics(
+                  label: unread ? '未读' : null,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: unread
+                          ? theme.colorScheme.primary
+                          : Colors.transparent,
+                      shape: AppShape.circle,
                     ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 4,
-                        children: [
-                          Text(
-                            item.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            [
-                              _date(item.startsAt),
-                              if (item.endedAt(state.now)) '已结束',
-                            ].join(' · '),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: muted,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                          if (item.body.isNotEmpty)
-                            Text(
-                              item.body,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: muted,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (item.image != null)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 12),
-                        child: AppShape.clip(
-                          AppTokens.smallRadius,
-                          SizedBox.square(
-                            dimension: 64,
-                            child: MediaCover(
-                              image: item.image!.url,
-                              aspectRatio: 1,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+                    child: const SizedBox.square(dimension: _dot),
+                  ),
                 ),
               ),
             ),
+            const SizedBox(width: _dotGap),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [
+                  Text(
+                    item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: titleStyle,
+                  ),
+                  Text(
+                    [_date(item.startsAt), if (ended) '已结束'].join(' · '),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontFeatures: AppTheme.tabular,
+                    ),
+                  ),
+                  if (item.body.isNotEmpty)
+                    Text(
+                      item.body,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+                    ),
+                ],
+              ),
+            ),
+            if (item.image != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: AppShape.clip(
+                  AppTokens.smallRadius,
+                  SizedBox.square(
+                    dimension: 64,
+                    child: MediaCover(image: item.image!.url, aspectRatio: 1),
+                  ),
+                ),
+              ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -267,25 +322,39 @@ class AnnouncementsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final items = ref.watch(operationsProvider).announcementHistory;
+    final state = ref.watch(operationsProvider);
+    final items = state.announcementHistory;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: const AppPageBar(title: Text('公告')),
-      body: items.isEmpty
-          ? const Center(child: Text('暂无公告'))
-          : ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: AppTokens.readingWidth,
-                    ),
-                    child: AnnouncementList(items: items),
-                  ),
-                ),
-              ],
+      // Inside the body, so MediaQuery carries the page bar height.
+      body: Builder(
+        builder: (context) {
+          if (items.isEmpty && state.ready && !state.loading) {
+            return state.fresh
+                ? const AppEmpty(icon: AppIcons.announcement, title: '暂无公告')
+                // Nothing served and nothing kept: not known to be empty.
+                : AppError(
+                    message: '公告加载失败',
+                    onRetry: ref.read(operationsProvider.notifier).refresh,
+                  );
+          }
+          return Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: ListView(
+                padding: pageInsets(context),
+                children: [
+                  items.isEmpty
+                      ? const AppLoading.list(itemCount: 3)
+                      : AnnouncementList(items: items),
+                ],
+              ),
             ),
+          );
+        },
+      ),
     );
   }
 }
@@ -300,113 +369,99 @@ Future<void> showAnnouncement(
   final controller = ref.read(operationsProvider.notifier);
   controller.report('announcement', item.id, 'impression');
   unawaited(controller.markRead(item.id).catchError((Object _) {}));
-  final wide = MediaQuery.sizeOf(context).width >= AppTokens.expanded;
-  Widget detail(BuildContext sheet) => _AnnouncementDetail(
-    item: item,
-    onAction: item.action == null
+  final action = item.action;
+  List<Widget> actions(BuildContext shown, {bool fill = false}) {
+    final open = action == null
         ? null
-        : () {
-            controller.report('announcement', item.id, 'click');
-            Navigator.pop(sheet);
-            openOperation(context, ref, item.action!);
-          },
-    onClose: () => Navigator.pop(sheet),
-  );
-  if (wide) {
+        : AppButton(
+            primary: true,
+            onPressed: () {
+              controller.report('announcement', item.id, 'click');
+              Navigator.pop(shown);
+              openOperation(context, ref, action);
+            },
+            child: Text(item.buttonLabel),
+          );
+    return [
+      AppButton(onPressed: () => Navigator.pop(shown), child: const Text('关闭')),
+      if (open != null) fill ? Expanded(child: open) : open,
+    ];
+  }
+
+  if (MediaQuery.sizeOf(context).width >= AppTokens.expanded) {
     await showAppDialog<void>(
       context,
-      builder: (dialog) => Dialog(
-        clipBehavior: Clip.antiAlias,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: detail(dialog),
-        ),
+      builder: (dialog) => AppDialog(
+        maxWidth: 520,
+        content: _AnnouncementBody(item: item),
+        actions: actions(dialog),
       ),
     );
     return;
   }
-  await showAppSheet<void>(context, maxWidth: 680, builder: detail);
+  await showAppSheet<void>(
+    context,
+    detents: const [.55, .92],
+    builder: (sheet) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+            child: _AnnouncementBody(item: item),
+          ),
+        ),
+        SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+          child: Row(spacing: 12, children: actions(sheet, fill: true)),
+        ),
+      ],
+    ),
+  );
 }
 
-class _AnnouncementDetail extends StatelessWidget {
-  const _AnnouncementDetail({
-    required this.item,
-    required this.onAction,
-    required this.onClose,
-  });
+/// Picture, title, date and the selectable words.
+class _AnnouncementBody extends StatelessWidget {
+  const _AnnouncementBody({required this.item});
   final AppOperation item;
-  final VoidCallback? onAction, onClose;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final image = item.image;
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * .85,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 12,
-                children: [
-                  if (image != null)
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(
-                        AppTokens.artworkRadius,
-                      ),
-                      child: MediaCover(
-                        image: image.url,
-                        aspectRatio: image.aspectRatio.clamp(.75, 2.4),
-                      ),
-                    ),
-                  Text(
-                    item.title,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    _date(item.startsAt),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  if (item.body.isNotEmpty)
-                    SelectableText(item.body, style: theme.textTheme.bodyLarge),
-                ],
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        if (image != null)
+          AppShape.clip(
+            AppTokens.artworkRadius,
+            MediaCover(
+              image: image.url,
+              aspectRatio: image.aspectRatio.clamp(.75, 2.4),
             ),
           ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-              child: Row(
-                spacing: 12,
-                children: [
-                  AppButton(onPressed: onClose, child: const Text('关闭')),
-                  if (onAction != null)
-                    Expanded(
-                      child: AppButton(
-                        primary: true,
-                        onPressed: onAction,
-                        child: Text(item.buttonLabel),
-                      ),
-                    ),
-                ],
-              ),
+        Text(
+          item.title,
+          style: theme.textTheme.titleLarge?.copyWith(
+            color: theme.colorScheme.onSurface,
+          ),
+        ),
+        Text(
+          _date(item.startsAt),
+          style: theme.textTheme.bodySmall?.copyWith(
+            fontFeatures: AppTheme.tabular,
+          ),
+        ),
+        if (item.body.isNotEmpty)
+          SelectableText(
+            item.body,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: theme.colorScheme.onSurface,
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }

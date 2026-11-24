@@ -1,23 +1,22 @@
-import 'dart:math' as math;
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_fields.dart';
+import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_panel.dart';
-import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../domain/community_tool.dart';
 
-Future<void> showToolsSheet(BuildContext context) async {
-  await showAppPanel<void>(
-    context: context,
-    builder: (_) => const ToolsSheet(),
-  );
-}
+Future<void> showToolsSheet(BuildContext context) =>
+    showAppSheet<void>(context, builder: (_) => const ToolsSheet());
 
 class ToolsSheet extends ConsumerStatefulWidget {
   const ToolsSheet({super.key});
@@ -26,6 +25,9 @@ class ToolsSheet extends ConsumerStatefulWidget {
 }
 
 class _ToolsSheetState extends ConsumerState<ToolsSheet> {
+  /// Neighbouring rows take neighbouring support colours.
+  static const _tones = ['嘉然', '乃琳', '贝拉', '心宜', '思诺', 'A-SOUL'];
+
   String _keyword = '';
   bool _opening = false;
   bool _openFailed = false;
@@ -47,8 +49,60 @@ class _ToolsSheetState extends ConsumerState<ToolsSheet> {
     }
   }
 
+  void _search() {
+    final router = GoRouter.of(context);
+    Navigator.pop(context);
+    unawaited(router.push('/search'));
+  }
+
+  Widget _category(ToolCategory category, List<CommunityTool> tools) {
+    final theme = Theme.of(context);
+    return AppSection(
+      margin: const EdgeInsets.only(top: 20),
+      // The kind, and how many of it are shown.
+      header: Row(
+        spacing: 8,
+        children: [
+          Text(switch (category) {
+            ToolCategory.content => '内容',
+            ToolCategory.community => '社区',
+            ToolCategory.utility => '实用工具',
+          }, style: theme.textTheme.titleSmall),
+          Text(
+            '${tools.length}',
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontFeatures: AppTheme.tabular,
+            ),
+          ),
+        ],
+      ),
+      children: [
+        for (final tool in tools)
+          AppRow(
+            leading: ToneBadge(
+              icon: _toolIcon(tool.id),
+              member: _tones[communityTools.indexOf(tool) % _tones.length],
+            ),
+            title: Text(
+              tool.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              _address(tool),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            onTap: _opening ? null : () => _open(tool),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final query = _keyword.trim().toLowerCase();
     final visible = communityTools
         .where(
@@ -61,139 +115,65 @@ class _ToolsSheetState extends ConsumerState<ToolsSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const AppPanelHeader(title: '工具'),
-        const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: TextField(
-            maxLength: 100,
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: '搜索工具',
-              filled: true,
-              counterText: '',
-              isDense: true,
-              prefixIcon: const Icon(AppIcons.search, size: 20),
-              // A pill, as every search field is.
-              border: const OutlineInputBorder(
-                borderRadius: BorderRadius.all(
-                  Radius.circular(AppTokens.pillRadius),
-                ),
-                borderSide: BorderSide.none,
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: const BorderRadius.all(
-                  Radius.circular(AppTokens.pillRadius),
-                ),
-                borderSide: BorderSide(
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-              ),
-            ),
-            onChanged: (value) => setState(() {
-              _keyword = value;
-              _openFailed = false;
-            }),
-          ),
-        ),
-        const SizedBox(height: 8),
         if (_openFailed)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
             child: Semantics(
               liveRegion: true,
               child: Text(
                 '无法打开链接',
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                style: TextStyle(color: theme.colorScheme.error),
               ),
             ),
           ),
         Expanded(
-          child: visible.isEmpty
-              ? const Center(child: Text('没有匹配的工具'))
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final scaler = MediaQuery.textScalerOf(context);
-                    final minimum = 168 * scaler.scale(1);
-                    final columns =
-                        ((constraints.maxWidth - 40 + 10) / (minimum + 10))
-                            .floor()
-                            .clamp(1, 3);
-                    return CustomScrollView(
-                      slivers: [
-                        for (final category in ToolCategory.values) ...[
-                          if (visible.any(
-                            (tool) => tool.category == category,
-                          )) ...[
-                            SliverToBoxAdapter(
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  20,
-                                  14,
-                                  20,
-                                  10,
-                                ),
-                                // The kind, and how many of it are shown.
-                                child: Row(
-                                  spacing: 8,
-                                  children: [
-                                    Text(
-                                      switch (category) {
-                                        ToolCategory.content => '内容',
-                                        ToolCategory.community => '社区',
-                                        ToolCategory.utility => '实用工具',
-                                      },
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleSmall,
-                                    ),
-                                    Text(
-                                      '${visible.where((tool) => tool.category == category).length}',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelLarge
-                                          ?.copyWith(
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.onSurfaceVariant,
-                                            fontFeatures: AppTheme.tabular,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            SliverPadding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                              ),
-                              sliver: SliverGrid(
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: columns,
-                                      mainAxisSpacing: 10,
-                                      crossAxisSpacing: 10,
-                                      mainAxisExtent: _ToolTile.extent(scaler),
-                                    ),
-                                delegate: SliverChildListDelegate([
-                                  for (final tool in visible.where(
-                                    (tool) => tool.category == category,
-                                  ))
-                                    _ToolTile(
-                                      tool: tool,
-                                      onTap: _opening
-                                          ? null
-                                          : () => _open(tool),
-                                    ),
-                                ]),
-                              ),
-                            ),
-                          ],
-                        ],
-                        const SliverToBoxAdapter(child: SizedBox(height: 24)),
-                      ],
-                    );
-                  },
+          child: ColoredBox(
+            // The dialog is the cards' own white; the page colour sets them
+            // apart. A phone's sheet stays glass behind them.
+            color: MediaQuery.sizeOf(context).width >= AppTokens.expanded
+                ? theme.scaffoldBackgroundColor
+                : Colors.transparent,
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                16,
+                16,
+                24 + MediaQuery.paddingOf(context).bottom,
+              ),
+              children: [
+                AppSection(
+                  children: [
+                    AppRow(
+                      leading: const ToneBadge(
+                        icon: AppIcons.search,
+                        member: '嘉然',
+                      ),
+                      title: const Text('全局搜索'),
+                      showChevron: true,
+                      onTap: _search,
+                    ),
+                  ],
                 ),
+                const SizedBox(height: 16),
+                AppSearchField(
+                  // Scrolled away and back, the field still shows the filter.
+                  value: _keyword,
+                  hintText: '搜索工具',
+                  maxLength: 100,
+                  onChanged: (value) => setState(() {
+                    _keyword = value;
+                    _openFailed = false;
+                  }),
+                ),
+                if (visible.isEmpty)
+                  const AppEmpty(icon: AppIcons.noResults, title: '没有匹配的工具'),
+                for (final category in ToolCategory.values)
+                  if (visible.where((tool) => tool.category == category)
+                      case final tools when tools.isNotEmpty)
+                    _category(category, tools.toList()),
+              ],
+            ),
+          ),
         ),
       ],
     );
@@ -206,82 +186,6 @@ String _address(CommunityTool tool) {
   final uri = Uri.parse(tool.url);
   final path = uri.path.replaceFirst(RegExp(r'/$'), '');
   return '${uri.host.replaceFirst(RegExp(r'^www\.'), '')}$path';
-}
-
-/// A tool as a small launcher card: its mark in a support colour, its name,
-/// and the address it opens in the browser.
-class _ToolTile extends StatelessWidget {
-  const _ToolTile({required this.tool, required this.onTap});
-  final CommunityTool tool;
-  final VoidCallback? onTap;
-
-  /// Neighbouring tiles take neighbouring support colours.
-  static const _tones = ['嘉然', '乃琳', '贝拉', '心宜', '思诺', 'A-SOUL'];
-
-  static double extent(TextScaler scaler) =>
-      24 +
-      math.max(
-        40,
-        (scaler.scale(14) * 1.35).ceilToDouble() +
-            (scaler.scale(12) * 1.35).ceilToDouble() +
-            2,
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final tone = _tones[communityTools.indexOf(tool) % _tones.length];
-    return Tooltip(
-      message: tool.url,
-      child: AppPressable(
-        shape: AppShape.card,
-        onTap: onTap,
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: colors.surfaceContainerHigh.withValues(alpha: .6),
-            shape: AppShape.card,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                ToneBadge(icon: _toolIcon(tool.id), member: tone, size: 40),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tool.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          height: 1.35,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        _address(tool),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          height: 1.35,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 IconData _toolIcon(String id) => switch (id) {
