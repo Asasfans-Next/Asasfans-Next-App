@@ -1,12 +1,10 @@
-import '../../../app/theme/app_tokens.dart';
-import '../../../shared/theme/app_icons.dart';
-import '../../../shared/widgets/app_page_bar.dart';
-
 import 'package:flutter/material.dart';
-
-import '../../../shared/widgets/app_controls.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_list.dart';
+import '../../../shared/widgets/app_page_bar.dart';
 import '../../library/presentation/library_common.dart';
 import '../../library/presentation/library_paged_list.dart';
 import '../application/update_providers.dart';
@@ -33,10 +31,12 @@ class _UpdatesPageState extends ConsumerState<UpdatesPage> {
       appBar: AppPageBar(
         title: const Text('更新'),
         actions: [
-          AppButton.icon(
+          AppButton.withIcon(
+            tonal: true,
             tooltip: '全部标记已读',
             onPressed: state.items.isEmpty ? null : controller.markAllRead,
             icon: const Icon(AppIcons.markAllRead),
+            label: const Text('全部已读'),
           ),
         ],
       ),
@@ -49,30 +49,21 @@ class _UpdatesPageState extends ConsumerState<UpdatesPage> {
             UpdateFilter.unread => '没有未读更新',
             UpdateFilter.archived => '没有归档的更新',
           },
+          dividerIndent: UpdateCard.dividerIndent,
           header: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-                child: SegmentedButton<UpdateFilter>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(
-                      value: UpdateFilter.inbox,
-                      label: Text('收件箱'),
-                    ),
-                    ButtonSegment(
-                      value: UpdateFilter.unread,
-                      label: Text('未读'),
-                    ),
-                    ButtonSegment(
-                      value: UpdateFilter.archived,
-                      label: Text('已归档'),
-                    ),
-                  ],
-                  selected: {_filter},
-                  onSelectionChanged: (value) =>
-                      setState(() => _filter = value.first),
+                child: AppSegments<UpdateFilter>(
+                  values: UpdateFilter.values,
+                  labelOf: (filter) => switch (filter) {
+                    UpdateFilter.inbox => '收件箱',
+                    UpdateFilter.unread => '未读',
+                    UpdateFilter.archived => '已归档',
+                  },
+                  selected: _filter,
+                  onChanged: (filter) => setState(() => _filter = filter),
                 ),
               ),
               const UpdateStatusBanner(),
@@ -92,30 +83,15 @@ class UpdateStatusBanner extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final failure = ref.watch(updateControllerProvider).storageFailure;
     if (failure == null) return const SizedBox.shrink();
-    final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: scheme.surfaceContainerHigh,
-          shape: AppShape.card,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(AppIcons.info, size: 18, color: scheme.onSurfaceVariant),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  failure.message,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            ],
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: AppSection(
+        children: [
+          AppRow(
+            leading: const Icon(AppIcons.warning),
+            title: Semantics(liveRegion: true, child: Text(failure.message)),
           ),
-        ),
+        ],
       ),
     );
   }

@@ -1,12 +1,11 @@
-import '../../../shared/theme/app_icons.dart';
-import '../../../shared/widgets/app_list.dart';
-import '../../../shared/widgets/app_panel.dart';
 import 'package:flutter/material.dart';
-
-import '../../../shared/widgets/app_controls.dart';
-import '../../../shared/widgets/app_states.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_list.dart';
+import '../../../shared/widgets/app_panel.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../application/feed_visibility.dart';
 import '../application/rules_providers.dart';
 import '../domain/content_rules.dart';
@@ -79,22 +78,10 @@ class _RuleFilterScopeState<T> extends ConsumerState<RuleFilterScope<T>> {
       return unavailableBuilder?.call(status) ?? status;
     }
     if (!policy.ready) {
-      final status = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('内容规则读取失败'),
-              const SizedBox(height: 8),
-              AppButton(
-                onPressed: () =>
-                    ref.read(rulesControllerProvider.notifier).reload(),
-                child: const Text('重试'),
-              ),
-            ],
-          ),
-        ),
+      final status = AppError(
+        icon: AppIcons.warning,
+        message: '内容规则读取失败',
+        onRetry: () => ref.read(rulesControllerProvider.notifier).reload(),
       );
       return unavailableBuilder?.call(status) ?? status;
     }
@@ -120,10 +107,7 @@ class RuleStatusBar<T> extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           if (visibility.prioritized)
-            const Chip(
-              label: Text('订阅优先'),
-              visualDensity: VisualDensity.compact,
-            ),
+            Text('订阅优先', style: Theme.of(context).textTheme.labelSmall),
           if (hidden.isNotEmpty)
             AppButton.withIcon(
               icon: const Icon(AppIcons.rulesFiltered, size: 16),
@@ -154,30 +138,46 @@ class _HiddenItems<T> extends StatelessWidget {
     children: [
       const AppPanelHeader(title: '屏蔽记录'),
       Expanded(
-        child: ListView.builder(
-          itemCount: items.length,
-          itemBuilder: (_, index) {
-            final entry = items[index];
-            return AppRow(
-              title: Text(
-                entry.subject.displayTitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+        child: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                12,
+                12,
+                12,
+                16 + MediaQuery.paddingOf(context).bottom,
               ),
-              subtitle: Text(
-                [
-                  ruleScopeLabel(entry.subject.identity.source.name),
-                  entry.subject.identity.value,
-                  for (final match in entry.evaluation.matches.take(3))
-                    '${match.field} · ${match.value}',
-                  if (entry.evaluation.matches.length > 3)
-                    '另 ${entry.evaluation.matches.length - 3} 条规则',
-                ].join('\n'),
-                maxLines: 6,
-                overflow: TextOverflow.ellipsis,
+              sliver: DecoratedSliver(
+                decoration: AppCard.decorationOf(context, lift: false),
+                sliver: SliverList.separated(
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) => const Divider(indent: 16),
+                  itemBuilder: (_, index) {
+                    final entry = items[index];
+                    return AppRow(
+                      title: Text(
+                        entry.subject.displayTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        [
+                          ruleScopeLabel(entry.subject.identity.source.name),
+                          entry.subject.identity.value,
+                          for (final match in entry.evaluation.matches.take(3))
+                            '${match.field} · ${match.value}',
+                          if (entry.evaluation.matches.length > 3)
+                            '另 ${entry.evaluation.matches.length - 3} 条规则',
+                        ].join('\n'),
+                        maxLines: 6,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  },
+                ),
               ),
-            );
-          },
+            ),
+          ],
         ),
       ),
     ],

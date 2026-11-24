@@ -1,20 +1,18 @@
-import '../../../shared/theme/app_icons.dart';
-import '../../../shared/widgets/app_list.dart';
-import '../../../shared/widgets/app_page_bar.dart';
-
 import 'package:flutter/material.dart';
-
-import '../../../shared/widgets/app_controls.dart';
-import '../../../shared/widgets/app_states.dart';
-import '../../../shared/widgets/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme/app_theme.dart';
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_list.dart';
+import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../library/presentation/library_common.dart';
 import '../application/rules_providers.dart';
 import '../domain/content_rules.dart';
 import 'rule_common.dart';
 import 'rule_editor.dart';
-import '../../../shared/widgets/feed_scroll_view.dart';
 
 class RulesPage extends ConsumerStatefulWidget {
   const RulesPage({super.key});
@@ -44,26 +42,40 @@ class _RulesPageState extends ConsumerState<RulesPage> {
     }
   }
 
+  Future<void> _edit([ContentRule? previous]) async {
+    final repository = ref.read(rulesRepositoryProvider);
+    final change = await editRule(context, repository, previous: previous);
+    if (change != null && mounted) showRuleUndo(context, repository, change);
+  }
+
+  Future<void> _prioritize(bool value) async {
+    final repository = ref.read(rulesRepositoryProvider);
+    setState(() => _busy = true);
+    await libraryAction(
+      context,
+      () => repository.setSubscriptionPriority(value),
+    );
+    if (mounted) setState(() => _busy = false);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final policy = ref.watch(rulesControllerProvider);
     final repository = ref.read(rulesRepositoryProvider);
+    final snapshot = policy.snapshot;
     final rules =
-        policy.snapshot?.rules
+        snapshot?.rules
             .where((r) => _filter == null || r.draft.kind == _filter)
             .toList() ??
         <ContentRule>[];
     final disabled = _busy || !policy.ready;
-    AppRow buildRuleRow(ContentRule rule) {
+    Widget ruleRow(ContentRule rule) {
       final draft = rule.draft;
       final expiry = draft.expiresAt?.toLocal();
       return AppRow(
         leading: Icon(ruleIcon(draft.kind)),
-        title: Text(
-          draft.value,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
+        title: Text(draft.value, maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Text(
           [
             ruleKindLabel(draft.kind),
@@ -73,19 +85,9 @@ class _RulesPageState extends ConsumerState<RulesPage> {
                   ? '至 ${expiry.year}-${expiry.month}-${expiry.day} ${expiry.hour.toString().padLeft(2, '0')}:${expiry.minute.toString().padLeft(2, '0')}'
                   : '已到期',
           ].join(' · '),
+          style: const TextStyle(fontFeatures: AppTheme.tabular),
         ),
-        onTap: disabled
-            ? null
-            : () async {
-                final change = await editRule(
-                  context,
-                  repository,
-                  previous: rule,
-                );
-                if (change != null && context.mounted) {
-                  showRuleUndo(context, repository, change);
-                }
-              },
+        onTap: disabled ? null : () => _edit(rule),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -112,10 +114,7 @@ class _RulesPageState extends ConsumerState<RulesPage> {
               icon: const Icon(AppIcons.delete),
               onPressed: disabled
                   ? null
-                  : () => _act(
-                      () => repository.remove(rule),
-                      label: '规则已删除',
-                    ),
+                  : () => _act(() => repository.remove(rule), label: '规则已删除'),
             ),
           ],
         ),
@@ -134,18 +133,6 @@ class _RulesPageState extends ConsumerState<RulesPage> {
                 : () => ref.read(rulesControllerProvider.notifier).reload(),
             icon: const Icon(AppIcons.refresh),
           ),
-          AppButton.icon(
-            tooltip: '添加规则',
-            onPressed: disabled
-                ? null
-                : () async {
-                    final change = await editRule(context, repository);
-                    if (change != null && context.mounted) {
-                      showRuleUndo(context, repository, change);
-                    }
-                  },
-            icon: const Icon(AppIcons.add),
-          ),
         ],
       ),
       body: Builder(
@@ -161,19 +148,32 @@ class _RulesPageState extends ConsumerState<RulesPage> {
                     title: const Text('订阅优先'),
                     trailing: AppSwitch(
                       label: '订阅优先',
-                      value: policy.snapshot?.prioritizeSubscribed ?? false,
-                      onChanged: disabled
-                          ? null
-                          : (value) async {
-                              setState(() => _busy = true);
-                              await libraryAction(
-                                context,
-                                () =>
-                                    repository.setSubscriptionPriority(value),
-                              );
-                              if (mounted) setState(() => _busy = false);
-                            },
+                      value: snapshot?.prioritizeSubscribed ?? false,
+                      onChanged: disabled ? null : _prioritize,
                     ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text('屏蔽规则', style: theme.textTheme.titleLarge),
+                    ),
+                  ),
+                  if (_busy) ...[
+                    const AppLoading.inline(size: 18),
+                    const SizedBox(width: 12),
+                  ],
+                  AppButton.withIcon(
+                    primary: true,
+                    tooltip: '添加规则',
+                    icon: const Icon(AppIcons.add),
+                    label: const Text('添加规则'),
+                    onPressed: disabled ? null : _edit,
                   ),
                 ],
               ),
@@ -196,37 +196,26 @@ class _RulesPageState extends ConsumerState<RulesPage> {
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
-              if (_busy) const LinearProgressIndicator(),
-              if (policy.loading)
-                const Padding(
-                  padding: EdgeInsets.all(32),
-                  child: AppLoading(),
+              const SizedBox(height: 12),
+              if (policy.failure case final failure?)
+                AppError(
+                  icon: AppIcons.warning,
+                  message: ruleError(failure),
+                  onRetry: () =>
+                      ref.read(rulesControllerProvider.notifier).reload(),
                 )
-              else if (!policy.ready)
-                Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    children: [
-                      Text(ruleError(policy.failure!)),
-                      AppButton(
-                        onPressed: () =>
-                            ref.read(rulesControllerProvider.notifier).reload(),
-                        child: const Text('重试'),
-                      ),
-                    ],
-                  ),
-                )
+              else if (snapshot == null)
+                const AppLoading.list()
               else if (rules.isEmpty)
-                const FeedMessage(
+                AppEmpty(
                   icon: AppIcons.rules,
-                  text: '没有屏蔽规则',
-                  detail: '点右上角新建，或在内容的更多操作里屏蔽作者和内容',
+                  title: _filter == null
+                      ? '没有屏蔽规则'
+                      : '没有${ruleKindLabel(_filter!)}规则',
                 )
               else
-                AppSection(
-                  children: [for (final rule in rules) buildRuleRow(rule)],
-                ),
+                // Kept on screen while a change is read back.
+                AppSection(children: [for (final rule in rules) ruleRow(rule)]),
             ],
           ),
         ),

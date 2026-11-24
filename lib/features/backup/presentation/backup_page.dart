@@ -1,12 +1,18 @@
-import '../../../shared/theme/app_icons.dart';
-import '../../../shared/widgets/app_dialog.dart';
-import '../../../shared/widgets/app_page_bar.dart';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
-
-import '../../../shared/widgets/app_controls.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_haptics.dart';
+import '../../../shared/widgets/app_list.dart';
+import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/member_tone.dart';
 import '../../library/presentation/library_common.dart';
 import '../application/backup_providers.dart';
 import '../data/backup_files.dart';
@@ -64,6 +70,9 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       final bytes = await repository.export();
       if (!mounted) return '';
       final result = await files.save(bytes, origin);
+      if (result == BackupExportResult.saved && mounted) {
+        unawaited(AppHaptics.success(context));
+      }
       return switch (result) {
         BackupExportResult.saved => '备份已保存',
         BackupExportResult.shared => '已交给系统分享',
@@ -108,43 +117,82 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           child: ListView(
             padding: pageInsets(context, top: 4),
             children: [
-              if (_busy && !_previewing) const LinearProgressIndicator(),
-              Card(
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Builder(
-                        builder: (anchor) => AppButton.withIcon(
-                          icon: const Icon(AppIcons.exportData),
-                          label: const Text('导出备份'),
-                          onPressed: _busy ? null : () => _export(anchor),
+              AppSection(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(AppTokens.cardPadding),
+                    child: Row(
+                      children: [
+                        const ToneBadge(
+                          icon: AppIcons.backup,
+                          member: '嘉然',
+                          size: 56,
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '个人资料',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  Builder(
+                                    builder: (anchor) => AppButton.withIcon(
+                                      primary: true,
+                                      icon: const Icon(AppIcons.exportData),
+                                      label: const Text('导出备份'),
+                                      onPressed: _busy
+                                          ? null
+                                          : () => _export(anchor),
+                                    ),
+                                  ),
+                                  AppButton.withIcon(
+                                    tonal: true,
+                                    icon: const Icon(AppIcons.importData),
+                                    label: const Text('导入备份'),
+                                    onPressed: _busy ? null : _import,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_busy && !_previewing)
+                    AppRow(
+                      leading: const AppLoading.inline(size: 20),
+                      title: Text(_merging ? '正在合并' : '正在处理'),
+                    )
+                  else if (_status case final status?)
+                    AppRow(
+                      leading: Icon(
+                        _failed ? AppIcons.error : AppIcons.info,
+                        color: _failed
+                            ? Theme.of(context).colorScheme.error
+                            : null,
+                      ),
+                      title: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          status,
+                          style: _failed
+                              ? TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                )
+                              : null,
                         ),
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                      child: AppButton.withIcon(
-                        icon: const Icon(AppIcons.importData),
-                        label: const Text('导入备份'),
-                        onPressed: _busy ? null : _import,
-                      ),
-                    ),
-                  ],
-                ),
+                ],
               ),
-              if (_status != null)
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(
-                    _status!,
-                    style: TextStyle(
-                      color: _failed
-                          ? Theme.of(context).colorScheme.error
-                          : null,
-                    ),
-                  ),
-                ),
             ],
           ),
         ),
@@ -192,6 +240,7 @@ class _ImportPreview extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 3),
                   child: Text(
                     '${entry.value}：${summary.counts[entry.key] ?? 0} 项',
+                    style: const TextStyle(fontFeatures: AppTheme.tabular),
                   ),
                 ),
               const SizedBox(height: 16),

@@ -1,10 +1,16 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../app/theme/app_tokens.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_dialog.dart';
+import '../../../shared/widgets/app_list.dart';
+import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/app_toast.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/storage/storage_failure.dart';
 import '../../handoff/application/handoff_providers.dart';
@@ -15,19 +21,50 @@ import '../domain/library_models.dart';
 String libraryError(Object error) =>
     error is StorageFailure ? error.message : '本地资料暂时无法读写，请重试';
 
+/// Runs one write, saying why when it is refused.
 Future<bool> libraryAction(
   BuildContext context,
   Future<void> Function() action,
-) async {
-  final showToast = captureAppToast(context);
+) => libraryWrite(captureAppToast(context), action);
+
+/// [libraryAction] for a callback that may outlive what it was built in, such
+/// as a menu's: it takes a toast captured while that was built. Once stored,
+/// [done] says so and [undo] offers a way back.
+Future<bool> libraryWrite(
+  AppToastCallback showToast,
+  Future<void> Function() action, {
+  String? done,
+  Future<void> Function()? undo,
+}) async {
   try {
     await action();
-    return true;
   } catch (error) {
     showToast(libraryError(error));
     return false;
   }
+  if (done != null) showLibraryDone(showToast, done, undo: undo);
+  return true;
 }
+
+/// Says what was stored and, when it can be taken back, offers to.
+void showLibraryDone(
+  AppToastCallback showToast,
+  String message, {
+  Future<void> Function()? undo,
+}) => showToast(
+  message,
+  actionLabel: undo == null ? null : '撤销',
+  onAction: undo == null
+      ? null
+      : () async {
+          try {
+            await undo();
+            showToast('已撤销');
+          } catch (error) {
+            showToast(libraryError(error));
+          }
+        },
+);
 
 /// Hands one item to its external source and records the attempt.
 ///
@@ -140,7 +177,56 @@ Future<bool> confirmLibraryAction(
   BuildContext context,
   String title, {
   String? body,
-}) => showAppConfirm(context, title: title, message: body);
+  String confirmLabel = '确认',
+  bool destructive = false,
+}) => showAppConfirm(
+  context,
+  title: title,
+  message: body,
+  confirmLabel: confirmLabel,
+  destructive: destructive,
+);
+
+/// How tall an actions panel opens: on a phone about half the window, with
+/// the rest a drag away; a wide window's panel has one height.
+List<double> actionPanelDetents(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < AppTokens.expanded
+    ? const [.56, .92]
+    : const [.7];
+
+/// A list row's own actions from every entry: a swipe, a long press and a
+/// right click. The row's more button takes the same [menu].
+class LibraryRowActions extends StatelessWidget {
+  const LibraryRowActions({
+    required this.menu,
+    required this.child,
+    this.swipe = const [],
+    super.key,
+  });
+  final List<AppMenuEntry> menu;
+  final List<AppSwipeAction> swipe;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    void open(Offset position) =>
+        unawaited(showAppContextMenu(context, position: position, items: menu));
+    return AppSwipeActions(
+      actions: swipe,
+      child: menu.isEmpty
+          ? child
+          : GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              // A screen reader has the more button, and the swipe's actions
+              // as its own.
+              excludeFromSemantics: true,
+              onLongPressStart: (details) => open(details.globalPosition),
+              onSecondaryTapUp: (details) => open(details.globalPosition),
+              child: child,
+            ),
+    );
+  }
+}
 
 class LibraryAsync<T> extends StatelessWidget {
   const LibraryAsync({
@@ -154,19 +240,13 @@ class LibraryAsync<T> extends StatelessWidget {
   final Widget Function(T) builder;
   @override
   Widget build(BuildContext context) => value.when(
+    // Re-read after every write; what is shown stays meanwhile.
+    skipLoadingOnReload: true,
     loading: () => const AppLoading(),
-    error: (error, _) => Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(libraryError(error)),
-            const SizedBox(height: 12),
-            AppButton(onPressed: retry, child: const Text('重试')),
-          ],
-        ),
-      ),
+    error: (error, _) => AppError(
+      icon: AppIcons.warning,
+      message: libraryError(error),
+      onRetry: retry,
     ),
     data: builder,
   );

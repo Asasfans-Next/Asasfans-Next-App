@@ -207,4 +207,7 @@ abstract final class AppIcons {
   static const IconData communityData = Icons.groups_rounded;
   // X1
   static const IconData imageCache = Icons.photo_library_rounded;
+
+  // <P8>
+  static const IconData unchecked = Icons.radio_button_unchecked_rounded;
 }

@@ -1,9 +1,11 @@
+import 'package:flutter/material.dart';
+
 import '../../../shared/theme/app_icons.dart';
+import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_panel.dart';
-import 'package:flutter/material.dart';
-import '../../../shared/widgets/app_controls.dart';
-
+import '../../../shared/widgets/app_states.dart';
+import '../../library/presentation/library_common.dart';
 import '../domain/content_rules.dart';
 import '../domain/rules_repository.dart';
 import 'rule_common.dart';
@@ -13,10 +15,10 @@ Future<RuleChange?> requestContentRule(
   BuildContext context,
   RulesRepository repository,
   RuleSubject subject,
-) => showAppPanel<RuleChange>(
-  context: context,
-
+) => showAppSheet<RuleChange>(
+  context,
   maxWidth: 600,
+  detents: actionPanelDetents(context),
   builder: (_) => _BlockingActions(repository: repository, subject: subject),
 );
 
@@ -61,91 +63,102 @@ class _BlockingActionsState extends State<_BlockingActions> {
             .toSet()
             .toList() ??
         <String>[];
+    AppRow row(IconData icon, String label, VoidCallback onTap) => AppRow(
+      leading: Icon(icon),
+      title: Text(label),
+      enabled: !_busy,
+      onTap: onTap,
+    );
     return PopScope(
       canPop: !_busy,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * .75,
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppPanelHeader(title: subject.displayTitle, canClose: !_busy),
-              if (_busy) const LinearProgressIndicator(),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-              AppRow(
-                leading: const Icon(AppIcons.blockContent),
-                title: const Text('屏蔽此内容'),
-                enabled: !_busy,
-                onTap: () => _save(
-                  RuleDraft(
-                    kind: RuleKind.content,
-                    scope: subject.identity.source.name,
-                    value: subject.identity.value,
-                  ),
-                ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppPanelHeader(
+            title: subject.displayTitle,
+            canClose: !_busy,
+            actions: [if (_busy) const AppLoading.inline(size: 18)],
+          ),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                12,
+                12,
+                12,
+                24 + MediaQuery.paddingOf(context).bottom,
               ),
-              if (canBlockCreator) ...[
-                AppRow(
-                  leading: const Icon(AppIcons.blockCreator),
-                  title: const Text('屏蔽此作者'),
-                  enabled: !_busy,
-                  onTap: () => _save(
-                    RuleDraft(
-                      kind: RuleKind.creator,
-                      scope: subject.creatorScope,
-                      value: subject.creatorId,
-                    ),
-                  ),
-                ),
-                AppRow(
-                  leading: const Icon(AppIcons.muteCreator),
-                  title: const Text('静音此作者 1 天'),
-                  enabled: !_busy,
-                  onTap: () => _save(
-                    RuleDraft(
-                      kind: RuleKind.creator,
-                      scope: subject.creatorScope,
-                      value: subject.creatorId,
-                      expiresAt: DateTime.now().toUtc().add(
-                        const Duration(days: 1),
+              children: [
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                       ),
                     ),
                   ),
+                AppSection(
+                  children: [
+                    row(
+                      AppIcons.blockContent,
+                      '屏蔽此内容',
+                      () => _save(
+                        RuleDraft(
+                          kind: RuleKind.content,
+                          scope: subject.identity.source.name,
+                          value: subject.identity.value,
+                        ),
+                      ),
+                    ),
+                    if (canBlockCreator) ...[
+                      row(
+                        AppIcons.blockCreator,
+                        '屏蔽此作者',
+                        () => _save(
+                          RuleDraft(
+                            kind: RuleKind.creator,
+                            scope: subject.creatorScope,
+                            value: subject.creatorId,
+                          ),
+                        ),
+                      ),
+                      row(
+                        AppIcons.muteCreator,
+                        '静音此作者 1 天',
+                        () => _save(
+                          RuleDraft(
+                            kind: RuleKind.creator,
+                            scope: subject.creatorScope,
+                            value: subject.creatorId,
+                            expiresAt: DateTime.now().toUtc().add(
+                              const Duration(days: 1),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    row(AppIcons.keywordRule, '添加屏蔽词', () async {
+                      final change = await editRule(context, widget.repository);
+                      if (change != null && context.mounted) {
+                        Navigator.pop(context, change);
+                      }
+                    }),
+                  ],
                 ),
-              ],
-              AppRow(
-                leading: const Icon(AppIcons.keywordRule),
-                title: const Text('添加屏蔽词'),
-                enabled: !_busy,
-                onTap: () async {
-                  final change = await editRule(context, widget.repository);
-                  if (change != null && context.mounted) {
-                    Navigator.pop(context, change);
-                  }
-                },
-              ),
-              if (tags.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Wrap(
+                if (tags.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
                       for (final tag in tags)
                         AppButton.withIcon(
-                          icon: const Icon(AppIcons.tag, size: 16),
+                          tonal: true,
+                          icon: const Icon(AppIcons.tag),
                           label: Text(tag),
                           onPressed: _busy
                               ? null
@@ -155,10 +168,11 @@ class _BlockingActionsState extends State<_BlockingActions> {
                         ),
                     ],
                   ),
-                ),
-            ],
+                ],
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
