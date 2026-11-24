@@ -1,17 +1,24 @@
-import '../../../app/theme/app_theme.dart';
-import '../../../shared/widgets/app_panel.dart';
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/app_tokens.dart';
 import '../../../core/domain/bilibili_id.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_panel.dart';
 import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/media_card_surface.dart';
 import '../../../shared/widgets/media_cover.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../../creator/presentation/creator_link.dart';
 import '../../handoff/domain/return_context.dart';
+import '../../handoff/presentation/watch_on_bilibili.dart';
 import '../../library/application/content_snapshots.dart';
 import '../../library/presentation/content_actions.dart';
 import '../../library/presentation/library_common.dart';
@@ -19,7 +26,6 @@ import '../../rules/application/feed_visibility.dart';
 import '../domain/dynamic_repository.dart';
 import 'content_images.dart';
 import 'dynamic_rich_text.dart';
-import '../../../app/theme/app_tokens.dart';
 
 String dynamicTypeLabel(DynamicType type) => switch (type) {
   DynamicType.text => '文字',
@@ -43,6 +49,7 @@ class DynamicCard extends ConsumerWidget {
     required this.post,
     this.returnTo = ReturnTarget.contentChannel,
     this.historyPreview = false,
+    this.reading = false,
     this.returnQuery,
     this.anchorOf,
   });
@@ -50,40 +57,70 @@ class DynamicCard extends ConsumerWidget {
   final ReturnTarget returnTo;
   final bool historyPreview;
 
+  /// Opened to be read whole: long words are not folded.
+  final bool reading;
+
   /// The feed's committed query, so a cold return rebuilds the same list.
   final Map<String, Object?>? returnQuery;
 
   /// Resolved at tap time, where the list actually is.
   final ReturnAnchor Function()? anchorOf;
 
+  /// A repost is a block on the card's corner; what it holds takes the corner
+  /// concentric with it.
+  static const _quoteRadius = AppTokens.cardRadius;
+  static const _quotePadding = AppTokens.cardPadding;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (historyPreview) return _history(context, ref);
-    final theme = Theme.of(context);
     final snapshot = ContentSnapshots.dynamic(post);
-    void open(Uri uri) => openContentSource(
-      context,
-      ref,
-      snapshot,
-      url: uri,
-      returnTo: returnTo,
+    final subject = RuleSubjects.dynamic(post);
+    void actions() =>
+        showContentActions(context, snapshot, ruleSubject: subject);
+    final origin = WatchOrigin(
+      target: returnTo,
       channel: returnTo == ReturnTarget.contentChannel ? 'dynamics' : null,
       query: returnQuery,
-      anchor: anchorOf?.call(),
+      anchorOf: anchorOf,
     );
-    void actions() => showContentActions(
-      context,
-      snapshot,
-      ruleSubject: RuleSubjects.dynamic(post),
+    return WatchOriginScope(
+      origin: origin,
+      child: historyPreview
+          ? _history(context, actions)
+          : _entry(
+              context,
+              actions,
+              (uri) => openContentSource(
+                context,
+                ref,
+                snapshot,
+                url: uri,
+                returnTo: origin.target,
+                channel: origin.channel,
+                query: origin.query,
+                anchor: origin.anchorOf?.call(),
+              ),
+            ),
     );
+  }
+
+  Widget _entry(
+    BuildContext context,
+    VoidCallback actions,
+    ValueChanged<Uri> open,
+  ) {
+    final theme = Theme.of(context);
     final original = post.forwardedFrom;
+    final quiet = theme.textTheme.bodySmall?.copyWith(
+      fontFeatures: AppTheme.tabular,
+    );
     // A reading entry, not a card: who and when, the words, then what it
     // quotes. The feed separates entries with a rule instead of frames.
     return MediaActionRegion(
       // Prose is selectable; only explicit media/source controls leave the app.
       onMore: actions,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
+        padding: const EdgeInsets.symmetric(vertical: AppTokens.cardPadding),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -97,6 +134,8 @@ class DynamicCard extends ConsumerWidget {
               sourceUrl: post.sourceUrl,
               publishedAt: post.publishedAt,
               onOpen: open,
+              onMore: actions,
+              foldId: reading ? null : ('dynamic-words', post.identity),
               style: theme.textTheme.bodyLarge?.copyWith(height: 1.65),
             ),
             if (original != null) ...[
@@ -104,58 +143,73 @@ class DynamicCard extends ConsumerWidget {
               // The quoted post: an inset block with a rule on its leading
               // edge, so a repost never reads as the member's own words.
               DecoratedBox(
-                decoration: BoxDecoration(
+                decoration: ShapeDecoration(
                   color: theme.colorScheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(AppTokens.smallRadius),
-                  border: Border(
-                    left: BorderSide(
-                      color: theme.colorScheme.secondary,
-                      width: 3,
-                    ),
-                  ),
+                  shape: AppShape.border(_quoteRadius),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      CreatorLink(
-                        mid: original.authorMid,
-                        child: Text(
-                          '转发自 @${original.authorName.isEmpty ? '原动态' : original.authorName}',
-                          style: theme.textTheme.titleSmall,
+                child: Stack(
+                  children: [
+                    Positioned(
+                      left: 0,
+                      top: _quoteRadius,
+                      bottom: _quoteRadius,
+                      width: 3,
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: theme.colorScheme.secondary,
+                          shape: AppShape.pill,
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        [
-                          if (original.publishedAt != null)
-                            dynamicTime(original.publishedAt!),
-                          dynamicTypeLabel(original.type),
-                        ].join(' · '),
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 10),
-                      DynamicBody(
-                        text: original.text,
-                        images: original.images,
-                        media: original.media,
-                        sourceUrl: original.sourceUrl,
-                        publishedAt: original.publishedAt,
-                        onOpen: open,
-                      ),
-                      if (original.sourceUrl != null) ...[
-                        const SizedBox(height: 10),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: AppButton(
-                            onPressed: () => open(original.sourceUrl!),
-                            child: const Text('查看原文 ↗'),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(_quotePadding),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          CreatorLink(
+                            mid: original.authorMid,
+                            child: Text(
+                              '转发自 @${original.authorName.isEmpty ? '原动态' : original.authorName}',
+                              style: theme.textTheme.titleSmall,
+                            ),
                           ),
-                        ),
-                      ],
-                    ],
-                  ),
+                          const SizedBox(height: 4),
+                          Text(
+                            [
+                              if (original.publishedAt != null)
+                                dynamicTime(original.publishedAt!),
+                              dynamicTypeLabel(original.type),
+                            ].join(' · '),
+                            style: quiet,
+                          ),
+                          const SizedBox(height: 10),
+                          DynamicBody(
+                            text: original.text,
+                            images: original.images,
+                            media: original.media,
+                            sourceUrl: original.sourceUrl,
+                            publishedAt: original.publishedAt,
+                            onOpen: open,
+                            onMore: actions,
+                            foldId: reading
+                                ? null
+                                : ('dynamic-quote', post.identity),
+                            radius: AppShape.inner(_quoteRadius, _quotePadding),
+                          ),
+                          if (original.sourceUrl != null) ...[
+                            const SizedBox(height: 10),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: AppButton(
+                                onPressed: () => open(original.sourceUrl!),
+                                child: const Text('查看原文 ↗'),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -225,7 +279,9 @@ class DynamicCard extends ConsumerWidget {
                 ].join(' · '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFeatures: AppTheme.tabular,
+                ),
               ),
             ],
           ),
@@ -235,7 +291,7 @@ class DynamicCard extends ConsumerWidget {
     );
   }
 
-  Widget _history(BuildContext context, WidgetRef ref) {
+  Widget _history(BuildContext context, VoidCallback actions) {
     final theme = Theme.of(context);
     final original = post.forwardedFrom;
     final visual = post.media
@@ -261,8 +317,10 @@ class DynamicCard extends ConsumerWidget {
           const AppPanelHeader(title: '历史上的今天'),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(12),
-              child: DynamicCard(post: post, returnTo: returnTo),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTokens.cardPadding,
+              ),
+              child: DynamicCard(post: post, returnTo: returnTo, reading: true),
             ),
           ),
         ],
@@ -270,25 +328,18 @@ class DynamicCard extends ConsumerWidget {
     );
     return MediaCardSurface(
       onTap: showFull,
-      onMore: () => showContentActions(
-        context,
-        ContentSnapshots.dynamic(post),
-        ruleSubject: RuleSubjects.dynamic(post),
-      ),
+      onMore: actions,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        // The 48 dp rows at both ends carry their own space above and below.
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppTokens.cardPadding,
+          vertical: 12,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _author(
-              context,
-              () => showContentActions(
-                context,
-                ContentSnapshots.dynamic(post),
-                ruleSubject: RuleSubjects.dynamic(post),
-              ),
-            ),
+            _author(context, actions),
             const SizedBox(height: 8),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -311,11 +362,12 @@ class DynamicCard extends ConsumerWidget {
                   const SizedBox(width: 10),
                   SizedBox(
                     width: 96,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(
-                        AppTokens.smallRadius,
+                    child: AppShape.clip(
+                      AppShape.inner(
+                        AppTokens.cardRadius,
+                        AppTokens.cardPadding,
                       ),
-                      child: MediaCover(
+                      MediaCover(
                         image: cover,
                         aspectRatio: 16 / 10,
                         badge: visual?.durationText.isNotEmpty == true
@@ -404,8 +456,10 @@ class DynamicBody extends StatelessWidget {
     required this.onOpen,
     this.sourceUrl,
     this.publishedAt,
-    this.maxLines,
+    this.onMore,
+    this.foldId,
     this.style,
+    this.radius = AppTokens.controlRadius,
   });
   final String text;
   final List<Uri> images;
@@ -413,8 +467,16 @@ class DynamicBody extends StatelessWidget {
   final ValueChanged<Uri> onOpen;
   final Uri? sourceUrl;
   final DateTime? publishedAt;
-  final int? maxLines;
+
+  /// The entry's actions, also reachable from the words' selection menu.
+  final VoidCallback? onMore;
+
+  /// Identifies this text's fold while the page lives; null never folds.
+  final Object? foldId;
   final TextStyle? style;
+
+  /// The attachments' corner, concentric with the block they sit in.
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -443,12 +505,21 @@ class DynamicBody extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (text.isNotEmpty)
-          DynamicRichText(
-            text: text,
-            media: media,
-            maxLines: maxLines,
-            style: style,
-          ),
+          if (foldId case final id?)
+            _FoldingText(
+              id: id,
+              text: text,
+              media: media,
+              style: style,
+              onMore: onMore,
+            )
+          else
+            DynamicRichText(
+              text: text,
+              media: media,
+              style: style,
+              onMore: onMore,
+            ),
         if (photos.isNotEmpty)
           Padding(
             padding: EdgeInsets.only(top: text.isEmpty ? 0 : 12),
@@ -469,11 +540,158 @@ class DynamicBody extends StatelessWidget {
               sourceUrl: sourceUrl,
               publishedAt: publishedAt,
               onOpen: onOpen,
+              radius: radius,
             ),
           ),
       ],
     );
   }
+}
+
+/// A post's words, folded once they run long. Opening and folding move on a
+/// spring that a second tap can turn around; the state is kept by the page,
+/// so an entry scrolled away and back is as it was left.
+class _FoldingText extends StatefulWidget {
+  const _FoldingText({
+    required this.id,
+    required this.text,
+    required this.media,
+    required this.style,
+    required this.onMore,
+  });
+  final Object id;
+  final String text;
+  final List<DynamicMedia> media;
+  final TextStyle? style;
+  final VoidCallback? onMore;
+
+  /// Folds to [lines], and only when that hides a fair amount.
+  static const lines = 10;
+  static const longerThan = 14;
+
+  @override
+  State<_FoldingText> createState() => _FoldingTextState();
+}
+
+class _FoldingTextState extends State<_FoldingText>
+    with SingleTickerProviderStateMixin {
+  late bool _open;
+  late final AnimationController _progress;
+
+  @override
+  void initState() {
+    super.initState();
+    _open =
+        PageStorage.maybeOf(
+          context,
+        )?.readState(context, identifier: widget.id) ==
+        true;
+    _progress = AnimationController.unbounded(
+      vsync: this,
+      value: _open ? 1 : 0,
+    );
+  }
+
+  @override
+  void dispose() {
+    _progress.dispose();
+    super.dispose();
+  }
+
+  void _toggle() {
+    setState(() => _open = !_open);
+    PageStorage.maybeOf(
+      context,
+    )?.writeState(context, _open, identifier: widget.id);
+    unawaited(
+      _progress.springTo(context, _open ? 1 : 0, spring: AppSprings.smooth),
+    );
+    if (!_open) _keepStartInView();
+  }
+
+  /// Folding from the far end would leave the reader among later entries, so
+  /// the start of the words, with its author above, comes back into view.
+  void _keepStartInView() {
+    const author = 72.0;
+    final box = context.findRenderObject()! as RenderBox;
+    final hidden =
+        MediaQuery.paddingOf(context).top +
+        author -
+        box.localToGlobal(Offset.zero).dy;
+    final position = Scrollable.maybeOf(context)?.position;
+    if (position == null || hidden <= author) return;
+    final target = math.max(position.minScrollExtent, position.pixels - hidden);
+    final motion = appMotion(context, AppTokens.emphasisMotion);
+    if (motion == Duration.zero) {
+      position.jumpTo(target);
+    } else {
+      unawaited(
+        position.animateTo(target, duration: motion, curve: AppCurves.standard),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      DynamicRichText words(int? maxLines) => DynamicRichText(
+        text: widget.text,
+        media: widget.media,
+        maxLines: maxLines,
+        style: widget.style,
+        onMore: widget.onMore,
+      );
+      final whole = words(null);
+      final share = whole.foldedShare(
+        context,
+        width: constraints.maxWidth,
+        lines: _FoldingText.lines,
+        longerThan: _FoldingText.longerThan,
+      );
+      if (share == null) return whole;
+      final cut = words(_FoldingText.lines);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedBuilder(
+            animation: _progress,
+            builder: (context, _) {
+              // At rest the text is cut by lines or whole; only a move shows
+              // it through a window of its height.
+              final moving = _progress.isAnimating;
+              return ClipRect(
+                child: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  heightFactor: moving
+                      ? lerpDouble(share, 1, _progress.value.clamp(0, 1))
+                      : 1,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: _open || moving ? whole : cut,
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 4),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: MergeSemantics(
+              child: Semantics(
+                expanded: _open,
+                child: AppButton(
+                  tonal: true,
+                  onPressed: _toggle,
+                  child: Text(_open ? '收起' : '展开全文'),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 /// Reservation copy is Shanghai-local. Unknown copy remains unknown, rather
@@ -518,14 +736,17 @@ class _MediaCard extends StatelessWidget {
     required this.sourceUrl,
     required this.publishedAt,
     required this.onOpen,
+    required this.radius,
   });
   final DynamicMedia media;
   final Uri? sourceUrl;
   final DateTime? publishedAt;
   final ValueChanged<Uri> onOpen;
+  final double radius;
 
-  /// From this width the cover sits beside its words.
+  /// From this width the cover sits beside its words, inset by [_inset].
   static const sideBySide = 440.0;
+  static const _inset = 8.0;
 
   @override
   Widget build(BuildContext context) {
@@ -547,39 +768,44 @@ class _MediaCard extends StatelessWidget {
     // A reservation is its own kind of thing, in violet as on the archive
     // site; other attachments sit on the raised tone.
     final open = target == null || expired ? null : () => onOpen(target);
-    Widget cover({required BorderRadius radius, double play = 24}) => ClipRRect(
-      borderRadius: radius,
-      child: AppPressable(
-        onTap: open,
-        shape: RoundedRectangleBorder(borderRadius: radius),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            MediaCover(
-              image: media.url,
-              aspectRatio: media.aspectRatio ?? 16 / 9,
-              badge: media.durationText.isEmpty ? null : media.durationText,
-              video: media.kind == DynamicMediaKind.video,
-            ),
-            if (media.kind == DynamicMediaKind.video && target != null)
-              AppButton.icon(
-                onPressed: () => onOpen(target),
-                icon: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    color: Color(0x99000000),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Icon(AppIcons.play, color: Colors.white, size: play),
-                  ),
+    Widget cover({required OutlinedBorder shape, double play = 24}) =>
+        ClipPath.shape(
+          shape: shape,
+          child: AppPressable(
+            onTap: open,
+            shape: shape,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                MediaCover(
+                  image: media.url,
+                  aspectRatio: media.aspectRatio ?? 16 / 9,
+                  badge: media.durationText.isEmpty ? null : media.durationText,
+                  video: media.kind == DynamicMediaKind.video,
                 ),
-                tooltip: '去 B 站看',
-              ),
-          ],
-        ),
-      ),
-    );
+                if (media.kind == DynamicMediaKind.video && target != null)
+                  AppButton.icon(
+                    onPressed: () => onOpen(target),
+                    icon: DecoratedBox(
+                      decoration: const BoxDecoration(
+                        color: Color(0x99000000),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: Icon(
+                          AppIcons.play,
+                          color: Colors.white,
+                          size: play,
+                        ),
+                      ),
+                    ),
+                    tooltip: '去 B 站看',
+                  ),
+              ],
+            ),
+          ),
+        );
     Widget details({required bool compact}) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -635,16 +861,18 @@ class _MediaCard extends StatelessWidget {
       ],
     );
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: reserve
             ? theme.colorScheme.tertiaryContainer
             : theme.colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(AppTokens.controlRadius),
-        border: reserve
-            ? Border.all(
-                color: theme.colorScheme.tertiary.withValues(alpha: .28),
-              )
-            : null,
+        shape: AppShape.border(
+          radius,
+          side: reserve
+              ? BorderSide(
+                  color: theme.colorScheme.tertiary.withValues(alpha: .28),
+                )
+              : BorderSide.none,
+        ),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -653,15 +881,19 @@ class _MediaCard extends StatelessWidget {
           // keeps it above them at full width.
           if (media.url != null && constraints.maxWidth >= sideBySide) {
             return Padding(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(_inset),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
                     width: (constraints.maxWidth * .36).clamp(160.0, 240.0),
                     child: cover(
-                      radius: BorderRadius.circular(
-                        AppTokens.nestedThumbRadius,
+                      shape: AppShape.border(
+                        AppShape.inner(
+                          radius,
+                          _inset,
+                          minRadius: AppTokens.nestedThumbRadius,
+                        ),
                       ),
                       play: 20,
                     ),
@@ -680,14 +912,9 @@ class _MediaCard extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (media.url != null)
-                cover(
-                  radius: const BorderRadius.vertical(
-                    top: Radius.circular(AppTokens.controlRadius),
-                  ),
-                ),
+              if (media.url != null) cover(shape: AppShape.verticalTop(radius)),
               Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(AppTokens.cardPadding),
                 child: details(compact: false),
               ),
             ],
