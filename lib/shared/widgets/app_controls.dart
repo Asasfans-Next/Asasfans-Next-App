@@ -352,18 +352,12 @@ class AppSegments<T> extends StatefulWidget {
     required this.labelOf,
     required this.selected,
     required this.onChanged,
-    this.glassDragThumb,
   });
-
-  /// Dragging the thumb on standard/premium tiers morphs it into a slightly
-  /// enlarged glass pill.
-  static const bool useGlassDragThumb = true;
 
   final List<T> values;
   final String Function(T) labelOf;
   final T selected;
   final ValueChanged<T>? onChanged;
-  final bool? glassDragThumb;
 
   static double heightFor(BuildContext context) => math.max(
     math.max(AppTokens.controlHeight, AppTokens.controlTarget(context)),
@@ -629,7 +623,6 @@ class _AppSegmentsState<T> extends State<AppSegments<T>>
         ? AppTokens.controlMotion
         : Duration.zero;
     final dark = colors.brightness == Brightness.dark;
-    final useGlassLift = widget.glassDragThumb ?? AppSegments.useGlassDragThumb;
     final thumbRadius = height / 2 - 4;
 
     Widget buildSolidThumb({bool lifted = false}) => DecoratedBox(
@@ -696,9 +689,8 @@ class _AppSegmentsState<T> extends State<AppSegments<T>>
         builder: (context, _) {
           final t = widget.values.length <= 1 ? 0.5 : _thumbController.value;
           final dragLift = _dragController.value.clamp(0.0, 1.0);
-          final showGlassThumb =
-              useGlassLift && dragLift > 0.05 && policy.usesLiquid;
-          final thumbScale = useGlassLift ? 1.0 + 0.06 * dragLift : 1.0;
+          final showGlassThumb = dragLift > 0.05 && policy.usesLiquid;
+          final thumbScale = 1.0 + 0.06 * dragLift;
 
           final Widget thumbBody = showGlassThumb
               ? AdaptiveGlass(
@@ -710,7 +702,7 @@ class _AppSegmentsState<T> extends State<AppSegments<T>>
                   ),
                   child: const SizedBox.expand(),
                 )
-              : buildSolidThumb(lifted: useGlassLift && dragLift > 0.05);
+              : buildSolidThumb(lifted: dragLift > 0.05);
 
           final alignedThumb = IgnorePointer(
             child: Align(
@@ -770,53 +762,13 @@ class _AppSegmentsState<T> extends State<AppSegments<T>>
   }
 }
 
-/// Flutter's switch is value-controlled; persistence remains with the caller.
-class AppSwitch extends StatelessWidget {
+/// Capsule-thumb switch; persistence remains with the caller.
+class AppSwitch extends StatefulWidget {
   const AppSwitch({
     super.key,
     required this.value,
     required this.onChanged,
     required this.label,
-    this.capsuleStyle,
-  });
-
-  /// Wider capsule-thumb switch enabled by default (Wave 1.9+).
-  static const bool useCapsuleSwitch = true;
-
-  final bool value;
-  final ValueChanged<bool>? onChanged;
-  final String label;
-  final bool? capsuleStyle;
-
-  @override
-  Widget build(BuildContext context) {
-    if (capsuleStyle ?? useCapsuleSwitch) {
-      return _CapsuleAppSwitch(
-        value: value,
-        onChanged: onChanged,
-        label: label,
-      );
-    }
-    return Semantics(
-      label: label,
-      child: Switch(
-        value: value,
-        onChanged: onChanged == null
-            ? null
-            : (next) {
-                unawaited(AppHaptics.selection(context));
-                onChanged!(next);
-              },
-      ),
-    );
-  }
-}
-
-class _CapsuleAppSwitch extends StatefulWidget {
-  const _CapsuleAppSwitch({
-    required this.value,
-    required this.onChanged,
-    required this.label,
   });
 
   final bool value;
@@ -824,11 +776,10 @@ class _CapsuleAppSwitch extends StatefulWidget {
   final String label;
 
   @override
-  State<_CapsuleAppSwitch> createState() => _CapsuleAppSwitchState();
+  State<AppSwitch> createState() => _AppSwitchState();
 }
 
-class _CapsuleAppSwitchState extends State<_CapsuleAppSwitch>
-    with TickerProviderStateMixin {
+class _AppSwitchState extends State<AppSwitch> with TickerProviderStateMixin {
   static const double _trackWidth = 56.0;
   static const double _trackHeight = 28.0;
   static const double _thumbRestWidth = 34.0;
@@ -849,7 +800,7 @@ class _CapsuleAppSwitchState extends State<_CapsuleAppSwitch>
   bool _showFocus = false;
 
   @override
-  void didUpdateWidget(_CapsuleAppSwitch oldWidget) {
+  void didUpdateWidget(AppSwitch oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_dragging && widget.value != oldWidget.value) {
       unawaited(

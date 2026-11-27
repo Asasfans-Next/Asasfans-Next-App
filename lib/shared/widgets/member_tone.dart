@@ -10,7 +10,7 @@ import 'app_motion.dart';
 /// pink stays readable at label size.
 @immutable
 class MemberTone {
-  const MemberTone._(this.color, this.wash, this.text, this.glow);
+  const MemberTone._(this.color, this.wash, this.text);
 
   factory MemberTone.of(String member, Brightness brightness) {
     final color = AppTheme.memberColors[member] ?? AppTheme.dianaPink;
@@ -21,25 +21,12 @@ class MemberTone {
       dark
           ? Color.lerp(color, Colors.white, .45)!
           : Color.lerp(color, Colors.black, .38)!,
-      LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          color.withValues(alpha: dark ? .22 : .20),
-          color.withValues(alpha: 0),
-        ],
-        stops: const [0, .9],
-      ),
     );
   }
 
   final Color color;
   final Color wash;
   final Color text;
-
-  /// A card's wash in this colour, strongest at the top left where its
-  /// badge sits and gone by the far corner.
-  final Gradient glow;
 }
 
 /// Who appears, as a row of small dots in their colours.

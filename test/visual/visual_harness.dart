@@ -91,8 +91,16 @@ abstract final class Visual {
         ..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())));
       await loader.load();
     }
+    try {
+      final symbols = await rootBundle.load(
+        'packages/material_symbols_icons/lib/fonts/MaterialSymbolsRounded.ttf',
+      );
+      await (FontLoader(
+        'packages/material_symbols_icons/MaterialSymbolsRounded',
+      )..addFont(Future.value(symbols))).load();
+    } catch (_) {}
     return '${cjk.path} as Roboto/serif/monospace (Latin too)'
-        '${icons == null ? '; no icon font' : '; MaterialIcons from SDK'}';
+        '${icons == null ? '; no icon font' : '; MaterialIcons + MaterialSymbolsRounded'}';
   }
 
   /// flutter_tester lives in `bin/cache/artifacts/engine/<host>/`.

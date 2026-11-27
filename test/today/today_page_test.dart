@@ -160,29 +160,94 @@ void _size(WidgetTester tester, Size value) {
 
 void main() {
   testWidgets(
-    'wide: the schedule is a summary above the works, which take the full width',
+    'large (>= 1200): places schedule and latest music in a right column beside main sections',
     (tester) async {
       _size(tester, const Size(1280, 1100));
       final calendar = _Calendar()
         ..items = [_event('今日歌会', 21), _event('今日杂谈', 21)];
       await tester.pumpWidget(
-        _host(calendar, fanartLoader: () async => [_fanart, _videoWork]),
+        _host(
+          calendar,
+          fanartLoader: () async => [_fanart, _videoWork],
+          musicLoader: () async => MusicCatalog([
+            MusicTrack(
+              id: '1001',
+              date: DateTime(2026, 9, 21),
+              title: '小幸运歌回',
+              members: const ['嘉然'],
+              duration: const Duration(minutes: 4),
+              status: '完整',
+            ),
+          ]),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('今日歌会'), findsOneWidget);
+      expect(find.text('小幸运歌回'), findsOneWidget);
       expect(find.text('最新切片标题'), findsOneWidget);
       expect(find.text('Asasfans Next'), findsNothing);
       expect(find.text('最近更新'), findsNothing);
-      final schedule = tester.getRect(find.text('今日安排'));
+
+      final history = tester.getRect(find.text('历史上的今天'));
+      final clip = tester.getRect(find.byType(VideoRow));
       final works = tester.getRect(find.text('随机二创'));
+      final scheduleHeading = tester.getRect(
+        find.widgetWithText(SectionHeading, '日历'),
+      );
+      final musicHeading = tester.getRect(
+        find.widgetWithText(SectionHeading, '音乐'),
+      );
       final tiles = [
         for (final e in find.byType(FanartCard).evaluate())
           tester.getRect(find.byWidget(e.widget)),
       ];
-      final clip = tester.getRect(find.byType(VideoRow));
-      // Not a column beside the works: above them, as a few lines.
+
+      // Left column flows top-to-bottom starting at the page gutter (24px).
+      expect(history.left, closeTo(24, 1));
+      expect(tiles.first.left, closeTo(24, 1));
+      expect(tiles, hasLength(2));
+      expect(tiles[0].top, tiles[1].top);
+      expect(tiles[0].height, closeTo(tiles[1].height, 1));
+      expect(history.top, lessThan(clip.top));
+      expect(clip.bottom, lessThan(works.top));
+
+      // Right column (372px wide) sits beside the left column with schedule above music.
+      expect(scheduleHeading.width, closeTo(372, 1));
+      expect(scheduleHeading.left, greaterThan(tiles.last.right + 20));
+      expect(musicHeading.left, closeTo(scheduleHeading.left, 1));
+      expect(scheduleHeading.bottom, lessThan(musicHeading.top));
+      expect(tester.getRect(find.text('今日安排')).top, closeTo(history.top, 1));
+
+      // Events stay one per line, not side by side.
+      expect(
+        tester.getTopLeft(find.text('今日歌会')).dx,
+        tester.getTopLeft(find.text('今日杂谈')).dx,
+      );
+      expect(
+        tester.getTopLeft(find.text('今日歌会')).dy,
+        isNot(tester.getTopLeft(find.text('今日杂谈')).dy),
+      );
+    },
+  );
+
+  testWidgets(
+    'below 1200: schedule stays above works and nothing reserves a side column',
+    (tester) async {
+      _size(tester, const Size(960, 1000));
+      await tester.pumpWidget(
+        _host(
+          _Calendar()..items = [_event('今日歌会', 21)],
+          fanartLoader: () async => [_fanart, _videoWork],
+        ),
+      );
+      await tester.pumpAndSettle();
+      final schedule = tester.getRect(find.text('今日安排'));
+      final event = tester.getRect(find.text('今日歌会'));
+      final history = tester.getRect(find.text('历史上的今天'));
+      final works = tester.getRect(find.text('随机二创'));
+      expect(schedule.bottom, lessThan(history.top));
+      expect(history.top - event.bottom, lessThan(120));
       expect(schedule.bottom, lessThan(works.top));
-      // The schedule's lines stay at a reading width; the works do not.
       expect(
         tester.getRect(find.widgetWithText(SectionHeading, '日历')).right,
         lessThanOrEqualTo(24 + AppTokens.readingWidth + 1),
@@ -196,39 +261,14 @@ void main() {
               ),
             )
             .right,
-        greaterThan(1280 - 24 - 1),
-      );
-      // Works start where the page starts, in one row of one tile shape:
-      // an image work and a video work line up.
-      expect(tiles.first.left, closeTo(schedule.left, 1));
-      expect(tiles, hasLength(2));
-      expect(tiles[0].top, tiles[1].top);
-      expect(tiles[0].height, closeTo(tiles[1].height, 1));
-      expect(tester.getTopLeft(find.text('历史上的今天')).dy, lessThan(clip.top));
-      expect(clip.bottom, lessThan(works.top));
-      // Events stay one per line, not side by side.
-      expect(
-        tester.getTopLeft(find.text('今日歌会')).dx,
-        tester.getTopLeft(find.text('今日杂谈')).dx,
+        greaterThan(960 - 24 - 1),
       );
       expect(
-        tester.getTopLeft(find.text('今日歌会')).dy,
-        isNot(tester.getTopLeft(find.text('今日杂谈')).dy),
+        tester.getRect(find.byType(FanartCard).first).left,
+        closeTo(24, 1),
       );
     },
   );
-
-  testWidgets('one event takes a line, and nothing reserves a column for it', (
-    tester,
-  ) async {
-    _size(tester, const Size(1280, 1100));
-    await tester.pumpWidget(_host(_Calendar()..items = [_event('今日歌会', 21)]));
-    await tester.pumpAndSettle();
-    final event = tester.getRect(find.text('今日歌会'));
-    final history = tester.getRect(find.text('历史上的今天'));
-    expect(history.top - event.bottom, lessThan(120));
-    expect(tester.getRect(find.byType(FanartCard)).left, closeTo(24, 1));
-  });
 
   testWidgets('a phone puts history before clips and random works last', (
     tester,

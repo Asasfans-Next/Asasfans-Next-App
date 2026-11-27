@@ -25,67 +25,23 @@ import '../domain/music_track.dart';
 import 'music_cover.dart';
 import 'music_song_tile.dart';
 
-/// The playing song's colours, run in from the player's leading edge
-/// ([axis] horizontal, from the left; vertical, from the top) and gone by
-/// [reach] of the way across, so the controls sit on the plain surface.
-Gradient musicWash(
-  List<String> members,
-  Brightness brightness, {
-  Axis axis = Axis.horizontal,
-  double reach = .62,
-}) {
-  final alpha = brightness == Brightness.dark ? .32 : .30;
-  // The singers' own colours: the cover's deeper shade for one singer
-  // would only grey the wash.
-  final tones = [
-    for (final member in members.take(2))
-      AppTheme.memberColors[member] ?? AppTheme.dianaPink,
-  ];
-  if (tones.isEmpty) tones.add(AppTheme.dianaPink);
-  return LinearGradient(
-    begin: axis == Axis.horizontal ? Alignment.centerLeft : Alignment.topCenter,
-    end: axis == Axis.horizontal
-        ? Alignment.centerRight
-        : Alignment.bottomCenter,
-    colors: [
-      for (final tone in tones) tone.withValues(alpha: alpha),
-      tones.last.withValues(alpha: 0),
-    ],
-    stops: [0, if (tones.length > 1) reach * .45, reach],
-  );
-}
-
-/// The players' surface: the glass of the dock and the rail, washed in the
-/// playing song's colours. Taps inside ripple within its corners.
+/// The players' surface: clean neutral glass for the dock and the rail.
+/// Taps inside ripple within its superellipse corners.
 class MusicPlayerSurface extends StatelessWidget {
   const MusicPlayerSurface({
     super.key,
-    required this.members,
     required this.radius,
     required this.child,
-    this.axis = Axis.horizontal,
-    this.reach = .62,
   });
-  final List<String> members;
   final double radius;
-  final Axis axis;
-  final double reach;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => AppGlassSurface(
     radius: radius,
-    wash: musicWash(
-      members,
-      Theme.of(context).brightness,
-      axis: axis,
-      reach: reach,
-    ),
     child: Material(
       type: MaterialType.transparency,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radius),
-      ),
+      shape: AppShape.border(radius),
       clipBehavior: Clip.antiAlias,
       child: child,
     ),
@@ -665,7 +621,6 @@ class MusicMiniPlayer extends ConsumerWidget {
           if (velocity > _fling) unawaited(handler.skipToPrevious());
         },
         child: MusicPlayerSurface(
-          members: track.members,
           radius: 22,
           child: AppPressable(
             onTap: open,
@@ -797,22 +752,16 @@ class MusicPlayerBar extends ConsumerWidget {
       },
     );
     final padded = Padding(padding: const EdgeInsets.all(8), child: content);
-    return bare
-        ? padded
-        : MusicPlayerSurface(
-            members: track.members,
-            radius: 24,
-            reach: .4,
-            child: padded,
-          );
+    return bare ? padded : MusicPlayerSurface(radius: 24, child: padded);
   }
 }
 
 /// The player folded into the rail's free space on every page but 音乐:
 /// the cover opens the player, and the song pauses without leaving.
 class MusicDockPlayer extends ConsumerWidget {
-  const MusicDockPlayer({super.key, this.bare = false});
+  const MusicDockPlayer({super.key, this.bare = false, this.expanded = false});
   final bool bare;
+  final bool expanded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -820,6 +769,87 @@ class MusicDockPlayer extends ConsumerWidget {
     final track = ref.watch(musicAudioHandlerProvider.select((h) => h.current));
     if (track == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
+    if (expanded) {
+      final wideContent = Builder(
+        builder: (context) {
+          final ink =
+              DefaultTextStyle.of(context).style.color ??
+              theme.colorScheme.onSurface;
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 7),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Tooltip(
+                        message: '${track.title} · ${track.singers}',
+                        child: AppPressable(
+                          onTap: () => unawaited(context.push('/music/player')),
+                          radius: AppTokens.controlRadius,
+                          child: Padding(
+                            padding: const EdgeInsets.all(2),
+                            child: Row(
+                              children: [
+                                MusicCover(
+                                  members: track.members,
+                                  size: 38,
+                                  radius: AppTokens.smallRadius,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        track.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(color: ink),
+                                      ),
+                                      Text(
+                                        track.singers,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: ink.withValues(alpha: .72),
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    MusicPlayButton(handler: handler, size: 32),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+                  child: MusicProgressLine(handler: handler),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+      return SizedBox(
+        width: AppSidebar.expandedWidth,
+        child: bare
+            ? wideContent
+            : MusicPlayerSurface(radius: 24, child: wideContent),
+      );
+    }
     final content = Padding(
       padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
       child: Column(
@@ -867,14 +897,7 @@ class MusicDockPlayer extends ConsumerWidget {
     );
     return SizedBox(
       width: AppSidebar.width,
-      child: bare
-          ? content
-          : MusicPlayerSurface(
-              members: track.members,
-              radius: 30,
-              axis: Axis.vertical,
-              child: content,
-            ),
+      child: bare ? content : MusicPlayerSurface(radius: 30, child: content),
     );
   }
 }

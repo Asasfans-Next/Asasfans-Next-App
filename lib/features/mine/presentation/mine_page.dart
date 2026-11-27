@@ -80,7 +80,6 @@ class MinePage extends ConsumerWidget {
       extendBodyBehindAppBar: true,
       appBar: AppPageBar.root(
         title: const Text('我的'),
-        floatingGlass: true,
         actions: [
           const AppBarIconSlot(child: ThemeToggleButton()),
           AppButton.icon(
@@ -260,60 +259,54 @@ class _LibraryGrid extends StatelessWidget {
         style: lead ? theme.textTheme.titleMedium : theme.textTheme.titleSmall,
       );
       // The lead pair is larger, not louder: the same card, more room.
-      // Each card carries its badge's colour, fading from the badge.
       return AppCard(
         padding: EdgeInsets.zero,
         child: AppPressable(
           radius: AppTokens.cardRadius,
           onTap: () => onOpen(path),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: MemberTone.of(tone, theme.brightness).glow,
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 56),
-              child: Padding(
-                padding: lead
-                    ? const EdgeInsets.fromLTRB(16, 16, 12, 16)
-                    : const EdgeInsets.fromLTRB(16, 10, 12, 10),
-                child: lead
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              ToneBadge(icon: icon, member: tone, size: 40),
-                              const Spacer(),
-                              Icon(
-                                AppIcons.disclosure,
-                                size: 20,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: lead
+                  ? const EdgeInsets.fromLTRB(16, 16, 12, 16)
+                  : const EdgeInsets.fromLTRB(16, 10, 12, 10),
+              child: lead
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            ToneBadge(icon: icon, member: tone, size: 40),
+                            const Spacer(),
+                            Icon(
+                              AppIcons.disclosure,
+                              size: 20,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        text,
+                        if (details[path] case final detail?)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              detail,
+                              style: theme.textTheme.bodySmall?.copyWith(
                                 color: colors.onSurfaceVariant,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          text,
-                          if (details[path] case final detail?)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Text(
-                                detail,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                  fontFeatures: AppTheme.tabular,
-                                ),
+                                fontFeatures: AppTheme.tabular,
                               ),
                             ),
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          ToneBadge(icon: icon, member: tone),
-                          const SizedBox(width: AppTokens.rowLeadingGap),
-                          Expanded(child: text),
-                        ],
-                      ),
-              ),
+                          ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        ToneBadge(icon: icon, member: tone),
+                        const SizedBox(width: AppTokens.rowLeadingGap),
+                        Expanded(child: text),
+                      ],
+                    ),
             ),
           ),
         ),

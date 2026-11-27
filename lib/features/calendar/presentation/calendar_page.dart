@@ -226,7 +226,6 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
           appBar: AppPageBar.root(
             // Beside the agenda the heading keeps its place in the sidebar.
             title: wide ? const SizedBox.shrink() : const Text('日历'),
-            floatingGlass: true,
             actions: [
               AppButton.withIcon(
                 tooltip: '回到今天',

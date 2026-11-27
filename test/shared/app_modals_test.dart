@@ -15,71 +15,67 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('AppMenu & showAppContextMenu', () {
-    for (final morphingGlass in [false, true]) {
-      testWidgets(
-        'runs callback after menu closes and survives immediate trigger unmount '
-        '(morphingGlass: $morphingGlass)',
-        (tester) async {
-          var showTrigger = true;
-          var latestOpenState = false;
-          bool? canPopDuringCallback;
-          var callbackCount = 0;
+    testWidgets(
+      'runs callback after menu closes and survives immediate trigger unmount',
+      (tester) async {
+        var showTrigger = true;
+        var latestOpenState = false;
+        bool? canPopDuringCallback;
+        var callbackCount = 0;
 
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: AppTheme.light,
-              home: StatefulBuilder(
-                builder: (context, setState) => Scaffold(
-                  body: showTrigger
-                      ? Center(
-                          child: AppMenu(
-                            morphingGlass: morphingGlass,
-                            items: [
-                              AppMenuItem(
-                                label: '移出该行',
-                                icon: AppIcons.delete,
-                                destructive: true,
-                                onSelected: () {
-                                  callbackCount++;
-                                  canPopDuringCallback = Navigator.of(
-                                    context,
-                                    rootNavigator: true,
-                                  ).canPop();
-                                  setState(() => showTrigger = false);
-                                },
-                              ),
-                            ],
-                            builder: (context, toggle, isOpen) {
-                              latestOpenState = isOpen;
-                              return ElevatedButton(
-                                onPressed: toggle,
-                                child: const Text('更多操作'),
-                              );
-                            },
-                          ),
-                        )
-                      : const Center(child: Text('已移出')),
-                ),
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: StatefulBuilder(
+              builder: (context, setState) => Scaffold(
+                body: showTrigger
+                    ? Center(
+                        child: AppMenu(
+                          items: [
+                            AppMenuItem(
+                              label: '移出该行',
+                              icon: AppIcons.delete,
+                              destructive: true,
+                              onSelected: () {
+                                callbackCount++;
+                                canPopDuringCallback = Navigator.of(
+                                  context,
+                                  rootNavigator: true,
+                                ).canPop();
+                                setState(() => showTrigger = false);
+                              },
+                            ),
+                          ],
+                          builder: (context, toggle, isOpen) {
+                            latestOpenState = isOpen;
+                            return ElevatedButton(
+                              onPressed: toggle,
+                              child: const Text('更多操作'),
+                            );
+                          },
+                        ),
+                      )
+                    : const Center(child: Text('已移出')),
               ),
             ),
-          );
+          ),
+        );
 
-          await tester.tap(find.text('更多操作'));
-          await tester.pumpAndSettle();
-          expect(latestOpenState, isTrue);
-          expect(find.text('移出该行'), findsOneWidget);
+        await tester.tap(find.text('更多操作'));
+        await tester.pumpAndSettle();
+        expect(latestOpenState, isTrue);
+        expect(find.text('移出该行'), findsOneWidget);
 
-          await tester.tap(find.text('移出该行'));
-          await tester.pumpAndSettle();
+        await tester.tap(find.text('移出该行'));
+        await tester.pumpAndSettle();
 
-          expect(callbackCount, 1);
-          expect(canPopDuringCallback, isFalse);
-          expect(find.text('已移出'), findsOneWidget);
-          expect(find.text('更多操作'), findsNothing);
-          expect(tester.takeException(), isNull);
-        },
-      );
-    }
+        expect(callbackCount, 1);
+        expect(canPopDuringCallback, isFalse);
+        expect(find.text('已移出'), findsOneWidget);
+        expect(find.text('更多操作'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets(
       'open AppMenu action still executes if trigger row unmounts while menu is open',
@@ -98,7 +94,6 @@ void main() {
                   body: showRow
                       ? AppMenu(
                           tooltip: '歌曲操作',
-                          morphingGlass: true,
                           items: [
                             AppMenuItem(
                               label: '下一首播放',
@@ -162,7 +157,6 @@ void main() {
                               showAppContextMenu(
                                 context,
                                 position: details.globalPosition,
-                                morphingGlass: true,
                                 items: [
                                   const AppMenuItem(
                                     label: '2026 年',
@@ -217,83 +211,77 @@ void main() {
       AppTokens.bottomChromeObstruction.value = 0;
     });
 
-    testWidgets(
-      'replaces active toast, exposes liveRegion semantics, and clears '
-      'bottomChromeObstruction',
-      (tester) async {
-        tester.view
-          ..physicalSize = const Size(390, 844)
-          ..devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
+    testWidgets('replaces active toast, exposes liveRegion semantics, and clears '
+        'bottomChromeObstruction', (tester) async {
+      tester.view
+        ..physicalSize = const Size(390, 844)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
 
-        final semanticsHandle = tester.ensureSemantics();
-        try {
-          AppTokens.bottomChromeObstruction.value = 112;
-          var undoTapped = false;
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        AppTokens.bottomChromeObstruction.value = 112;
+        var undoTapped = false;
 
-          late BuildContext bodyContext;
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: AppTheme.light,
-              builder: (context, child) => AppToastHost(
-                glassCapsule: true,
-                child: child!,
-              ),
-              home: Scaffold(
-                body: Builder(
-                  builder: (context) {
-                    bodyContext = context;
-                    return const SizedBox.expand();
-                  },
-                ),
+        late BuildContext bodyContext;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            builder: (context, child) => AppToastHost(child: child!),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) {
+                  bodyContext = context;
+                  return const SizedBox.expand();
+                },
               ),
             ),
-          );
+          ),
+        );
 
-          showAppToast(bodyContext, '已加入稍后看');
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 200));
+        showAppToast(bodyContext, '已加入稍后看');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
 
-          expect(find.text('已加入稍后看'), findsOneWidget);
+        expect(find.text('已加入稍后看'), findsOneWidget);
 
-          final liveSemantics = tester.getSemantics(
-            find.byWidgetPredicate(
-              (widget) =>
-                  widget is Semantics && widget.properties.liveRegion == true,
-            ),
-          );
-          expect(liveSemantics.flagsCollection.isLiveRegion, isTrue);
-          expect(liveSemantics.label, contains('已加入稍后看'));
+        final liveSemantics = tester.getSemantics(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && widget.properties.liveRegion == true,
+          ),
+        );
+        expect(liveSemantics.flagsCollection.isLiveRegion, isTrue);
+        expect(liveSemantics.label, contains('已加入稍后看'));
 
-          final toastBottom = tester.getBottomRight(find.text('已加入稍后看')).dy;
-          expect(toastBottom, lessThanOrEqualTo(844 - 112));
+        final toastBottom = tester.getBottomRight(find.text('已加入稍后看')).dy;
+        expect(toastBottom, lessThanOrEqualTo(844 - 112));
 
-          // New toast immediately replaces the previous one and resets timer to 5s.
-          showAppToast(
-            bodyContext,
-            '已移除歌曲',
-            actionLabel: '撤销',
-            onAction: () => undoTapped = true,
-          );
-          await tester.pump();
+        // New toast immediately replaces the previous one and resets timer to 5s.
+        showAppToast(
+          bodyContext,
+          '已移除歌曲',
+          actionLabel: '撤销',
+          onAction: () => undoTapped = true,
+        );
+        await tester.pump();
 
-          expect(find.text('已加入稍后看'), findsNothing);
-          expect(find.text('已移除歌曲'), findsOneWidget);
-          expect(find.text('撤销'), findsOneWidget);
+        expect(find.text('已加入稍后看'), findsNothing);
+        expect(find.text('已移除歌曲'), findsOneWidget);
+        expect(find.text('撤销'), findsOneWidget);
 
-          // Still visible at 3.5s because action toasts stay for 5s.
-          await tester.pump(const Duration(milliseconds: 3500));
-          expect(find.text('已移除歌曲'), findsOneWidget);
+        // Still visible at 3.5s because action toasts stay for 5s.
+        await tester.pump(const Duration(milliseconds: 3500));
+        expect(find.text('已移除歌曲'), findsOneWidget);
 
-          await tester.tap(find.text('撤销'));
-          await tester.pumpAndSettle();
-          expect(undoTapped, isTrue);
-          expect(find.text('已移除歌曲'), findsNothing);
-        } finally {
-          semanticsHandle.dispose();
-        }
-      },
-    );
+        await tester.tap(find.text('撤销'));
+        await tester.pumpAndSettle();
+        expect(undoTapped, isTrue);
+        expect(find.text('已移除歌曲'), findsNothing);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    });
 
     testWidgets(
       'captureAppToast delivers toast after originating widget unmounts and '
@@ -357,74 +345,66 @@ void main() {
   });
 
   group('showAppSheet', () {
-    for (final insetGlass in [false, true]) {
-      testWidgets(
-        'keeps TextField visible above MediaQueryData(viewInsets: EdgeInsets.only(bottom: 320)) '
-        '(insetGlass: $insetGlass)',
-        (tester) async {
-          tester.view
-            ..physicalSize = const Size(390, 844)
-            ..devicePixelRatio = 1;
-          addTearDown(tester.view.reset);
+    testWidgets(
+      'keeps TextField visible above MediaQueryData(viewInsets: EdgeInsets.only(bottom: 320))',
+      (tester) async {
+        tester.view
+          ..physicalSize = const Size(390, 844)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
 
-          const fieldKey = ValueKey('sheet-input');
+        const fieldKey = ValueKey('sheet-input');
 
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: AppTheme.light,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  size: const Size(390, 844),
-                  viewInsets: const EdgeInsets.only(bottom: 320),
-                ),
-                child: child!,
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                size: const Size(390, 844),
+                viewInsets: const EdgeInsets.only(bottom: 320),
               ),
-              home: Scaffold(
-                body: Builder(
-                  builder: (context) => ElevatedButton(
-                    onPressed: () {
-                      unawaited(
-                        showAppSheet<void>(
-                          context,
-                          insetGlass: insetGlass,
-                          detents: insetGlass
-                              ? const [0.55, 0.92]
-                              : const [0.80],
-                          builder: (context) => Column(
-                            children: [
-                              const AppPanelHeader(title: '新建歌单'),
-                              const Spacer(),
-                              const Padding(
-                                padding: EdgeInsets.all(16),
-                                child: TextField(
-                                  key: fieldKey,
-                                  decoration: InputDecoration(
-                                    hintText: '输入歌单名称',
-                                  ),
-                                ),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () {
+                    unawaited(
+                      showAppSheet<void>(
+                        context,
+                        detents: const [0.55, 0.92],
+                        builder: (context) => Column(
+                          children: [
+                            const AppPanelHeader(title: '新建歌单'),
+                            const Spacer(),
+                            const Padding(
+                              padding: EdgeInsets.all(16),
+                              child: TextField(
+                                key: fieldKey,
+                                decoration: InputDecoration(hintText: '输入歌单名称'),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      );
-                    },
-                    child: const Text('打开面板'),
-                  ),
+                      ),
+                    );
+                  },
+                  child: const Text('打开面板'),
                 ),
               ),
             ),
-          );
+          ),
+        );
 
-          await tester.tap(find.text('打开面板'));
-          await tester.pumpAndSettle();
+        await tester.tap(find.text('打开面板'));
+        await tester.pumpAndSettle();
 
-          final fieldRect = tester.getRect(find.byKey(fieldKey));
-          expect(fieldRect.top, greaterThanOrEqualTo(0));
-          expect(fieldRect.bottom, lessThanOrEqualTo(844 - 320));
-          expect(tester.takeException(), isNull);
-        },
-      );
-    }
+        final fieldRect = tester.getRect(find.byKey(fieldKey));
+        expect(fieldRect.top, greaterThanOrEqualTo(0));
+        expect(fieldRect.bottom, lessThanOrEqualTo(844 - 320));
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets(
       'mobile two-detent sheet opens at inset-8 half detent and expands to '
@@ -446,7 +426,6 @@ void main() {
                       showAppSheet<void>(
                         context,
                         detents: const [0.50, 0.94],
-                        insetGlass: true,
                         builder: (_) => const AppPanelHeader(title: '播放队列'),
                       ),
                     );
@@ -478,57 +457,55 @@ void main() {
       },
     );
 
-    testWidgets(
-      'wide viewport opens anchored popover near anchorContext',
-      (tester) async {
-        tester.view
-          ..physicalSize = const Size(1280, 800)
-          ..devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
+    testWidgets('wide viewport opens anchored popover near anchorContext', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(1280, 800)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
 
-        const triggerKey = ValueKey('filter-anchor');
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: Scaffold(
-              body: Align(
-                alignment: Alignment.topRight,
-                child: Padding(
-                  padding: const EdgeInsets.all(32),
-                  child: Builder(
-                    builder: (anchorCtx) => ElevatedButton(
-                      key: triggerKey,
-                      onPressed: () {
-                        unawaited(
-                          showAppSheet<void>(
-                            anchorCtx,
-                            anchorContext: anchorCtx,
-                            maxWidth: 400,
-                            detents: const [0.55],
-                            builder: (_) =>
-                                const AppPanelHeader(title: '筛选条件'),
-                          ),
-                        );
-                      },
-                      child: const Text('筛选'),
-                    ),
+      const triggerKey = ValueKey('filter-anchor');
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topRight,
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Builder(
+                  builder: (anchorCtx) => ElevatedButton(
+                    key: triggerKey,
+                    onPressed: () {
+                      unawaited(
+                        showAppSheet<void>(
+                          anchorCtx,
+                          anchorContext: anchorCtx,
+                          maxWidth: 400,
+                          detents: const [0.55],
+                          builder: (_) => const AppPanelHeader(title: '筛选条件'),
+                        ),
+                      );
+                    },
+                    child: const Text('筛选'),
                   ),
                 ),
               ),
             ),
           ),
-        );
+        ),
+      );
 
-        await tester.tap(find.byKey(triggerKey));
-        await tester.pumpAndSettle();
+      await tester.tap(find.byKey(triggerKey));
+      await tester.pumpAndSettle();
 
-        expect(find.byType(Dialog), findsNothing);
-        final triggerRect = tester.getRect(find.byKey(triggerKey));
-        final headerRect = tester.getRect(find.byType(AppPanelHeader));
-        expect(headerRect.top, greaterThanOrEqualTo(triggerRect.bottom));
-        expect(headerRect.right, closeTo(triggerRect.right, 24.0));
-      },
-    );
+      expect(find.byType(Dialog), findsNothing);
+      final triggerRect = tester.getRect(find.byKey(triggerKey));
+      final headerRect = tester.getRect(find.byType(AppPanelHeader));
+      expect(headerRect.top, greaterThanOrEqualTo(triggerRect.bottom));
+      expect(headerRect.right, closeTo(triggerRect.right, 24.0));
+    });
   });
 
   group('showAppConfirm', () {
@@ -566,7 +543,6 @@ void main() {
             message: '清空后无法恢复。',
             confirmLabel: '清空',
             destructive: true,
-            adaptiveSheet: true,
           ).then((value) => barrierResult = value),
         );
         await tester.pumpAndSettle();
@@ -586,7 +562,6 @@ void main() {
             title: '删除下载？',
             confirmLabel: '删除',
             destructive: true,
-            adaptiveSheet: true,
           ).then((value) => confirmResult = value),
         );
         await tester.pumpAndSettle();
@@ -606,7 +581,6 @@ void main() {
             confirmLabel: '带入收藏',
             cancelLabel: '暂不带入',
             barrierDismissible: false,
-            adaptiveSheet: true,
           ).then((value) => nonDismissibleResult = value),
         );
         await tester.pumpAndSettle();
@@ -656,7 +630,6 @@ void main() {
             message: '歌单里的歌曲仍保留在收藏与下载中。',
             confirmLabel: '删除歌单',
             destructive: true,
-            adaptiveSheet: true,
           ).then((value) => result = value),
         );
         await tester.pumpAndSettle();
@@ -670,7 +643,9 @@ void main() {
             matching: find.byType(TextButton),
           ),
         );
-        final bg = button.style?.backgroundColor?.resolve(const <WidgetState>{});
+        final bg = button.style?.backgroundColor?.resolve(
+          const <WidgetState>{},
+        );
         expect(bg, AppTheme.light.colorScheme.error);
 
         await tester.tap(find.text('删除歌单'));

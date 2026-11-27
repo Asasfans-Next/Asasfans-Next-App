@@ -43,7 +43,6 @@ class AppPageBar extends StatefulWidget implements PreferredSizeWidget {
     this.collapseOnScroll,
     this.showTitleOnlyWhenScrolled = false,
     this.scrollTitleThreshold = 36.0,
-    this.floatingGlass,
   });
 
   /// Pinned bar for shell root pages (Today, Music, Calendar, Mine):
@@ -58,14 +57,10 @@ class AppPageBar extends StatefulWidget implements PreferredSizeWidget {
     this.controlExtent = controlHeight,
     this.revealKey,
     this.scrollTitleThreshold = 36.0,
-    this.floatingGlass,
   }) : titleIsControl = false,
        actionsBelow = false,
        collapseOnScroll = false,
        showTitleOnlyWhenScrolled = true;
-
-  /// Floating glass bar controls enabled by default (Wave 1.9+).
-  static const bool useFloatingGlassBar = true;
 
   final Widget title;
   final List<Widget>? actions;
@@ -81,10 +76,6 @@ class AppPageBar extends StatefulWidget implements PreferredSizeWidget {
   final bool? collapseOnScroll;
   final bool showTitleOnlyWhenScrolled;
   final double scrollTitleThreshold;
-
-  /// Optional override for galleries and Wave 1.9 previews. Defaults to
-  /// [useFloatingGlassBar].
-  final bool? floatingGlass;
 
   static const rowHeight = 58.0;
   static const controlHeight = 48.0;
@@ -368,24 +359,20 @@ class _AppPageBarState extends State<AppPageBar> {
 
   Widget _buildTitleWidget(
     BuildContext context, {
-    required bool useFloating,
     required bool canAnimate,
-    required bool centerInFloating,
+    required bool centerTitle,
   }) {
     if (widget.titleIsControl) return widget.title;
 
-    final fontSize = useFloating || widget.showTitleOnlyWhenScrolled
-        ? 17.0
-        : 16.0;
     final Widget built = SizedBox(
       height: widget.controlExtent,
       child: Align(
-        alignment: centerInFloating ? Alignment.center : Alignment.centerLeft,
-        widthFactor: centerInFloating ? 1.0 : null,
+        alignment: centerTitle ? Alignment.center : Alignment.centerLeft,
+        widthFactor: centerTitle ? 1.0 : null,
         child: DefaultTextStyle.merge(
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600),
+          style: const TextStyle(fontSize: 17.0, fontWeight: FontWeight.w600),
           child: widget.title,
         ),
       ),
@@ -416,151 +403,93 @@ class _AppPageBarState extends State<AppPageBar> {
     final isClose = route is PageRoute && route.fullscreenDialog;
     final actions = widget.actions ?? const [];
     final rowHeight = widget.preferredSize.height;
-    final useFloating = widget.floatingGlass ?? AppPageBar.useFloatingGlassBar;
     final canAnimate =
         AppGlassScope.of(context).canAnimate &&
         !MediaQuery.disableAnimationsOf(context);
     final duration = appMotion(context, const Duration(milliseconds: 220));
 
-    final Widget barBody;
-    if (useFloating) {
-      final leading = canPop
-          ? AppGlassButton.icon(
-              tooltip: isClose ? '关闭' : '返回',
-              icon: Icon(isClose ? AppIcons.close : AppIcons.backFor(context)),
-              onPressed: () => Navigator.maybePop(context),
-            )
-          : null;
+    final leading = canPop
+        ? AppGlassButton.icon(
+            tooltip: isClose ? '关闭' : '返回',
+            icon: Icon(isClose ? AppIcons.close : AppIcons.backFor(context)),
+            onPressed: () => Navigator.maybePop(context),
+          )
+        : null;
 
-      final maxTrailing = leading != null ? 2 : 3;
-      final rawGroups = _buildFloatingTrailingGroups(actions);
-      final List<Widget> trailingGroups;
-      if (rawGroups.length <= maxTrailing) {
-        trailingGroups = rawGroups;
-      } else {
-        // Enforce at most 3 floating groups across the bar by merging overflow
-        // non-primary controls into a single AppGlassGroup capsule.
-        final keptLast = rawGroups.last;
-        final mergedChildren = <Widget>[
-          for (final g in rawGroups.take(rawGroups.length - 1))
-            if (g is AppGlassGroup) ...g.children else g,
-        ];
-        trailingGroups = [
-          AppGlassGroup(
-            height: AppPageBar.floatingGroupHeight,
-            children: mergedChildren,
-          ),
-          keptLast,
-        ];
-      }
-
-      final centerTitle =
-          widget.showTitleOnlyWhenScrolled && !canPop && !widget.titleIsControl;
-      final titleWidget = _buildTitleWidget(
-        context,
-        useFloating: true,
-        canAnimate: canAnimate,
-        centerInFloating: centerTitle,
-      );
-
-      final inlineTrailing = !widget.actionsBelow && trailingGroups.isNotEmpty
-          ? AppGlassGroup.floatingScope(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 8,
-                children: trailingGroups,
-              ),
-            )
-          : null;
-
-      barBody = Padding(
-        padding: EdgeInsets.fromLTRB(16, top + 8, 16, 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: math.max(widget.controlExtent, 48.0),
-              child: CustomMultiChildLayout(
-                delegate: _FloatingBarLayoutDelegate(centerTitle: centerTitle),
-                children: [
-                  if (leading != null)
-                    LayoutId(id: _BarSlot.leading, child: leading),
-                  LayoutId(id: _BarSlot.title, child: titleWidget),
-                  if (inlineTrailing != null)
-                    LayoutId(id: _BarSlot.trailing, child: inlineTrailing),
-                ],
-              ),
-            ),
-            if (trailingGroups.isNotEmpty && widget.actionsBelow) ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: AppGlassGroup.floatingScope(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 8,
-                    children: trailingGroups,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      );
+    final maxTrailing = leading != null ? 2 : 3;
+    final rawGroups = _buildFloatingTrailingGroups(actions);
+    final List<Widget> trailingGroups;
+    if (rawGroups.length <= maxTrailing) {
+      trailingGroups = rawGroups;
     } else {
-      final inlineActions = [
-        ...actions,
-        if (widget.primaryAction != null) widget.primaryAction!,
+      // Enforce at most 3 floating groups across the bar by merging overflow
+      // non-primary controls into a single AppGlassGroup capsule.
+      final keptLast = rawGroups.last;
+      final mergedChildren = <Widget>[
+        for (final g in rawGroups.take(rawGroups.length - 1))
+          if (g is AppGlassGroup) ...g.children else g,
       ];
-      barBody = Padding(
-        padding: EdgeInsets.fromLTRB(12, top + 10, 12, 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
+      trailingGroups = [
+        AppGlassGroup(
+          height: AppPageBar.floatingGroupHeight,
+          children: mergedChildren,
+        ),
+        keptLast,
+      ];
+    }
+
+    final centerTitle =
+        widget.showTitleOnlyWhenScrolled && !canPop && !widget.titleIsControl;
+    final titleWidget = _buildTitleWidget(
+      context,
+      canAnimate: canAnimate,
+      centerTitle: centerTitle,
+    );
+
+    final inlineTrailing = !widget.actionsBelow && trailingGroups.isNotEmpty
+        ? AppGlassGroup.floatingScope(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               spacing: 8,
+              children: trailingGroups,
+            ),
+          )
+        : null;
+
+    final barBody = Padding(
+      padding: EdgeInsets.fromLTRB(16, top + 8, 16, 4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: math.max(widget.controlExtent, 48.0),
+            child: CustomMultiChildLayout(
+              delegate: _FloatingBarLayoutDelegate(centerTitle: centerTitle),
               children: [
-                if (canPop) ...[
-                  AppButton.icon(
-                    tooltip: isClose ? '关闭' : '返回',
-                    icon: Icon(
-                      isClose
-                          ? AppIcons.close
-                          : AppIcons.backFor(context, adaptive: false),
-                    ),
-                    onPressed: () => Navigator.maybePop(context),
-                  ),
-                ],
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: _buildTitleWidget(
-                      context,
-                      useFloating: false,
-                      canAnimate: canAnimate,
-                      centerInFloating: false,
-                    ),
-                  ),
-                ),
-                if (inlineActions.isNotEmpty && !widget.actionsBelow) ...[
-                  ...inlineActions,
-                ],
+                if (leading != null)
+                  LayoutId(id: _BarSlot.leading, child: leading),
+                LayoutId(id: _BarSlot.title, child: titleWidget),
+                if (inlineTrailing != null)
+                  LayoutId(id: _BarSlot.trailing, child: inlineTrailing),
               ],
             ),
-            if (inlineActions.isNotEmpty && widget.actionsBelow) ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
+          ),
+          if (trailingGroups.isNotEmpty && widget.actionsBelow) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: AppGlassGroup.floatingScope(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: inlineActions,
+                  spacing: 8,
+                  children: trailingGroups,
                 ),
               ),
-            ],
+            ),
           ],
-        ),
-      );
-    }
+        ],
+      ),
+    );
 
     return AnimatedSlide(
       offset: _hidden ? const Offset(0, -1.6) : Offset.zero,
@@ -581,7 +510,6 @@ class _AppPageBarState extends State<AppPageBar> {
               extent: top + rowHeight + 24,
               visible: _scrolled,
               color: page,
-              progressiveBlur: useFloating ? true : null,
             ),
           ),
           barBody,

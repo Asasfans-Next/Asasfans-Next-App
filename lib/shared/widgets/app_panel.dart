@@ -13,10 +13,6 @@ import 'app_toast.dart';
 import 'glass/app_glass_scope.dart';
 import 'glass/app_glass_surface.dart';
 
-/// Inset floating glass sheet at half detent, transitioning to edge-to-edge
-/// solid at full detent (Wave 1.9+).
-const bool useInsetGlassSheet = true;
-
 bool _canAnimateSheet(BuildContext context) =>
     AppGlassScope.of(context).canAnimate &&
     !MediaQuery.disableAnimationsOf(context);
@@ -50,8 +46,8 @@ List<double> _normalizeDetents(List<double> detents) {
 }
 
 /// Primary sheet / popover entry point.
-/// Compact (< 840): modal bottom sheet supporting 1 or 2 [detents] (Wave 1.9:
-/// inset 8 + glass at half detent, solid edge-to-edge at full detent; keyboard-safe).
+/// Compact (< 840): modal bottom sheet supporting 1 or 2 [detents] (inset 8 +
+/// glass at half detent, solid edge-to-edge at full detent; keyboard-safe).
 /// Wide (>= 840): anchored popover beside [anchorContext] when provided, else
 /// centered panel constrained to [maxWidth].
 Future<T?> showAppSheet<T>(
@@ -62,13 +58,11 @@ Future<T?> showAppSheet<T>(
   BuildContext? anchorContext,
   bool showDragHandle = true,
   bool isDismissible = true,
-  bool? insetGlass,
 }) {
   final normalizedDetents = _normalizeDetents(detents);
   final wide = MediaQuery.sizeOf(context).width >= AppTokens.expanded;
   final initialCallerKb = MediaQuery.viewInsetsOf(context).bottom;
   final canAnimate = _canAnimateSheet(context);
-  final useGlassSheet = insetGlass ?? useInsetGlassSheet;
 
   if (wide) {
     if (anchorContext != null && anchorContext.mounted) {
@@ -156,40 +150,6 @@ Future<T?> showAppSheet<T>(
       useRootNavigator: true,
       barrierDismissible: isDismissible,
       builder: wideDialogContent,
-    );
-  }
-
-  if (!useGlassSheet && normalizedDetents.length <= 1) {
-    final factor = normalizedDetents.first;
-    return showModalBottomSheet<T>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: showDragHandle,
-      isDismissible: isDismissible,
-      enableDrag: isDismissible,
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      builder: (sheetContext) {
-        final mq = MediaQuery.of(sheetContext);
-        final kb = _effectiveKeyboardBottom(
-          sheetContext,
-          context,
-          initialCallerKb,
-        );
-        final available = math.max(
-          0.0,
-          mq.size.height - kb - mq.padding.vertical - 96,
-        );
-        return Padding(
-          padding: EdgeInsets.only(bottom: kb),
-          child: SizedBox(
-            width: maxWidth,
-            height: math.min(mq.size.height * factor, available),
-            child: builder(sheetContext),
-          ),
-        );
-      },
     );
   }
 

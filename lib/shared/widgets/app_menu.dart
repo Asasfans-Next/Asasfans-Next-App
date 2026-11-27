@@ -67,14 +67,10 @@ class AppMenu extends StatelessWidget {
     this.icon,
     this.filled = false,
     this.tonal = false,
-    this.morphingGlass,
   }) : assert(
          builder != null || tooltip != null,
          'Provide a custom trigger builder or a tooltip for the default icon button.',
        );
-
-  /// Morphing glass menu platter enabled by default (Wave 1.9+).
-  static const bool useMorphingGlass = true;
 
   final List<AppMenuEntry> items;
   final AppMenuTriggerBuilder? builder;
@@ -82,7 +78,6 @@ class AppMenu extends StatelessWidget {
   final IconData? icon;
   final bool filled;
   final bool tonal;
-  final bool? morphingGlass;
 
   @override
   Widget build(BuildContext context) => _AppMenuHost(
@@ -92,7 +87,6 @@ class AppMenu extends StatelessWidget {
     icon: icon,
     filled: filled,
     tonal: tonal,
-    morphingGlass: morphingGlass,
   );
 }
 
@@ -104,7 +98,6 @@ class _AppMenuHost extends StatefulWidget {
     required this.icon,
     required this.filled,
     required this.tonal,
-    required this.morphingGlass,
   });
 
   final List<AppMenuEntry> items;
@@ -113,7 +106,6 @@ class _AppMenuHost extends StatefulWidget {
   final IconData? icon;
   final bool filled;
   final bool tonal;
-  final bool? morphingGlass;
 
   @override
   State<_AppMenuHost> createState() => _AppMenuHostState();
@@ -170,7 +162,6 @@ class _AppMenuHostState extends State<_AppMenuHost> {
     if (!mounted || _isOpen) return;
     final navigator = Navigator.of(context, rootNavigator: true);
     final anchorRect = _resolveTriggerRect(navigator);
-    final useGlass = widget.morphingGlass ?? AppMenu.useMorphingGlass;
     final canAnimate = _canAnimateMenu(context);
     final barrierLabel = MaterialLocalizations.of(
       context,
@@ -182,7 +173,6 @@ class _AppMenuHostState extends State<_AppMenuHost> {
       items: List<AppMenuEntry>.unmodifiable(widget.items),
       anchorRect: anchorRect,
       isPointAnchor: false,
-      morphingGlass: useGlass,
       canAnimate: canAnimate,
       barrierLabel: barrierLabel,
     );
@@ -241,7 +231,6 @@ Future<void> showAppContextMenu(
   BuildContext context, {
   required Offset position,
   required List<AppMenuEntry> items,
-  bool? morphingGlass,
 }) async {
   if (!items.any((entry) => entry is AppMenuItem)) return;
   final navigator = Navigator.of(context, rootNavigator: true);
@@ -250,7 +239,6 @@ Future<void> showAppContextMenu(
       ? overlayBox.globalToLocal(position)
       : position;
   final anchorRect = Rect.fromCenter(center: localOffset, width: 2, height: 2);
-  final useGlass = morphingGlass ?? AppMenu.useMorphingGlass;
   final canAnimate = _canAnimateMenu(context);
   final barrierLabel = MaterialLocalizations.of(
     context,
@@ -263,7 +251,6 @@ Future<void> showAppContextMenu(
       items: List<AppMenuEntry>.unmodifiable(items),
       anchorRect: anchorRect,
       isPointAnchor: true,
-      morphingGlass: useGlass,
       canAnimate: canAnimate,
       barrierLabel: barrierLabel,
     ),
@@ -281,39 +268,27 @@ class AppMenuSurface extends StatelessWidget {
     super.key,
     required this.items,
     required this.onSelectItem,
-    this.morphingGlass,
     this.maxHeight,
     this.maxWidth = 280,
   });
 
   final List<AppMenuEntry> items;
   final ValueChanged<AppMenuItem> onSelectItem;
-  final bool? morphingGlass;
   final double? maxHeight;
   final double maxWidth;
 
   @override
   Widget build(BuildContext context) {
-    final useGlass = morphingGlass ?? AppMenu.useMorphingGlass;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
     final brightness = colors.brightness;
     final dark = brightness == Brightness.dark;
     final highContrast = MediaQuery.highContrastOf(context);
-    final menuRadius = useGlass
-        ? math.max(18.0, AppTokens.cardRadius)
-        : AppTokens.controlRadius;
-    final itemRadius = useGlass
-        ? AppShape.inner(menuRadius, 6)
-        : AppTokens.smallRadius;
-    final foreground = useGlass
-        ? AppGlassSurface.foregroundColor(brightness)
-        : colors.onSurface;
+    final menuRadius = math.max(18.0, AppTokens.cardRadius);
+    final itemRadius = AppShape.inner(menuRadius, 6);
+    final foreground = AppGlassSurface.foregroundColor(brightness);
     final dividerColor = highContrast
         ? colors.outline
-        : (useGlass
-              ? foreground.withValues(alpha: dark ? .18 : .12)
-              : colors.outlineVariant);
+        : foreground.withValues(alpha: dark ? .18 : .12);
 
     final children = <Widget>[];
     var autofocusAssigned = false;
@@ -335,7 +310,6 @@ class AppMenuSurface extends StatelessWidget {
           children.add(
             _AppMenuItemRow(
               item: entry,
-              useGlass: useGlass,
               itemRadius: itemRadius,
               foreground: foreground,
               autofocus: giveAutofocus,
@@ -347,15 +321,9 @@ class AppMenuSurface extends StatelessWidget {
 
     final Widget listBody = IntrinsicWidth(
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minWidth: useGlass ? 168 : 160,
-          maxWidth: maxWidth,
-        ),
+        constraints: BoxConstraints(minWidth: 168, maxWidth: maxWidth),
         child: SingleChildScrollView(
-          padding: EdgeInsets.symmetric(
-            horizontal: useGlass ? 6 : 0,
-            vertical: 6,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -372,42 +340,11 @@ class AppMenuSurface extends StatelessWidget {
             child: listBody,
           );
 
-    if (useGlass) {
-      return AppGlassSurface(
-        radius: menuRadius,
-        wash: AppGlassSurface.backing(colors),
-        foreground: foreground,
-        child: constrainedBody,
-      );
-    }
-
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: colors.surfaceContainer,
-        shape: AppShape.border(
-          menuRadius,
-          side: BorderSide(
-            color: highContrast ? colors.outline : colors.outlineVariant,
-            width: highContrast ? 1.5 : 1.0,
-          ),
-        ),
-        shadows: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? .50 : .14),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-          BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? .24 : .06),
-            blurRadius: 3,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child: ClipPath(
-        clipper: ShapeBorderClipper(shape: AppShape.border(menuRadius)),
-        child: constrainedBody,
-      ),
+    return AppGlassSurface(
+      radius: menuRadius,
+      wash: AppGlassSurface.backing(colors),
+      foreground: foreground,
+      child: constrainedBody,
     );
   }
 }
@@ -415,7 +352,6 @@ class AppMenuSurface extends StatelessWidget {
 class _AppMenuItemRow extends StatefulWidget {
   const _AppMenuItemRow({
     required this.item,
-    required this.useGlass,
     required this.itemRadius,
     required this.foreground,
     required this.autofocus,
@@ -423,7 +359,6 @@ class _AppMenuItemRow extends StatefulWidget {
   });
 
   final AppMenuItem item;
-  final bool useGlass;
   final double itemRadius;
   final Color foreground;
   final bool autofocus;
@@ -471,18 +406,12 @@ class _AppMenuItemRowState extends State<_AppMenuItemRow> {
         ? colors.error.withValues(alpha: highlightAlpha * 1.15)
         : widget.foreground.withValues(alpha: highlightAlpha);
 
-    final rowShape = widget.useGlass
-        ? AppShape.border(
-            widget.itemRadius,
-            side: _showFocus && enabled
-                ? BorderSide(color: colors.primary, width: 1.5)
-                : BorderSide.none,
-          )
-        : RoundedRectangleBorder(
-            side: _showFocus && enabled
-                ? BorderSide(color: colors.primary, width: 1.5)
-                : BorderSide.none,
-          );
+    final rowShape = AppShape.border(
+      widget.itemRadius,
+      side: _showFocus && enabled
+          ? BorderSide(color: colors.primary, width: 1.5)
+          : BorderSide.none,
+    );
 
     final minHeight = math.max(
       44.0,
@@ -497,10 +426,7 @@ class _AppMenuItemRowState extends State<_AppMenuItemRow> {
           shape: rowShape,
         ),
         child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: widget.useGlass ? 12 : 14,
-            vertical: 8,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -516,9 +442,9 @@ class _AppMenuItemRowState extends State<_AppMenuItemRow> {
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: effectiveColor,
-                    fontWeight: widget.useGlass
-                        ? (item.selected ? FontWeight.w600 : FontWeight.w500)
-                        : null,
+                    fontWeight: item.selected
+                        ? FontWeight.w600
+                        : FontWeight.w500,
                   ),
                 ),
               ),
@@ -587,7 +513,6 @@ class _AppMenuPopupRoute extends PopupRoute<VoidCallback> {
     required this.items,
     required this.anchorRect,
     required this.isPointAnchor,
-    required this.morphingGlass,
     required this.canAnimate,
     required this.barrierLabel,
   });
@@ -595,7 +520,6 @@ class _AppMenuPopupRoute extends PopupRoute<VoidCallback> {
   final List<AppMenuEntry> items;
   final Rect anchorRect;
   final bool isPointAnchor;
-  final bool morphingGlass;
   final bool canAnimate;
 
   @override
@@ -608,18 +532,12 @@ class _AppMenuPopupRoute extends PopupRoute<VoidCallback> {
   Color? get barrierColor => Colors.transparent;
 
   @override
-  Duration get transitionDuration => !canAnimate
-      ? Duration.zero
-      : (morphingGlass
-            ? const Duration(milliseconds: 420)
-            : const Duration(milliseconds: 140));
+  Duration get transitionDuration =>
+      canAnimate ? const Duration(milliseconds: 420) : Duration.zero;
 
   @override
-  Duration get reverseTransitionDuration => !canAnimate
-      ? Duration.zero
-      : (morphingGlass
-            ? const Duration(milliseconds: 200)
-            : const Duration(milliseconds: 100));
+  Duration get reverseTransitionDuration =>
+      canAnimate ? const Duration(milliseconds: 200) : Duration.zero;
 
   @override
   Widget buildPage(
@@ -655,14 +573,13 @@ class _AppMenuPopupRoute extends PopupRoute<VoidCallback> {
               padding:
                   mq.padding + EdgeInsets.only(bottom: mq.viewInsets.bottom),
               isPointAnchor: isPointAnchor,
-              verticalGap: morphingGlass ? 6.0 : 4.0,
+              verticalGap: 6.0,
               textDirection: direction,
             ),
             child: AnimatedBuilder(
               animation: animation,
               child: AppMenuSurface(
                 items: items,
-                morphingGlass: morphingGlass,
                 maxWidth: maxMenuWidth,
                 maxHeight: maxMenuHeight,
                 onSelectItem: (item) {
@@ -673,23 +590,6 @@ class _AppMenuPopupRoute extends PopupRoute<VoidCallback> {
                 final isReverse = animation.status == AnimationStatus.reverse;
                 if (!canAnimate) {
                   return IgnorePointer(ignoring: isReverse, child: child);
-                }
-
-                if (!morphingGlass) {
-                  final curved = isReverse
-                      ? 1.0 - AppCurves.exit.transform(1.0 - animation.value)
-                      : AppCurves.enter.transform(animation.value);
-                  return IgnorePointer(
-                    ignoring: isReverse,
-                    child: Opacity(
-                      opacity: curved.clamp(0.0, 1.0),
-                      child: Transform.scale(
-                        alignment: _approxMorphOrigin(mq.size),
-                        scale: 0.94 + 0.06 * curved,
-                        child: child,
-                      ),
-                    ),
-                  );
                 }
 
                 final raw = isReverse

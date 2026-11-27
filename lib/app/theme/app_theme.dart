@@ -8,10 +8,6 @@ abstract final class AppTheme {
   static const deepRose = Color(0xFF8A3E59);
   static const ink = Color(0xFF451E2C);
 
-  /// D4 typography defaults (`headlineSmall` 32/w700, `titleLarge` 20/w600,
-  /// `letterSpacing: 0` across slots, body density preserved).
-  static const bool useD4Typography = true;
-
   /// Member colours, keyed by the calendar's member names.
   static const memberColors = <String, Color>{
     'A-SOUL': Color(0xFFFC966E),
@@ -55,18 +51,11 @@ abstract final class AppTheme {
     Brightness brightness, {
     bool boldText = false,
     bool highContrast = false,
-    bool? d4Typography,
   }) {
-    final d4 = d4Typography ?? useD4Typography;
-    if (!boldText && !highContrast && d4 == useD4Typography) {
+    if (!boldText && !highContrast) {
       return brightness == Brightness.dark ? dark : light;
     }
-    return _build(
-      brightness,
-      boldText: boldText,
-      highContrast: highContrast,
-      d4Typography: d4,
-    );
+    return _build(brightness, boldText: boldText, highContrast: highContrast);
   }
 
   static FontWeight _stepWeight(FontWeight weight, bool boldText) {
@@ -79,14 +68,13 @@ abstract final class AppTheme {
     Brightness brightness, {
     bool boldText = false,
     bool highContrast = false,
-    bool d4Typography = useD4Typography,
   }) {
     final dark = brightness == Brightness.dark;
     final page = dark ? AppTokens.pageDark : AppTokens.pageLight;
     final content = dark ? AppTokens.contentDark : AppTokens.contentLight;
     final control = dark ? AppTokens.controlDark : AppTokens.controlLight;
     final onSurface = dark ? AppTokens.textDark : AppTokens.textLight;
-    final outline = dark ? const Color(0xFF8E8796) : const Color(0xFF8A838F);
+    final outline = dark ? const Color(0xFF8A8692) : const Color(0xFF88838D);
     final colors =
         ColorScheme.fromSeed(
           seedColor: dianaPink,
@@ -112,14 +100,14 @@ abstract final class AppTheme {
               ? const Color(0xFFDCD2FF)
               : const Color(0xFF3F2C78),
           surface: page,
-          surfaceDim: dark ? const Color(0xFF0E0D10) : const Color(0xFFEAE7E9),
-          surfaceBright: dark ? const Color(0xFF34313A) : Colors.white,
-          surfaceContainerLowest: dark ? const Color(0xFF100F12) : Colors.white,
+          surfaceDim: dark ? const Color(0xFF0C0C0E) : const Color(0xFFEAE7E9),
+          surfaceBright: dark ? const Color(0xFF303036) : Colors.white,
+          surfaceContainerLowest: dark ? const Color(0xFF0E0E10) : Colors.white,
           surfaceContainerLow: content,
           surfaceContainer: content,
           surfaceContainerHigh: control,
           surfaceContainerHighest: dark
-              ? const Color(0xFF332F37)
+              ? const Color(0xFF2E2E34)
               : const Color(0xFFE9E4E8),
           onSurface: onSurface,
           onSurfaceVariant: highContrast
@@ -136,14 +124,13 @@ abstract final class AppTheme {
           onInverseSurface: dark ? AppTokens.textLight : AppTokens.textDark,
         );
     final base = ThemeData(useMaterial3: true, colorScheme: colors);
-    final double? tracking = d4Typography ? 0 : null;
     TextStyle? tuneExtra(TextStyle? style) {
-      if (style == null || (!d4Typography && !boldText)) return style;
+      if (style == null) return null;
       return style.copyWith(
         fontWeight: boldText
             ? _stepWeight(style.fontWeight ?? FontWeight.w400, true)
             : null,
-        letterSpacing: tracking,
+        letterSpacing: 0,
       );
     }
 
@@ -158,34 +145,28 @@ abstract final class AppTheme {
       headlineLarge: tuneExtra(base.textTheme.headlineLarge),
       headlineMedium: tuneExtra(base.textTheme.headlineMedium),
       headlineSmall: base.textTheme.headlineSmall!.copyWith(
-        fontSize: d4Typography ? 32 : 28,
-        fontWeight: _stepWeight(
-          d4Typography ? FontWeight.w700 : FontWeight.w800,
-          boldText,
-        ),
+        fontSize: 32,
+        fontWeight: _stepWeight(FontWeight.w700, boldText),
         height: 1.18,
-        letterSpacing: tracking,
+        letterSpacing: 0,
       ),
       titleLarge: base.textTheme.titleLarge!.copyWith(
-        fontSize: d4Typography ? 20 : 19,
-        fontWeight: _stepWeight(
-          d4Typography ? FontWeight.w600 : FontWeight.w700,
-          boldText,
-        ),
+        fontSize: 20,
+        fontWeight: _stepWeight(FontWeight.w600, boldText),
         height: 1.3,
-        letterSpacing: tracking,
+        letterSpacing: 0,
       ),
       titleMedium: base.textTheme.titleMedium!.copyWith(
         fontSize: 16,
         fontWeight: _stepWeight(FontWeight.w600, boldText),
         height: 1.35,
-        letterSpacing: tracking,
+        letterSpacing: 0,
       ),
       titleSmall: base.textTheme.titleSmall!.copyWith(
         fontSize: 14,
         fontWeight: _stepWeight(FontWeight.w600, boldText),
         height: 1.35,
-        letterSpacing: tracking,
+        letterSpacing: 0,
       ),
       bodyLarge: base.textTheme.bodyLarge!.copyWith(
         fontSize: 15,
@@ -195,8 +176,8 @@ abstract final class AppTheme {
                 true,
               )
             : null,
-        height: 1.5,
-        letterSpacing: tracking,
+        height: 1.55,
+        letterSpacing: 0,
       ),
       bodyMedium: base.textTheme.bodyMedium!.copyWith(
         fontSize: 14,
@@ -206,8 +187,8 @@ abstract final class AppTheme {
                 true,
               )
             : null,
-        height: 1.45,
-        letterSpacing: tracking,
+        height: 1.48,
+        letterSpacing: 0,
       ),
       bodySmall: base.textTheme.bodySmall!.copyWith(
         fontSize: 12,
@@ -219,25 +200,25 @@ abstract final class AppTheme {
             : null,
         height: 1.35,
         color: colors.onSurfaceVariant,
-        letterSpacing: tracking,
+        letterSpacing: 0,
       ),
       labelLarge: base.textTheme.labelLarge!.copyWith(
         fontSize: 14,
         fontWeight: _stepWeight(FontWeight.w600, boldText),
-        letterSpacing: tracking,
+        letterSpacing: 0,
       ),
       labelMedium: base.textTheme.labelMedium!.copyWith(
         fontSize: 12,
         fontWeight: _stepWeight(FontWeight.w600, boldText),
         height: 1.3,
-        letterSpacing: tracking,
+        letterSpacing: 0,
       ),
       labelSmall: base.textTheme.labelSmall!.copyWith(
         fontSize: 11,
-        fontWeight: _stepWeight(FontWeight.w600, boldText),
+        fontWeight: _stepWeight(FontWeight.w500, boldText),
         height: 1.3,
         color: colors.onSurfaceVariant,
-        letterSpacing: tracking,
+        letterSpacing: 0,
       ),
     );
     final contrastBorder = highContrast
@@ -254,6 +235,18 @@ abstract final class AppTheme {
     final menuShape = AppShape.border(AppTokens.controlRadius);
     return base.copyWith(
       textTheme: text,
+      iconTheme: IconThemeData(
+        color: colors.onSurface,
+        fill: 0,
+        weight: 400,
+        opticalSize: 24,
+      ),
+      primaryIconTheme: IconThemeData(
+        color: colors.onPrimary,
+        fill: 0,
+        weight: 400,
+        opticalSize: 24,
+      ),
       scaffoldBackgroundColor: page,
       // One page motion on every platform; iOS keeps its slide, which
       // carries the edge swipe back, and Android previews the page under a

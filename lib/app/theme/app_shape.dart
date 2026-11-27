@@ -4,11 +4,9 @@ import 'package:flutter/material.dart';
 
 import 'app_tokens.dart';
 
-/// Central shape contract. Continuous curvature (`RoundedSuperellipseBorder` /
-/// `ClipRSuperellipse`) is enabled by default under D4.
+/// Central shape contract using continuous curvature
+/// (`RoundedSuperellipseBorder` / `ClipRSuperellipse`).
 abstract final class AppShape {
-  static const bool useContinuousCurvature = true;
-
   static OutlinedBorder get card => border(AppTokens.cardRadius);
   static OutlinedBorder get control => border(AppTokens.controlRadius);
   static OutlinedBorder get small => border(AppTokens.smallRadius);
@@ -21,53 +19,33 @@ abstract final class AppShape {
   static OutlinedBorder border(
     double radius, {
     BorderSide side = BorderSide.none,
-    bool? continuous,
-  }) => (continuous ?? useContinuousCurvature)
-      ? RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(radius),
-          side: side,
-        )
-      : RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radius),
-          side: side,
-        );
+  }) => RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.circular(radius),
+    side: side,
+  );
 
   static OutlinedBorder verticalTop(
     double radius, {
     BorderSide side = BorderSide.none,
-    bool? continuous,
-  }) => (continuous ?? useContinuousCurvature)
-      ? RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
-          side: side,
-        )
-      : RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
-          side: side,
-        );
+  }) => RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(radius)),
+    side: side,
+  );
 
   /// Concentric inner radius: outer radius minus padding, floored at [smallRadius].
   static double inner(double outer, double padding, {double? minRadius}) =>
       math.max(minRadius ?? AppTokens.smallRadius, outer - padding);
 
-  /// Clips [child] to [radius] with the active corner curve.
+  /// Clips [child] to [radius] with continuous corner curvature.
   static Widget clip(
     double radius,
     Widget child, {
     Key? key,
     Clip clipBehavior = Clip.antiAlias,
-    bool? continuous,
-  }) => (continuous ?? useContinuousCurvature)
-      ? ClipRSuperellipse(
-          key: key,
-          borderRadius: BorderRadius.circular(radius),
-          clipBehavior: clipBehavior,
-          child: child,
-        )
-      : ClipRRect(
-          key: key,
-          borderRadius: BorderRadius.circular(radius),
-          clipBehavior: clipBehavior,
-          child: child,
-        );
+  }) => ClipRSuperellipse(
+    key: key,
+    borderRadius: BorderRadius.circular(radius),
+    clipBehavior: clipBehavior,
+    child: child,
+  );
 }

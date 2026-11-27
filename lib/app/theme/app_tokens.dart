@@ -7,20 +7,20 @@ abstract final class AppTokens {
   // hairline and a soft shadow. Pink is kept for selection and emphasis, so
   // it is never washed across whole surfaces.
   static const pageLight = Color(0xFFF7F5F6);
-  static const pageDark = Color(0xFF131215);
+  static const pageDark = Color(0xFF111113);
   static const contentLight = Colors.white;
-  static const contentDark = Color(0xFF1D1C20);
+  static const contentDark = Color(0xFF1A1A1E);
   static const controlLight = Color(0xFFE9E2E7);
-  static const controlDark = Color(0xFF29272D);
+  static const controlDark = Color(0xFF25252A);
 
   /// A segmented control's thumb in dark mode, where it casts no shadow.
-  static const thumbDark = Color(0xFF423E48);
+  static const thumbDark = Color(0xFF3A3A42);
   static const textLight = Color(0xFF1F1D24);
   static const textDark = Color(0xFFF2F0F4);
-  static const secondaryLight = Color(0xFF6A6470);
-  static const secondaryDark = Color(0xFFB8B1BC);
+  static const secondaryLight = Color(0xFF6B6670);
+  static const secondaryDark = Color(0xFFA8A3B0);
   static const dividerLight = Color(0xFFECE6EA);
-  static const dividerDark = Color(0xFF322F36);
+  static const dividerDark = Color(0xFF2C2C32);
   static const selectedLight = Color(0xFFF5C7D6);
   static const selectedDark = Color(0xFF4A2938);
 
@@ -92,7 +92,7 @@ abstract final class AppTokens {
   /// AppButton); these are for what holds content: [smallRadius] for
   /// thumbnails, tags and tooltips, [controlRadius] for fields, menus and
   /// small tiles, [cardRadius] for cards, [panelRadius] for sheets and
-  /// dialogs (D4 defaults: 10 / 14 / 20 / 34).
+  /// dialogs (10 / 14 / 20 / 34).
   static const double smallRadius = 10.0;
   static const double controlRadius = 14.0;
   static const double cardRadius = 20.0;
@@ -111,20 +111,20 @@ abstract final class AppTokens {
   static final ValueNotifier<double> bottomChromeObstruction =
       ValueNotifier<double>(0);
 
-  /// A content card's lift: a hairline does the separating, the shadow only
-  /// suggests the card is above the page. Dark pages rely on the hairline.
+  /// A content card's lift: a hairline does the separating, the neutral
+  /// contact shadow only suggests the card rests above the warm paper page.
   static List<BoxShadow> cardShadow(Brightness brightness) =>
       brightness == Brightness.dark
       ? const []
       : const [
           BoxShadow(
-            color: Color(0x14501C30),
-            blurRadius: 24,
-            spreadRadius: -12,
-            offset: Offset(0, 8),
+            color: Color(0x07000000),
+            blurRadius: 12,
+            spreadRadius: -2,
+            offset: Offset(0, 3),
           ),
           BoxShadow(
-            color: Color(0x08000000),
+            color: Color(0x04000000),
             blurRadius: 2,
             offset: Offset(0, 1),
           ),

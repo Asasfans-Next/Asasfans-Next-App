@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/app_tokens.dart';
+import '../theme/app_icons.dart';
 import 'app_motion.dart';
 import 'media_image_policy.dart';
 
@@ -93,14 +94,14 @@ class MediaCover extends StatelessWidget {
             left: 0,
             right: 0,
             bottom: 0,
-            height: 44,
+            height: 36,
             child: IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Color(0x00000000), Color(0x8C000000)],
+                    colors: [Color(0x00000000), Color(0x72000000)],
                   ),
                 ),
               ),
@@ -119,16 +120,12 @@ class MediaCover extends StatelessWidget {
                 height: 1.3,
                 fontWeight: FontWeight.w500,
                 fontFeatures: AppTheme.tabular,
-                shadows: [Shadow(color: Color(0x66000000), blurRadius: 4)],
+                shadows: [Shadow(color: Color(0x4D000000), blurRadius: 3)],
               ),
               child: Row(
                 children: [
                   if (video) ...[
-                    const Icon(
-                      Icons.play_arrow_rounded,
-                      size: 15,
-                      color: Colors.white,
-                    ),
+                    const Icon(AppIcons.play, size: 15, color: Colors.white),
                     const SizedBox(width: 2),
                   ],
                   Expanded(child: Text(caption!)),
@@ -181,7 +178,7 @@ class MediaCover extends StatelessWidget {
     color: Theme.of(context).colorScheme.surfaceContainerHighest,
     child: Center(
       child: Icon(
-        video ? Icons.play_circle_rounded : Icons.image_rounded,
+        video ? AppIcons.video : AppIcons.image,
         color: Theme.of(context).colorScheme.outline,
         size: 30,
       ),

@@ -13,12 +13,10 @@ import 'retry_button.dart';
 enum AppLoadingVariant { spinner, list, cards, masonry, section, box, inline }
 
 /// Unified loading placeholder.
-/// Wave 1 / 1.5: `const AppLoading()` defaults to centered spinner so existing
-/// baseline screenshots stay identical.
-/// Wave 1.9 / Wave 2: `.list()`, `.cards()`, `.masonry()`, `.section()`, and
-/// `.box()` render shimmer skeleton blocks via `RepeatingAnimationBuilder`
-/// (static surface tone when `!AppGlassScope.of(context).canAnimate`).
-/// `.inline()` renders a compact spinner for busy buttons.
+/// `const AppLoading()` renders a centered spinner, `.inline()` renders a
+/// compact spinner for busy buttons, and `.list()`, `.cards()`, `.masonry()`,
+/// `.section()`, and `.box()` render shimmer skeleton blocks (falling back to a
+/// static surface tone when animations are disabled).
 class AppLoading extends StatelessWidget {
   const AppLoading({
     super.key,

@@ -168,7 +168,6 @@ class _MusicPageState extends ConsumerState<MusicPage> {
       extendBodyBehindAppBar: true,
       appBar: AppPageBar.root(
         title: const Text('音乐'),
-        floatingGlass: true,
         actions: const [MusicStudioButton()],
       ),
       body: LayoutBuilder(
@@ -658,45 +657,39 @@ class _LibraryShortcuts extends StatelessWidget {
       final label = compact ? short : name;
       return AppCard(
         padding: EdgeInsets.zero,
-        // Each library in its badge's colour, fading from the badge.
         child: AppPressable(
           onTap: () => context.go(path),
           radius: AppTokens.cardRadius,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: MemberTone.of(tone, theme.brightness).glow,
-            ),
-            child: Padding(
-              padding: compact
-                  ? const EdgeInsets.fromLTRB(10, 10, 8, 10)
-                  : const EdgeInsets.fromLTRB(12, 10, 12, 10),
-              child: Row(
-                children: [
-                  ToneBadge(icon: icon, member: tone, size: compact ? 32 : 36),
-                  SizedBox(width: compact ? 10 : 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall,
+          child: Padding(
+            padding: compact
+                ? const EdgeInsets.fromLTRB(10, 10, 8, 10)
+                : const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            child: Row(
+              children: [
+                ToneBadge(icon: icon, member: tone, size: compact ? 32 : 36),
+                SizedBox(width: compact ? 10 : 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      Text(
+                        detail ?? ' ',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontFeatures: AppTheme.tabular,
                         ),
-                        Text(
-                          detail ?? ' ',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontFeatures: AppTheme.tabular,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

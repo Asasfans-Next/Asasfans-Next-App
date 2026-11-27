@@ -11,6 +11,9 @@ class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     self.contentViewController = flutterViewController
+    self.titleVisibility = .hidden
+    self.titlebarAppearsTransparent = true
+    self.styleMask.insert(.fullSizeContentView)
     // A desktop-sized first window, centred: wide enough for the side rail
     // and two-pane pages, and never larger than the screen it opens on. A
     // window the system restores keeps the size it was left at.

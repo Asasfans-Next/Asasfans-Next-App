@@ -38,6 +38,7 @@ import 'package:asasfans_next/shared/widgets/app_list.dart';
 import 'package:asasfans_next/shared/widgets/app_menu.dart';
 import 'package:asasfans_next/shared/widgets/app_page_bar.dart';
 import 'package:asasfans_next/shared/widgets/app_states.dart';
+import 'package:asasfans_next/shared/widgets/glass/app_glass_surface.dart';
 
 final _track = MusicTrack(
   id: '123',
@@ -1324,6 +1325,38 @@ void main() {
       expect(find.text('歌单歌曲2'), findsOneWidget);
       expect(recent.plays.map((p) => p.track.id), ['302']);
       expect(find.text('清空'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'music covers, player surfaces, and expanded dock player use clean archival craft without glow or wash',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(
+          Column(
+            children: const [
+              MusicCover(members: ['嘉然'], size: 40),
+              MusicCover(members: ['嘉然', '乃琳'], size: 40),
+              MusicCover(members: ['嘉然', '乃琳'], size: 180),
+              MusicMiniPlayer(),
+              MusicDockPlayer(expanded: true),
+            ],
+          ),
+          textScale: 1,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(MusicDockPlayer)).width, 200.0);
+      for (final element in find.byType(MusicPlayerSurface).evaluate()) {
+        final glass = tester.widget<AppGlassSurface>(
+          find.descendant(
+            of: find.byWidget(element.widget),
+            matching: find.byType(AppGlassSurface),
+          ),
+        );
+        expect(glass.wash, isNull);
+      }
     },
   );
 }

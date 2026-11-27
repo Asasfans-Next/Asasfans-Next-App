@@ -36,7 +36,7 @@ void main() {
   }
 
   test(
-    'Wave 1.9 tokens and AppShape enable D4 radii, continuous curvature, and concentric math',
+    'AppTokens and AppShape provide radii, continuous curvature, and concentric math',
     () {
       expect(AppTokens.compact, 600);
       expect(AppTokens.medium, 600);
@@ -55,22 +55,13 @@ void main() {
       expect(AppTokens.nestedThumbRadius, 6);
       expect(AppTokens.pillRadius, 999);
       expect(AppTokens.bottomChromeObstruction.value, 0);
+      expect(AppTokens.cardShadow(Brightness.dark), isEmpty);
+      expect(AppTokens.cardShadow(Brightness.light), hasLength(2));
 
-      expect(AppShape.useContinuousCurvature, isTrue);
       expect(AppShape.card, isA<RoundedSuperellipseBorder>());
-      expect(
-        AppShape.border(20, continuous: false),
-        isA<RoundedRectangleBorder>(),
-      );
+      expect(AppShape.border(20), isA<RoundedSuperellipseBorder>());
       expect(AppShape.verticalTop(34), isA<RoundedSuperellipseBorder>());
-      expect(
-        AppShape.clip(20, const SizedBox()),
-        isA<ClipRSuperellipse>(),
-      );
-      expect(
-        AppShape.clip(20, const SizedBox(), continuous: false),
-        isA<ClipRRect>(),
-      );
+      expect(AppShape.clip(20, const SizedBox()), isA<ClipRSuperellipse>());
       expect(AppShape.inner(20, 8), 12);
       expect(AppShape.inner(16, 12), AppTokens.smallRadius);
     },
@@ -78,9 +69,8 @@ void main() {
 
   for (final brightness in Brightness.values) {
     test(
-      '$brightness resolve defaults to D4 typography and handles boldText, highContrast, and legacy opt-out',
+      '$brightness resolve applies editorial typography, icon defaults, boldText, and highContrast',
       () {
-        expect(AppTheme.useD4Typography, isTrue);
         final base = AppTheme.resolve(brightness);
         expect(
           identical(
@@ -93,8 +83,12 @@ void main() {
         expect(base.textTheme.headlineSmall!.fontWeight, FontWeight.w700);
         expect(base.textTheme.titleLarge!.fontSize, 20);
         expect(base.textTheme.titleLarge!.fontWeight, FontWeight.w600);
+        expect(base.textTheme.bodyLarge!.height, 1.55);
         expect(base.textTheme.bodyMedium!.fontSize, 14);
+        expect(base.textTheme.bodyMedium!.height, 1.48);
         expect(base.textTheme.bodySmall!.fontSize, 12);
+        expect(base.textTheme.labelSmall!.fontSize, 11);
+        expect(base.textTheme.labelSmall!.fontWeight, FontWeight.w500);
         for (final style in [
           base.textTheme.headlineSmall!,
           base.textTheme.titleLarge!,
@@ -108,6 +102,13 @@ void main() {
           expect(style.letterSpacing, 0);
         }
 
+        expect(base.iconTheme.fill, 0);
+        expect(base.iconTheme.weight, 400);
+        expect(base.iconTheme.opticalSize, 24);
+        expect(base.primaryIconTheme.fill, 0);
+        expect(base.primaryIconTheme.weight, 400);
+        expect(base.primaryIconTheme.opticalSize, 24);
+
         final bold = AppTheme.resolve(brightness, boldText: true);
         for (final pair in [
           (base.textTheme.headlineSmall!, bold.textTheme.headlineSmall!),
@@ -117,6 +118,7 @@ void main() {
           (base.textTheme.bodyMedium!, bold.textTheme.bodyMedium!),
           (base.textTheme.bodySmall!, bold.textTheme.bodySmall!),
           (base.textTheme.labelLarge!, bold.textTheme.labelLarge!),
+          (base.textTheme.labelSmall!, bold.textTheme.labelSmall!),
         ]) {
           expect(
             pair.$2.fontWeight!.value,
@@ -127,23 +129,22 @@ void main() {
         final hc = AppTheme.resolve(brightness, highContrast: true);
         expect(hc.colorScheme.onSurfaceVariant, hc.colorScheme.onSurface);
         expect(hc.colorScheme.outlineVariant, hc.colorScheme.outline);
-
-        final legacy = AppTheme.resolve(brightness, d4Typography: false);
-        expect(legacy.textTheme.headlineSmall!.fontSize, 28);
-        expect(legacy.textTheme.headlineSmall!.fontWeight, FontWeight.w800);
-        expect(legacy.textTheme.titleLarge!.fontSize, 19);
-        expect(legacy.textTheme.titleLarge!.fontWeight, FontWeight.w700);
       },
     );
   }
 
-  test('AppIcons.backOf defaults to platform-adaptive icons and supports opt-out', () {
-    expect(AppIcons.backOf(TargetPlatform.iOS), AppIcons.backApple);
-    expect(AppIcons.backOf(TargetPlatform.macOS), AppIcons.backApple);
-    expect(AppIcons.backOf(TargetPlatform.android), AppIcons.back);
-    expect(AppIcons.backOf(TargetPlatform.windows), AppIcons.back);
-    for (final platform in TargetPlatform.values) {
-      expect(AppIcons.backOf(platform, adaptive: false), AppIcons.back);
-    }
-  });
+  test(
+    'AppIcons.backOf defaults to platform-adaptive icons and supports opt-out',
+    () {
+      expect(AppIcons.backOf(TargetPlatform.iOS), AppIcons.backApple);
+      expect(AppIcons.backOf(TargetPlatform.macOS), AppIcons.backApple);
+      expect(AppIcons.backOf(TargetPlatform.android), AppIcons.back);
+      expect(AppIcons.backOf(TargetPlatform.windows), AppIcons.back);
+      for (final platform in TargetPlatform.values) {
+        expect(AppIcons.backOf(platform, adaptive: false), AppIcons.back);
+      }
+      expect(AppIcons.favorite, isNot(AppIcons.favoriteOn));
+      expect(AppIcons.follow, isNot(AppIcons.followOn));
+    },
+  );
 }

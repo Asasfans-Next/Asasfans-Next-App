@@ -189,24 +189,10 @@ class _RegionStatePainter extends CustomPainter {
     const outset = MediaActionRegion.outset;
     final outerRect = (Offset.zero & size).inflate(outset);
     final corner = Radius.circular(radius + outset);
-    if (AppShape.useContinuousCurvature) {
-      final shape = RSuperellipse.fromRectAndRadius(outerRect, corner);
-      if (fill.a > 0) canvas.drawRSuperellipse(shape, Paint()..color = fill);
-      if (ring != null) {
-        canvas.drawRSuperellipse(
-          shape.deflate(1),
-          Paint()
-            ..color = ring!
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2,
-        );
-      }
-      return;
-    }
-    final shape = RRect.fromRectAndRadius(outerRect, corner);
-    if (fill.a > 0) canvas.drawRRect(shape, Paint()..color = fill);
+    final shape = RSuperellipse.fromRectAndRadius(outerRect, corner);
+    if (fill.a > 0) canvas.drawRSuperellipse(shape, Paint()..color = fill);
     if (ring != null) {
-      canvas.drawRRect(
+      canvas.drawRSuperellipse(
         shape.deflate(1),
         Paint()
           ..color = ring!

@@ -292,7 +292,7 @@ void main() {
     await shoot(tester, 'today-no-events', VisualView.phone);
   });
 
-  // --- Expanded baseline coverage (Wave 0) ---
+  // --- Music, player, library, and search coverage ---
 
   // Music root page across breakpoints, brightness, and text scale.
   for (final view in [

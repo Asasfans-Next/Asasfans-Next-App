@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import '../features/account/application/main_account_providers.dart';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -83,7 +85,13 @@ class _AsasfansAppState extends ConsumerState<AsasfansApp> {
         final edgeToEdge =
             effectiveTheme.platform == TargetPlatform.android &&
             MediaQuery.viewPaddingOf(context).bottom > 0;
-        return AnnotatedRegion<SystemUiOverlayStyle>(
+        final mq = MediaQuery.of(context);
+        final macosTitlebarClearance =
+            !kIsWeb &&
+            Platform.isMacOS &&
+            !Platform.environment.containsKey('FLUTTER_TEST') &&
+            mq.padding.top < 28.0;
+        final appTree = AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle(
             statusBarColor: Colors.transparent,
             statusBarBrightness: bars.statusBarBrightness,
@@ -118,6 +126,14 @@ class _AsasfansAppState extends ConsumerState<AsasfansApp> {
               ),
             ),
           ),
+        );
+        if (!macosTitlebarClearance) return appTree;
+        return MediaQuery(
+          data: mq.copyWith(
+            padding: mq.padding.copyWith(top: 28.0),
+            viewPadding: mq.viewPadding.copyWith(top: 28.0),
+          ),
+          child: appTree,
         );
       },
       routerConfig: ref.watch(appRouterProvider),

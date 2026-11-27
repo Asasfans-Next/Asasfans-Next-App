@@ -1,7 +1,6 @@
 // Release-to-commit handling and the tab-bar-plus-action layout adapted from
 // LoveIwara (MIT). See third_party/LoveIwara-LICENSE. Routes are our own.
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
@@ -11,9 +10,6 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../theme/app_icons.dart';
-import '../app_haptics.dart';
-import '../app_motion.dart';
-import '../app_pressable.dart';
 import 'app_glass_scope.dart';
 import 'app_glass_style.dart';
 import 'app_glass_surface.dart';
@@ -27,22 +23,11 @@ class AppGlassNavigation extends StatefulWidget {
     required this.selected,
     required this.onSelect,
     required this.onTools,
-    this.collapsed = false,
-    this.onExpand,
-    this.inlineAccessory,
   }) : assert(selected >= 0 && selected < 5);
 
   final int selected;
   final ValueChanged<int> onSelect;
   final VoidCallback onTools;
-
-  /// D5: when true, collapses the 5-tab capsule into a single round active-tab
-  /// button on the left, places [inlineAccessory] (compact mini-player when
-  /// music is active) in the middle on the same row, and keeps the round
-  /// Tools button visible on the right.
-  final bool collapsed;
-  final VoidCallback? onExpand;
-  final Widget? inlineAccessory;
 
   /// 56 at 1x: a 48 tab (22 icon + 11 label) inside the 4 px indicator
   /// inset. Only the label line grows with the text scale.
@@ -64,8 +49,7 @@ class AppGlassNavigation extends StatefulWidget {
   State<AppGlassNavigation> createState() => _AppGlassNavigationState();
 }
 
-class _AppGlassNavigationState extends State<AppGlassNavigation>
-    with SingleTickerProviderStateMixin {
+class _AppGlassNavigationState extends State<AppGlassNavigation> {
   static const labels = AppGlassNavigation.labels;
   int? pointer;
   Offset down = Offset.zero;
@@ -76,16 +60,9 @@ class _AppGlassNavigationState extends State<AppGlassNavigation>
   int? visual;
   bool scheduled = false;
   final focus = List.generate(6, (_) => FocusNode());
-  final FocusNode _collapsedTabFocus = FocusNode();
-  late final AnimationController _collapse = AnimationController.unbounded(
-    value: widget.collapsed ? 1.0 : 0.0,
-    vsync: this,
-  );
 
   @override
   void dispose() {
-    _collapse.dispose();
-    _collapsedTabFocus.dispose();
     for (final node in focus) {
       node.dispose();
     }
@@ -94,11 +71,6 @@ class _AppGlassNavigationState extends State<AppGlassNavigation>
 
   void _activate(int index) =>
       index == labels.length ? widget.onTools() : widget.onSelect(index);
-
-  void _handleExpand() {
-    unawaited(AppHaptics.selection(context));
-    widget.onExpand?.call();
-  }
 
   // One transparent slot per control owns keyboard focus, keys and semantics
   // across both liquid and solid modes, preserving focus across material
@@ -157,17 +129,6 @@ class _AppGlassNavigationState extends State<AppGlassNavigation>
   void didUpdateWidget(AppGlassNavigation oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.selected != widget.selected) visual = null;
-    if (oldWidget.collapsed != widget.collapsed) {
-      pointer = pending = visual = null;
-      moved = cancelled = pendingWhileDown = false;
-      unawaited(
-        _collapse.springTo(
-          context,
-          widget.collapsed ? 1.0 : 0.0,
-          spring: AppSprings.snappy,
-        ),
-      );
-    }
   }
 
   void _select(int index) {
@@ -200,7 +161,12 @@ class _AppGlassNavigationState extends State<AppGlassNavigation>
   Widget _label(int i, bool selected, double width) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Icon(AppGlassNavigation.icons[i], size: AppGlassNavigation.iconSize),
+      Icon(
+        AppGlassNavigation.icons[i],
+        size: AppGlassNavigation.iconSize,
+        fill: selected ? 1.0 : 0.0,
+        weight: selected ? 500 : 400,
+      ),
       const SizedBox(height: 1.5),
       ConstrainedBox(
         constraints: BoxConstraints(maxWidth: width + 8),
@@ -216,148 +182,6 @@ class _AppGlassNavigationState extends State<AppGlassNavigation>
         ),
       ),
     ],
-  );
-
-  Widget _activeBadgeIcon(ColorScheme colors, {required bool liquid}) {
-    final pillFill = liquid
-        ? AppTheme.dianaPink.withValues(alpha: .38)
-        : colors.primaryContainer;
-    final iconColor = liquid ? colors.primary : colors.onPrimaryContainer;
-    return Padding(
-      padding: const EdgeInsets.all(4),
-      child: DecoratedBox(
-        decoration: ShapeDecoration(color: pillFill, shape: AppShape.circle),
-        child: Center(
-          child: Icon(
-            AppGlassNavigation.icons[widget.selected],
-            size: AppGlassNavigation.iconSize,
-            color: iconColor,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _collapsedActiveButton(
-    BuildContext context, {
-    required double size,
-    required ColorScheme colors,
-    required bool liquid,
-  }) {
-    final surface = AppGlassSurface(
-      radius: size / 2,
-      shape: const LiquidOval(),
-      solidShape: AppShape.circle,
-      settings: AppGlassStyle.settings(colors.brightness, shadow: true),
-      child: SizedBox.square(
-        dimension: size,
-        child: _activeBadgeIcon(colors, liquid: liquid),
-      ),
-    );
-    return Tooltip(
-      message: '展开导航栏',
-      excludeFromSemantics: true,
-      child: AppPressable(
-        key: const ValueKey('dock-collapsed-active-tab'),
-        onTap: _handleExpand,
-        shape: AppShape.circle,
-        focusNode: _collapsedTabFocus,
-        semanticLabel: '${labels[widget.selected]}，展开导航栏',
-        selected: true,
-        child: surface,
-      ),
-    );
-  }
-
-  Widget _collapsedToolsButton(
-    BuildContext context, {
-    required double size,
-    required ColorScheme colors,
-    required bool liquid,
-  }) {
-    final surface = AppGlassSurface(
-      radius: size / 2,
-      shape: const LiquidOval(),
-      solidShape: AppShape.circle,
-      settings: AppGlassStyle.settings(colors.brightness, shadow: true),
-      foreground: liquid ? colors.onSurface : null,
-      child: SizedBox.square(
-        dimension: size,
-        child: const Center(
-          child: Icon(AppIcons.tools, size: AppGlassNavigation.iconSize),
-        ),
-      ),
-    );
-    return Tooltip(
-      message: AppGlassNavigation.toolsLabel,
-      excludeFromSemantics: true,
-      child: AppPressable(
-        key: const ValueKey('dock-collapsed-tools'),
-        onTap: widget.onTools,
-        shape: AppShape.circle,
-        focusNode: focus[labels.length],
-        semanticLabel: AppGlassNavigation.toolsLabel,
-        child: surface,
-      ),
-    );
-  }
-
-  Widget _fiveTabStripContent({
-    required double height,
-    required double labelWidth,
-    required ColorScheme colors,
-    required bool liquid,
-  }) => SizedBox(
-    height: height,
-    child: Row(
-      children: [
-        for (var i = 0; i < labels.length; i++)
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: widget.selected == i
-                      ? (liquid
-                            ? AppTheme.dianaPink.withValues(alpha: .38)
-                            : colors.primaryContainer)
-                      : null,
-                  shape: AppShape.pill,
-                ),
-                child: Center(
-                  child: IconTheme.merge(
-                    data: IconThemeData(
-                      color: widget.selected == i
-                          ? (liquid
-                                ? colors.primary
-                                : colors.onPrimaryContainer)
-                          : (liquid
-                                ? colors.onSurfaceVariant
-                                : AppGlassSurface.foregroundColor(
-                                    colors.brightness,
-                                  )),
-                    ),
-                    child: DefaultTextStyle.merge(
-                      style: TextStyle(
-                        color: widget.selected == i
-                            ? (liquid
-                                  ? colors.primary
-                                  : colors.onPrimaryContainer)
-                            : (liquid
-                                  ? colors.onSurfaceVariant
-                                  : AppGlassSurface.foregroundColor(
-                                      colors.brightness,
-                                    )),
-                      ),
-                      child: _label(i, widget.selected == i, labelWidth),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
   );
 
   Widget _buildExpandedBar(
@@ -509,196 +333,30 @@ class _AppGlassNavigationState extends State<AppGlassNavigation>
   }
 
   @override
-  Widget build(BuildContext context) => Builder(
-    builder: (context) => LayoutBuilder(
-      builder: (context, constraints) {
-        final policy = AppGlassScope.of(context);
-        final colors = Theme.of(context).colorScheme;
-        // Grow the bar for large type instead of clamping accessibility text.
-        final height = AppGlassNavigation.heightFor(
-          MediaQuery.textScalerOf(context),
-        );
-        // The round Tools button is as tall as the capsule beside it.
-        final toolsSize = height;
-        final labelWidth =
-            ((constraints.maxWidth - toolsSize - 12) / labels.length - 8).clamp(
-              0.0,
-              double.infinity,
-            );
-
-        return AnimatedBuilder(
-          animation: _collapse,
-          builder: (context, _) {
-            final rawT = _collapse.value;
-            final settledExpanded =
-                !widget.collapsed &&
-                !_collapse.isAnimating &&
-                rawT.abs() < 0.002;
-            if (settledExpanded) {
-              return _buildExpandedBar(
-                context,
-                usesLiquid: policy.usesLiquid,
-                colors: colors,
-                height: height,
-                toolsSize: toolsSize,
-                labelWidth: labelWidth,
-              );
-            }
-
-            final settledCollapsed =
-                widget.collapsed &&
-                !_collapse.isAnimating &&
-                (rawT - 1.0).abs() < 0.002;
-            if (settledCollapsed) {
-              return SizedBox(
-                height: height,
-                child: Row(
-                  children: [
-                    _collapsedActiveButton(
-                      context,
-                      size: height,
-                      colors: colors,
-                      liquid: policy.usesLiquid,
-                    ),
-                    Expanded(
-                      child: widget.inlineAccessory == null
-                          ? const SizedBox.shrink()
-                          : Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                              ),
-                              child: Center(child: widget.inlineAccessory!),
-                            ),
-                    ),
-                    _collapsedToolsButton(
-                      context,
-                      size: toolsSize,
-                      colors: colors,
-                      liquid: policy.usesLiquid,
-                    ),
-                  ],
-                ),
-              );
-            }
-
-            // Smooth spring morph between expanded 5-tab capsule and collapsed
-            // single round active-tab button.
-            final p = rawT.clamp(0.0, 1.0);
-            final maxCapsuleWidth = math.max(
-              height,
-              constraints.maxWidth - toolsSize - 12,
-            );
-            final capsuleWidth =
-                (maxCapsuleWidth + (height - maxCapsuleWidth) * rawT).clamp(
-                  height,
-                  maxCapsuleWidth,
-                );
-            final middleAvailable = math.max(
-              0.0,
-              constraints.maxWidth - capsuleWidth - toolsSize,
-            );
-            final settledMiddleWidth = math.max(
-              0.0,
-              constraints.maxWidth - height - toolsSize - 20,
-            );
-            final tabsFade = (1.0 - p * 2.2).clamp(0.0, 1.0);
-            final collapsedFade = ((p - 0.35) / 0.65).clamp(0.0, 1.0);
-
-            return SizedBox(
-              height: height,
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: capsuleWidth,
-                    height: height,
-                    child: AppGlassSurface(
-                      radius: height / 2,
-                      shape: const LiquidRoundedRectangle(
-                        borderRadius: AppTokens.pillRadius,
-                      ),
-                      solidShape: AppShape.pill,
-                      settings: AppGlassStyle.settings(
-                        colors.brightness,
-                        shadow: true,
-                      ),
-                      child: ClipRect(
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (tabsFade > 0)
-                              Opacity(
-                                opacity: tabsFade,
-                                child: OverflowBox(
-                                  minWidth: maxCapsuleWidth,
-                                  maxWidth: maxCapsuleWidth,
-                                  minHeight: height,
-                                  maxHeight: height,
-                                  alignment: Alignment.centerLeft,
-                                  child: _fiveTabStripContent(
-                                    height: height,
-                                    labelWidth: labelWidth,
-                                    colors: colors,
-                                    liquid: policy.usesLiquid,
-                                  ),
-                                ),
-                              ),
-                            if (collapsedFade > 0)
-                              Opacity(
-                                opacity: collapsedFade,
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: SizedBox.square(
-                                    dimension: height,
-                                    child: _activeBadgeIcon(
-                                      colors,
-                                      liquid: policy.usesLiquid,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: middleAvailable,
-                    height: height,
-                    child:
-                        widget.inlineAccessory != null &&
-                            settledMiddleWidth > 0 &&
-                            collapsedFade > 0
-                        ? ClipRect(
-                            child: Opacity(
-                              opacity: collapsedFade,
-                              child: Transform.scale(
-                                scale: 0.92 + 0.08 * collapsedFade,
-                                child: OverflowBox(
-                                  minWidth: settledMiddleWidth,
-                                  maxWidth: settledMiddleWidth,
-                                  minHeight: height,
-                                  maxHeight: height,
-                                  alignment: Alignment.center,
-                                  child: widget.inlineAccessory,
-                                ),
-                              ),
-                            ),
-                          )
-                        : null,
-                  ),
-                  _collapsedToolsButton(
-                    context,
-                    size: toolsSize,
-                    colors: colors,
-                    liquid: policy.usesLiquid,
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final policy = AppGlassScope.of(context);
+      final colors = Theme.of(context).colorScheme;
+      // Grow the bar for large type instead of clamping accessibility text.
+      final height = AppGlassNavigation.heightFor(
+        MediaQuery.textScalerOf(context),
+      );
+      // The round Tools button is as tall as the capsule beside it.
+      final toolsSize = height;
+      final labelWidth =
+          ((constraints.maxWidth - toolsSize - 12) / labels.length - 8).clamp(
+            0.0,
+            double.infinity,
+          );
+      return _buildExpandedBar(
+        context,
+        usesLiquid: policy.usesLiquid,
+        colors: colors,
+        height: height,
+        toolsSize: toolsSize,
+        labelWidth: labelWidth,
+      );
+    },
   );
 }
 
@@ -710,12 +368,17 @@ class AppSidebar extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.onTools,
+    this.expanded = false,
   });
   final int selected;
   final ValueChanged<int> onSelect;
   final VoidCallback onTools;
+  final bool expanded;
 
   static const width = 76.0;
+  static const expandedWidth = 200.0;
+  static double widthFor({required bool expanded}) =>
+      expanded ? expandedWidth : width;
 
   Widget _item(
     BuildContext context, {
@@ -726,6 +389,48 @@ class AppSidebar extends StatelessWidget {
   }) {
     final colors = Theme.of(context).colorScheme;
     final foreground = AppGlassSurface.foregroundColor(colors.brightness);
+    final iconWidget = Icon(
+      icon,
+      size: AppGlassNavigation.iconSize,
+      fill: active ? 1.0 : 0.0,
+      weight: active ? 500 : 400,
+    );
+    if (expanded) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Semantics(
+          selected: active,
+          child: TextButton(
+            onPressed: onPressed,
+            style: TextButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              shape: AppShape.control,
+              backgroundColor: active ? colors.primaryContainer : null,
+              foregroundColor: active ? colors.onPrimaryContainer : foreground,
+            ),
+            child: Row(
+              children: [
+                iconWidget,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                      color: active ? colors.onPrimaryContainer : foreground,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     // Compact enough that the rail and the player folded under it fit a
     // window about 600 tall without the rail scrolling.
     return Padding(
@@ -744,7 +449,7 @@ class AppSidebar extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: AppGlassNavigation.iconSize),
+              iconWidget,
               const SizedBox(height: 2),
               Text(
                 label,
@@ -763,48 +468,115 @@ class AppSidebar extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => AppGlassSurface(
-    radius: 30,
-    child: SizedBox(
-      width: width,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 12, 6, 6),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Image.asset(
-              'assets/brand/asasfans_mark.png',
-              width: 32,
-              height: 32,
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final foreground = AppGlassSurface.foregroundColor(colors.brightness);
+    if (expanded) {
+      return AppGlassSurface(
+        radius: 26,
+        child: SizedBox(
+          width: expandedWidth,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+                  child: Row(
+                    children: [
+                      Image.asset(
+                        'assets/brand/asasfans_mark.png',
+                        width: 28,
+                        height: 28,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Asasfans',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: foreground,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                for (var i = 0; i < AppGlassNavigation.labels.length; i++)
+                  _item(
+                    context,
+                    icon: AppGlassNavigation.icons[i],
+                    label: AppGlassNavigation.labels[i],
+                    active: selected == i,
+                    onPressed: () => onSelect(i),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Divider(
+                    indent: 10,
+                    endIndent: 10,
+                    color: colors.outlineVariant,
+                  ),
+                ),
+                _item(
+                  context,
+                  icon: AppIcons.tools,
+                  label: AppGlassNavigation.toolsLabel,
+                  active: false,
+                  onPressed: onTools,
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            for (var i = 0; i < AppGlassNavigation.labels.length; i++)
-              _item(
-                context,
-                icon: AppGlassNavigation.icons[i],
-                label: AppGlassNavigation.labels[i],
-                active: selected == i,
-                onPressed: () => onSelect(i),
-              ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: SizedBox(
+          ),
+        ),
+      );
+    }
+    return AppGlassSurface(
+      radius: 30,
+      child: SizedBox(
+        width: width,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 12, 6, 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.asset(
+                'assets/brand/asasfans_mark.png',
                 width: 32,
-                child: Divider(
-                  color: Theme.of(context).colorScheme.outlineVariant,
+                height: 32,
+              ),
+              const SizedBox(height: 8),
+              for (var i = 0; i < AppGlassNavigation.labels.length; i++)
+                _item(
+                  context,
+                  icon: AppGlassNavigation.icons[i],
+                  label: AppGlassNavigation.labels[i],
+                  active: selected == i,
+                  onPressed: () => onSelect(i),
+                ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: SizedBox(
+                  width: 32,
+                  child: Divider(color: colors.outlineVariant),
                 ),
               ),
-            ),
-            _item(
-              context,
-              icon: AppIcons.tools,
-              label: AppGlassNavigation.toolsLabel,
-              active: false,
-              onPressed: onTools,
-            ),
-          ],
+              _item(
+                context,
+                icon: AppIcons.tools,
+                label: AppGlassNavigation.toolsLabel,
+                active: false,
+                onPressed: onTools,
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

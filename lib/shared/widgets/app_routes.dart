@@ -7,10 +7,10 @@ import 'glass/app_glass_scope.dart';
 
 enum AppRootTransition { platform, sheet, viewer }
 
-/// Pushes [page] onto the root `Navigator` above the shell.
-/// Wave 1 / 1.5: uses `MaterialPageRoute<T>` for exact baseline parity.
-/// Wave 2: supports [AppRootTransition.sheet] and non-opaque drag-to-dismiss
-/// [AppRootTransition.viewer] (honoring `AppGlassScope.of(context).canAnimate`).
+/// Pushes [page] onto the root `Navigator` above the shell using a standard
+/// [AppRootTransition.platform] route, a bottom [AppRootTransition.sheet], or
+/// a non-opaque drag-to-dismiss [AppRootTransition.viewer] (honoring disabled
+/// animations and `AppGlassScope.of(context).canAnimate`).
 Future<T?> pushRootPage<T>(
   BuildContext context,
   Widget page, {

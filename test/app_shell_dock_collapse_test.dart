@@ -1,6 +1,5 @@
 import 'package:asasfans_next/app/router/app_shell.dart';
 import 'package:asasfans_next/app/theme/app_theme.dart';
-import 'package:asasfans_next/app/theme/app_tokens.dart';
 import 'package:asasfans_next/features/music/application/music_audio_handler.dart';
 import 'package:asasfans_next/features/music/application/music_providers.dart';
 import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
@@ -19,7 +18,6 @@ import 'package:asasfans_next/shared/widgets/page_heading.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart' show CupertinoSheetRoute;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -36,28 +34,14 @@ class _TestAudioHandler extends MusicAudioHandler {
   }
 }
 
-GoRouter _buildTestShellRouter({required bool enableDockCollapse}) {
+GoRouter _buildTestShellRouter() {
   Widget branchList(String name) => Scaffold(
     backgroundColor: Colors.transparent,
-    body: Builder(
-      builder: (context) {
-        final scope = AppDockCollapseScope.maybeOf(context);
-        return ListView.builder(
-          key: ValueKey('list-$name'),
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
-          ),
-          itemCount: 40,
-          itemExtent: 56,
-          itemBuilder: (_, index) => Center(
-            child: Text(
-              index == 0
-                  ? '$name-head-${scope?.collapsed ?? false}'
-                  : '$name-row-$index',
-            ),
-          ),
-        );
-      },
+    body: ListView.builder(
+      key: ValueKey('list-$name'),
+      itemCount: 40,
+      itemExtent: 56,
+      itemBuilder: (_, index) => Center(child: Text('$name-row-$index')),
     ),
   );
 
@@ -77,7 +61,6 @@ GoRouter _buildTestShellRouter({required bool enableDockCollapse}) {
         builder: (context, state, navigationShell) => AppShell(
           navigationShell: navigationShell,
           isTabRoot: !state.uri.path.endsWith('/sub'),
-          enableDockCollapse: enableDockCollapse,
         ),
         branches: [
           for (final slug in ['today', 'content', 'music', 'calendar', 'mine'])
@@ -117,7 +100,6 @@ void main() {
           home: Scaffold(
             extendBodyBehindAppBar: true,
             appBar: AppPageBar.root(
-              floatingGlass: true,
               title: const Text('今日'),
               actions: [
                 AppButton.icon(
@@ -165,10 +147,7 @@ void main() {
         ),
       );
       Opacity headingOpacity() => tester.widget<Opacity>(
-        find.ancestor(
-          of: find.text('9月26日'),
-          matching: find.byType(Opacity),
-        ),
+        find.ancestor(of: find.text('9月26日'), matching: find.byType(Opacity)),
       );
       AnimatedSlide barSlide() => tester.widget<AnimatedSlide>(
         find.descendant(
@@ -203,7 +182,7 @@ void main() {
   );
 
   testWidgets(
-    'AppPageBar floatingGlass adapts back icon by platform and caps floating groups at 3',
+    'AppPageBar adapts back icon by platform and caps floating groups at 3',
     (tester) async {
       Future<void> pumpForPlatform(TargetPlatform platform) async {
         await tester.pumpWidget(
@@ -217,7 +196,6 @@ void main() {
                       MaterialPageRoute<void>(
                         builder: (_) => Scaffold(
                           appBar: AppPageBar(
-                            floatingGlass: true,
                             title: const Text('详情'),
                             actions: [
                               AppButton.icon(
@@ -356,47 +334,29 @@ void main() {
         transition: AppRootTransition.sheet,
       );
       await tester.pump();
-      expect((pushedRoute! as PageRoute<void>).transitionDuration, Duration.zero);
+      expect(
+        (pushedRoute! as PageRoute<void>).transitionDuration,
+        Duration.zero,
+      );
     },
   );
 
   testWidgets(
-    'D5 phone dock collapses on downward scroll, keeps inline mini-player & Tools, and expands on scroll up, tap, tab switch, or keyboard',
+    'AppSidebar stays 76px compact at 960px and expands to 200px with horizontal labels at 1280px',
     (tester) async {
       tester.view
-        ..physicalSize = const Size(390, 844)
-        ..devicePixelRatio = 1
-        ..padding = const FakeViewPadding(top: 47, bottom: 34)
-        ..viewPadding = const FakeViewPadding(top: 47, bottom: 34);
+        ..physicalSize = const Size(960, 800)
+        ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
-      var selectionHaptics = 0;
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          if (call.method == 'HapticFeedback.vibrate' &&
-              call.arguments == 'HapticFeedbackType.selectionClick') {
-            selectionHaptics++;
-          }
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          null,
-        ),
-      );
-
       final audio = _TestAudioHandler(withSong: true);
-      final router = _buildTestShellRouter(enableDockCollapse: true);
+      final router = _buildTestShellRouter();
       addTearDown(router.dispose);
       final runtime = GlassRuntime(
-        shaderFiltersSupported: true,
+        shaderFiltersSupported: false,
         load: (_) async {},
       );
       addTearDown(runtime.dispose);
-      await runtime.prepare();
 
       await tester.pumpWidget(
         ProviderScope(
@@ -406,10 +366,10 @@ void main() {
           ],
           child: AppGlassScope(
             runtime: runtime,
-            mode: GlassMaterialMode.liquid,
+            mode: GlassMaterialMode.clear,
             transparencyOverride: SystemTransparency.allowed,
             child: MaterialApp.router(
-              theme: AppTheme.light.copyWith(platform: TargetPlatform.iOS),
+              theme: AppTheme.light.copyWith(platform: TargetPlatform.macOS),
               routerConfig: router,
             ),
           ),
@@ -417,104 +377,55 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      AppGlassNavigation nav() =>
-          tester.widget<AppGlassNavigation>(find.byType(AppGlassNavigation));
-
-      final expandedObstruction = AppTokens.bottomChromeObstruction.value;
-      expect(expandedObstruction, greaterThan(150));
-      expect(nav().collapsed, isFalse);
-      expect(find.byType(MusicMiniPlayer), findsOneWidget);
-
-      final todayScrollable = find.descendant(
-        of: find.byKey(const ValueKey('list-today')),
-        matching: find.byType(Scrollable),
-      );
-
-      // Small downward scroll (<= 24px) does not collapse the dock.
-      await tester.drag(todayScrollable, const Offset(0, -16));
-      await tester.pumpAndSettle();
-      expect(nav().collapsed, isFalse);
-
-      // Sustained downward scroll (> 24px past minScrollExtent + 24) collapses dock.
-      await tester.drag(todayScrollable, const Offset(0, -120));
-      await tester.pumpAndSettle();
-      expect(nav().collapsed, isTrue);
-      expect(find.text('today-head-true'), findsOneWidget);
-      // Stacked mini-player folds away into the single collapsed row.
-      expect(find.byType(MusicMiniPlayer), findsNothing);
       expect(
-        find.byKey(const ValueKey('dock-collapsed-active-tab')),
-        findsOneWidget,
+        tester.widget<AppSidebar>(find.byType(AppSidebar)).expanded,
+        isFalse,
       );
-      expect(find.byIcon(AppIcons.tools), findsOneWidget);
-      expect(find.text(fixtureSongs.first.title), findsOneWidget);
-
-      final collapsedObstruction = AppTokens.bottomChromeObstruction.value;
-      expect(collapsedObstruction, lessThan(expandedObstruction - 40));
-      expect(collapsedObstruction, greaterThan(80));
-
-      // Bottom overscroll bounce-back (including coarse single-frame settle onto
-      // maxScrollExtent) must NOT spuriously expand the dock.
-      final pos = tester.state<ScrollableState>(todayScrollable).position;
-      pos.jumpTo(pos.maxScrollExtent);
-      await tester.pump();
-      await tester.drag(todayScrollable, const Offset(0, -80));
-      await tester.pump(const Duration(milliseconds: 120));
-      await tester.pumpAndSettle();
-      expect(nav().collapsed, isTrue);
-
-      // Upward scroll (> 12px) inside scroll range expands the dock.
-      await tester.drag(todayScrollable, const Offset(0, 40));
-      await tester.pumpAndSettle();
-      expect(nav().collapsed, isFalse);
-      expect(find.byType(MusicMiniPlayer), findsOneWidget);
+      expect(tester.getSize(find.byType(AppSidebar)).width, AppSidebar.width);
+      expect(find.text('Asasfans'), findsNothing);
       expect(
-        AppTokens.bottomChromeObstruction.value,
-        closeTo(expandedObstruction, 1.0),
+        tester.widget<MusicDockPlayer>(find.byType(MusicDockPlayer)).expanded,
+        isFalse,
       );
 
-      // Collapse again, then tap the collapsed active-tab circle -> haptics + expand.
-      pos.jumpTo(120);
-      await tester.pump();
-      await tester.drag(todayScrollable, const Offset(0, -60));
-      await tester.pumpAndSettle();
-      expect(nav().collapsed, isTrue);
+      // Compact rail stacks icon above label.
+      final compactIcon = tester.getCenter(find.byIcon(AppIcons.today));
+      final compactLabel = tester.getCenter(find.text('今日'));
+      expect(compactIcon.dy, lessThan(compactLabel.dy - 10));
 
-      final hapticsBeforeExpandTap = selectionHaptics;
-      await tester.tap(find.byKey(const ValueKey('dock-collapsed-active-tab')));
+      // Expand window to >= 1200: sidebar widens to 200px with horizontal rows.
+      tester.view.physicalSize = const Size(1280, 800);
       await tester.pumpAndSettle();
-      expect(nav().collapsed, isFalse);
-      expect(selectionHaptics, greaterThan(hapticsBeforeExpandTap));
 
-      // Tab switch fires selection haptic and resets collapsed state.
-      final hapticsBeforeTabSwitch = selectionHaptics;
-      await tester.tap(find.text('内容').first);
-      await tester.pumpAndSettle();
-      expect(selectionHaptics, greaterThan(hapticsBeforeTabSwitch));
-
-      // Collapse on Content branch, then open keyboard -> obstruction drops to 0
-      // and closing keyboard restores the dock in expanded state.
-      final contentScrollable = find.descendant(
-        of: find.byKey(const ValueKey('list-content')),
-        matching: find.byType(Scrollable),
+      expect(
+        tester.widget<AppSidebar>(find.byType(AppSidebar)).expanded,
+        isTrue,
       );
-      await tester.drag(contentScrollable, const Offset(0, -120));
-      await tester.pumpAndSettle();
-      expect(nav().collapsed, isTrue);
+      expect(
+        tester.getSize(find.byType(AppSidebar)).width,
+        AppSidebar.expandedWidth,
+      );
+      expect(find.text('Asasfans'), findsOneWidget);
+      expect(
+        tester.widget<MusicDockPlayer>(find.byType(MusicDockPlayer)).expanded,
+        isTrue,
+      );
 
-      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
-      await tester.pumpAndSettle();
-      expect(find.byType(AppGlassNavigation), findsNothing);
-      expect(AppTokens.bottomChromeObstruction.value, 0.0);
+      final expandedIcon = tester.getCenter(find.byIcon(AppIcons.today));
+      final expandedLabel = tester.getCenter(find.text('今日'));
+      expect(expandedIcon.dx, lessThan(expandedLabel.dx));
+      expect((expandedIcon.dy - expandedLabel.dy).abs(), lessThan(4));
 
-      tester.view.viewInsets = FakeViewPadding.zero;
-      await tester.pumpAndSettle();
-      expect(nav().collapsed, isFalse);
+      // Active icon uses optical fill = 1.0, inactive icon uses fill = 0.0.
+      expect(tester.widget<Icon>(find.byIcon(AppIcons.today)).fill, 1.0);
+      expect(tester.widget<Icon>(find.byIcon(AppIcons.content)).fill, 0.0);
 
-      // Navigating to a subpage without music resets obstruction; here music is
-      // active so only mini-player remains; unmounting AppShell resets to 0.
-      await tester.pumpWidget(const SizedBox());
-      expect(AppTokens.bottomChromeObstruction.value, 0.0);
+      // Each nav button in expanded sidebar is 52px tall.
+      final todayButton = find.ancestor(
+        of: find.text('今日'),
+        matching: find.byType(TextButton),
+      );
+      expect(tester.getSize(todayButton).height, 52.0);
     },
   );
 }

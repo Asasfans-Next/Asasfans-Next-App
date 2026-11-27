@@ -18,11 +18,10 @@ bool _canAnimateDialog(BuildContext context) =>
 
 /// Confirmation prompt. Returns `true` only when confirmed, `false` on cancel
 /// or barrier dismiss.
-/// Wave 1: centered dialog matching current `AlertDialog`.
-/// Wave 1.9: compact width uses bottom action sheet (omits explicit cancel
-/// button ONLY when `barrierDismissible == true`; keeps [cancelLabel] button
-/// when `barrierDismissible == false`); wide width uses compact left-aligned
-/// dialog. When [destructive] is true, confirm action uses `colorScheme.error`.
+/// Compact width uses a bottom action sheet (omitting the explicit cancel
+/// button when `barrierDismissible == true`, and keeping [cancelLabel] when
+/// `barrierDismissible == false`); wide width uses a compact left-aligned
+/// dialog. When [destructive] is true, the confirm action uses `colorScheme.error`.
 Future<bool> showAppConfirm(
   BuildContext context, {
   required String title,
@@ -33,12 +32,10 @@ Future<bool> showAppConfirm(
   String cancelLabel = '取消',
   bool destructive = false,
   bool barrierDismissible = true,
-  bool? adaptiveSheet,
 }) async {
-  final useAdaptive = adaptiveSheet ?? AppDialog.useAdaptiveConfirmSheet;
   final width = MediaQuery.sizeOf(context).width;
 
-  if (useAdaptive && width < AppTokens.expanded) {
+  if (width < AppTokens.expanded) {
     final canAnimate = _canAnimateDialog(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final barrierLabel = MaterialLocalizations.of(
@@ -87,8 +84,7 @@ Future<bool> showAppConfirm(
     context,
     barrierDismissible: barrierDismissible,
     builder: (dialogContext) => AppDialog(
-      modernLayout: useAdaptive,
-      maxWidth: useAdaptive ? 380 : 420,
+      maxWidth: 380,
       icon: icon == null
           ? null
           : Icon(
@@ -166,12 +162,7 @@ class AppDialog extends StatelessWidget {
     this.scrollable = false,
     this.maxWidth = 420,
     this.contentPadding,
-    this.modernLayout,
   });
-
-  /// Compact left-aligned bold-title dialog on wide viewports and bottom action
-  /// sheet for mobile confirmations (Wave 1.9+).
-  static const bool useAdaptiveConfirmSheet = true;
 
   final Widget? icon;
   final Widget? title;
@@ -180,29 +171,9 @@ class AppDialog extends StatelessWidget {
   final bool scrollable;
   final double maxWidth;
   final EdgeInsetsGeometry? contentPadding;
-  final bool? modernLayout;
 
   @override
   Widget build(BuildContext context) {
-    final useModern = modernLayout ?? useAdaptiveConfirmSheet;
-    if (!useModern) {
-      return AlertDialog(
-        icon: icon,
-        title: title,
-        content: content == null
-            ? null
-            : ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: math.max(120, maxWidth - 48),
-                ),
-                child: content,
-              ),
-        contentPadding: contentPadding,
-        scrollable: scrollable,
-        actions: actions.isEmpty ? null : actions,
-      );
-    }
-
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final textTheme = theme.textTheme;

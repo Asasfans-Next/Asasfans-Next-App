@@ -59,13 +59,9 @@ class _AppToastScope extends InheritedWidget {
 /// and shell routes share one toast host above [AppTokens.bottomChromeObstruction]
 /// and `MediaQuery.viewInsetsOf(context).bottom`.
 class AppToastHost extends StatefulWidget {
-  const AppToastHost({super.key, required this.child, this.glassCapsule});
-
-  /// Floating glass capsule toast appearance enabled by default (Wave 1.9+).
-  static const bool useGlassCapsule = true;
+  const AppToastHost({super.key, required this.child});
 
   final Widget child;
-  final bool? glassCapsule;
 
   static AppToastController? maybeOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_AppToastScope>()?.controller;
@@ -182,7 +178,6 @@ class _AppToastHostState extends State<AppToastHost>
   }
 
   Widget _buildToastSurface(BuildContext context, _ToastEntry entry) {
-    final useCapsule = widget.glassCapsule ?? AppToastHost.useGlassCapsule;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final textTheme = theme.textTheme;
@@ -192,87 +187,6 @@ class _AppToastHostState extends State<AppToastHost>
       final callback = entry.onAction;
       hide();
       callback?.call();
-    }
-
-    if (!useCapsule) {
-      final snackTheme = theme.snackBarTheme;
-      final bg = snackTheme.backgroundColor ?? colors.inverseSurface;
-      final fg = snackTheme.contentTextStyle?.color ?? colors.onInverseSurface;
-      final actionColor =
-          snackTheme.actionTextColor ??
-          (colors.brightness == Brightness.dark
-              ? AppTheme.deepRose
-              : AppTheme.dianaPink);
-      final shape =
-          snackTheme.shape ?? AppShape.border(AppTokens.controlRadius);
-
-      return ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560, minHeight: 48),
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: bg,
-            shape: shape,
-            shadows: [
-              BoxShadow(
-                color: Colors.black.withValues(
-                  alpha: colors.brightness == Brightness.dark ? .38 : .18,
-                ),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              16,
-              hasAction ? 6 : 12,
-              hasAction ? 8 : 16,
-              hasAction ? 6 : 12,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    entry.message,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: (snackTheme.contentTextStyle ?? textTheme.bodyMedium)
-                        ?.copyWith(color: fg),
-                  ),
-                ),
-                if (hasAction) ...[
-                  const SizedBox(width: 8),
-                  AppPressable(
-                    onTap: handleAction,
-                    shape: AppShape.pill,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 36),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        child: Center(
-                          widthFactor: 1,
-                          heightFactor: 1,
-                          child: Text(
-                            entry.actionLabel!,
-                            style: textTheme.labelLarge?.copyWith(
-                              color: actionColor,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      );
     }
 
     final brightness = colors.brightness;

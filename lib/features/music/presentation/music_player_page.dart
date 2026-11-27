@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
@@ -20,20 +19,15 @@ import 'music_player_route.dart';
 import 'music_playlist_pages.dart';
 import 'music_widgets.dart';
 
-/// The full player: a large cover over a wash of the first singer's colour,
-/// the song, its progress and the controls; the queue beside it on a wide
-/// window, in a sheet on a phone. Nothing here but the progress follows the
-/// playing position.
+/// The full player: a large archival vinyl cover, the song, its progress and
+/// the controls; the queue beside it on a wide window, in a sheet on a phone.
+/// Nothing here but the progress follows the playing position.
 class MusicPlayerPage extends ConsumerWidget {
   const MusicPlayerPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final handler = ref.watch(musicAudioHandlerProvider.notifier);
     final track = ref.watch(musicAudioHandlerProvider.select((h) => h.current));
-    final theme = Theme.of(context);
-    final tone =
-        AppTheme.memberColors[track?.members.firstOrNull] ??
-        theme.colorScheme.primary;
     // A keyboard does what a media player's does: Space plays or pauses
     // while nothing on the page has focus (a focused button or menu item
     // keeps Space for itself), ⌘→ / ⌘← (Ctrl on other systems) change song
@@ -71,7 +65,7 @@ class MusicPlayerPage extends ConsumerWidget {
         }
         return KeyEventResult.ignored;
       },
-      child: MusicPlayerPull(child: _scaffold(context, handler, track, tone)),
+      child: MusicPlayerPull(child: _scaffold(context, handler, track)),
     );
   }
 
@@ -79,7 +73,6 @@ class MusicPlayerPage extends ConsumerWidget {
     BuildContext context,
     MusicAudioHandler handler,
     MusicTrack? track,
-    Color tone,
   ) {
     final theme = Theme.of(context);
     final window = MediaQuery.sizeOf(context);
@@ -95,18 +88,8 @@ class MusicPlayerPage extends ConsumerWidget {
         queue: track != null && !queueBeside,
         textScaler: MediaQuery.textScalerOf(context),
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              tone.withValues(alpha: .28),
-              theme.scaffoldBackgroundColor,
-            ],
-            stops: const [0, .7],
-          ),
-        ),
+      body: ColoredBox(
+        color: theme.scaffoldBackgroundColor,
         child: track == null
             ? const Center(child: Text('播放队列为空'))
             : SafeArea(

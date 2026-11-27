@@ -217,6 +217,7 @@ class MusicSongTile extends ConsumerWidget {
     required this.onPlay,
     this.selected = false,
     this.keyword,
+    this.availableWidth,
   });
   final MusicTrack track;
   final VoidCallback onPlay;
@@ -224,6 +225,10 @@ class MusicSongTile extends ConsumerWidget {
 
   /// What a search found this by, marked in the title.
   final String? keyword;
+
+  /// Explicit tile width when laid out inside a multi-column card (such as
+  /// Today's right column) rather than spanning the full window width.
+  final double? availableWidth;
 
   /// Where a hairline between two rows starts: under the title, past the
   /// cover.
@@ -249,13 +254,15 @@ class MusicSongTile extends ConsumerWidget {
 
     final windowWidth = MediaQuery.sizeOf(context).width;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final rowWidth = windowWidth - AppTokens.gutter(windowWidth) * 2;
+    final rowWidth =
+        availableWidth ?? (windowWidth - AppTokens.gutter(windowWidth) * 2);
+    final effectiveSpan = availableWidth ?? windowWidth;
     // Keep multi-column mode only when title, date, and duration all have room.
     final columns =
         rowWidth >= columnsWidth && rowWidth >= 380 * textScale.clamp(1.0, 1.8);
-    // On narrow phones or enlarged text, split singers and date/duration onto
-    // two lines so singers are not squeezed out by the date.
-    final twoLineSubtitle = !columns && windowWidth < 180 * textScale + 150;
+    // On narrow phones, narrow cards, or enlarged text, split singers and
+    // date/duration onto two lines so singers are not squeezed out by the date.
+    final twoLineSubtitle = !columns && effectiveSpan < 180 * textScale + 150;
     final columnWidthScale = textScale.clamp(1.0, 1.5);
     final dateColumnWidth = 96.0 * columnWidthScale;
     final durationColumnWidth = 48.0 * columnWidthScale;
@@ -347,7 +354,7 @@ class MusicSongTile extends ConsumerWidget {
               if (when.isNotEmpty)
                 ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxWidth: math.max(80.0, (windowWidth - 164.0) * .75),
+                    maxWidth: math.max(80.0, (effectiveSpan - 164.0) * .75),
                   ),
                   child: Text(
                     ' · $when',

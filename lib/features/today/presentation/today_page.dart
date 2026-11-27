@@ -135,7 +135,6 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
       extendBodyBehindAppBar: true,
       appBar: AppPageBar.root(
         title: Text(dateTitle),
-        floatingGlass: true,
         actions: [
           AppButton.icon(
             tooltip: '搜索',
@@ -181,6 +180,18 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
                         child: child,
                       ),
                     );
+                final mainSections = [
+                  for (final section in settings.homeOrder)
+                    if (section != HomeSection.calendar &&
+                        section != HomeSection.music &&
+                        settings.shows(section))
+                      section,
+                ];
+                final twoColumn =
+                    MediaQuery.sizeOf(context).width >= AppTokens.large &&
+                    constraints.maxWidth >= 860 &&
+                    mainSections.isNotEmpty &&
+                    (calendar || music);
                 return CustomScrollView(
                   key: const PageStorageKey('today-scroll'),
                   physics: const _SettleAtEndsPhysics(
@@ -204,55 +215,121 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
                         ),
                       ),
                     ),
-                    // What today holds, as a compact card at the top: a few
-                    // lines, never a column beside the works for the whole page.
-                    // Then the one optional task slot, back to where picking
-                    // stopped; it spaces itself, so an empty slot adds no gap.
-                    box(
-                      AppEntrance(
-                        order: 1,
-                        child: _TopSummary(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                    if (twoColumn)
+                      box(
+                        AppEntrance(
+                          order: 1,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (calendar)
-                                _ScheduleSection(
-                                  day: day,
-                                  onCalendar: _calendar,
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (final (index, section)
+                                        in mainSections.indexed) ...[
+                                      if (index > 0)
+                                        const SizedBox(
+                                          height: AppTokens.sectionGap - 8,
+                                        ),
+                                      switch (section) {
+                                        HomeSection.history =>
+                                          const OnThisDaySection(
+                                            inset: EdgeInsets.zero,
+                                            showStaleNotice: false,
+                                          ),
+                                        HomeSection.clips =>
+                                          const _ClipsSection(),
+                                        HomeSection.fanart =>
+                                          const _WorksSection(),
+                                        HomeSection.calendar ||
+                                        HomeSection.music =>
+                                          const SizedBox.shrink(),
+                                      },
+                                    ],
+                                  ],
                                 ),
-                              const ContinueBrowsingRow(),
+                              ),
+                              const SizedBox(width: 24),
+                              SizedBox(
+                                width: 372,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (calendar) ...[
+                                      _ScheduleSection(
+                                        day: day,
+                                        onCalendar: _calendar,
+                                      ),
+                                      const ContinueBrowsingRow(),
+                                    ],
+                                    if (music) ...[
+                                      if (calendar)
+                                        const SizedBox(
+                                          height: AppTokens.sectionGap - 8,
+                                        ),
+                                      const _MusicSection(),
+                                      if (!calendar)
+                                        const ContinueBrowsingRow(),
+                                    ],
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
                         ),
-                      ),
-                      spaced: calendar,
-                    ),
-                    // The rest in the order chosen in settings.
-                    for (final section in settings.homeOrder)
-                      if (settings.shows(section))
-                        switch (section) {
-                          HomeSection.history => SliverPadding(
-                            padding: gap,
-                            sliver: SliverToBoxAdapter(
-                              child: OnThisDaySection(
-                                inset: edge,
-                                showStaleNotice: false,
-                              ),
+                      )
+                    else ...[
+                      // On narrower windows, schedule sits as a compact reading
+                      // card above the full-width sections.
+                      box(
+                        AppEntrance(
+                          order: 1,
+                          child: _TopSummary(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (calendar)
+                                  _ScheduleSection(
+                                    day: day,
+                                    onCalendar: _calendar,
+                                  ),
+                                const ContinueBrowsingRow(),
+                              ],
                             ),
                           ),
-                          HomeSection.music => box(const _MusicSection()),
-                          HomeSection.clips => box(const _ClipsSection()),
-                          HomeSection.fanart => box(const _WorksSection()),
-                          HomeSection.calendar => const SliverToBoxAdapter(),
-                        },
-                    // Every module hidden is a choice, not a failure: say so
-                    // and point at the setting that undoes it.
-                    if (!calendar &&
-                        !history &&
-                        !music &&
-                        !showClips &&
-                        !showFanart)
-                      box(const _AllHidden()),
+                        ),
+                        spaced: calendar,
+                      ),
+                      // The rest in the order chosen in settings.
+                      for (final section in settings.homeOrder)
+                        if (settings.shows(section))
+                          switch (section) {
+                            HomeSection.history => SliverPadding(
+                              padding: gap,
+                              sliver: SliverToBoxAdapter(
+                                child: OnThisDaySection(
+                                  inset: edge,
+                                  showStaleNotice: false,
+                                ),
+                              ),
+                            ),
+                            HomeSection.music => box(const _MusicSection()),
+                            HomeSection.clips => box(const _ClipsSection()),
+                            HomeSection.fanart => box(const _WorksSection()),
+                            HomeSection.calendar => const SliverToBoxAdapter(),
+                          },
+                      // Every module hidden is a choice, not a failure: say so
+                      // and point at the setting that undoes it.
+                      if (!calendar &&
+                          !history &&
+                          !music &&
+                          !showClips &&
+                          !showFanart)
+                        box(const _AllHidden()),
+                    ],
                     SliverToBoxAdapter(child: SizedBox(height: insets.bottom)),
                   ],
                 );
@@ -867,6 +944,7 @@ class _MusicDay extends ConsumerWidget {
                           track: track,
                           selected: track.id == currentId,
                           onPlay: () => play(index),
+                          availableWidth: constraints.maxWidth / columns,
                         ),
                       ),
                   ],

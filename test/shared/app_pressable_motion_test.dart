@@ -89,7 +89,11 @@ void main() {
         addTearDown(controller.dispose);
 
         unawaited(
-          controller.springTo(disabledMqContext, 1.0, spring: AppSprings.bouncy),
+          controller.springTo(
+            disabledMqContext,
+            1.0,
+            spring: AppSprings.bouncy,
+          ),
         );
         expect(controller.isAnimating, isFalse);
         expect(controller.value, 1.0);
@@ -359,11 +363,8 @@ void main() {
 
   group('Core controls (AppSegments, AppSwitch, AppCard)', () {
     testWidgets(
-      'AppSegments supports thumb drag and AppSwitch defaults to Wave 1.9 capsule style',
+      'AppSegments supports thumb drag and AppSwitch uses capsule style',
       (tester) async {
-        expect(AppSegments.useGlassDragThumb, isTrue);
-        expect(AppSwitch.useCapsuleSwitch, isTrue);
-
         var segment = 0;
         var toggled = false;
 
@@ -408,7 +409,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(segment, 2);
 
-        // Tap Wave 1.9 capsule AppSwitch (default without explicit capsuleStyle).
+        // Tap capsule AppSwitch.
         expect(find.byType(Switch), findsNothing);
         await tester.tap(find.byType(AppSwitch));
         await tester.pumpAndSettle();
@@ -506,9 +507,10 @@ void main() {
         );
         expect(
           (lightHighContrast.shape as OutlinedBorder).side.color,
-          AppTheme.resolve(Brightness.light, highContrast: true)
-              .colorScheme
-              .outline,
+          AppTheme.resolve(
+            Brightness.light,
+            highContrast: true,
+          ).colorScheme.outline,
         );
       },
     );

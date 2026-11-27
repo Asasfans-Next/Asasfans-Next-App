@@ -5,11 +5,8 @@ import 'package:asasfans_next/app/theme/app_theme.dart';
 import 'package:asasfans_next/app/theme/app_tokens.dart';
 import 'package:asasfans_next/shared/theme/app_icons.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
-import 'package:asasfans_next/shared/widgets/app_dialog.dart';
 import 'package:asasfans_next/shared/widgets/app_menu.dart';
 import 'package:asasfans_next/shared/widgets/app_page_bar.dart';
-import 'package:asasfans_next/shared/widgets/app_panel.dart';
-import 'package:asasfans_next/shared/widgets/app_toast.dart';
 import 'package:asasfans_next/shared/widgets/glass/app_glass_button.dart';
 import 'package:asasfans_next/shared/widgets/glass/app_glass_scope.dart';
 import 'package:asasfans_next/shared/widgets/glass/app_glass_surface.dart';
@@ -111,55 +108,50 @@ void main() {
               ),
             ],
           ),
-          const AppScrollEdge(
-            side: AppScrollEdgeSide.top,
-            extent: 64,
-            progressiveBlur: true,
-          ),
-          const AppScrollEdge(
-            side: AppScrollEdgeSide.bottom,
-            extent: 64,
-            progressiveBlur: true,
-          ),
+          const AppScrollEdge(side: AppScrollEdgeSide.top, extent: 64),
+          const AppScrollEdge(side: AppScrollEdgeSide.bottom, extent: 64),
         ],
       );
 
-      final cases = <({
-        String name,
-        GlassRuntime runtime,
-        GlassMaterialMode mode,
-        SystemTransparency transparency,
-        bool highContrast,
-      })>[
-        (
-          name: 'user solid mode',
-          runtime: supportedRuntime,
-          mode: GlassMaterialMode.clear,
-          transparency: SystemTransparency.allowed,
-          highContrast: false,
-        ),
-        (
-          name: 'system reduced transparency',
-          runtime: supportedRuntime,
-          mode: GlassMaterialMode.liquid,
-          transparency: SystemTransparency.reduced,
-          highContrast: false,
-        ),
-        (
-          name: 'system high contrast',
-          runtime: supportedRuntime,
-          mode: GlassMaterialMode.liquid,
-          transparency: SystemTransparency.allowed,
-          highContrast: true,
-        ),
-        (
-          name: 'unsupported shader runtime',
-          runtime: unsupportedRuntime,
-          mode: GlassMaterialMode.liquid,
-          transparency: SystemTransparency.allowed,
-          highContrast: false,
-        ),
-      ];
+      final cases =
+          <
+            ({
+              String name,
+              GlassRuntime runtime,
+              GlassMaterialMode mode,
+              SystemTransparency transparency,
+              bool highContrast,
+            })
+          >[
+            (
+              name: 'user solid mode',
+              runtime: supportedRuntime,
+              mode: GlassMaterialMode.clear,
+              transparency: SystemTransparency.allowed,
+              highContrast: false,
+            ),
+            (
+              name: 'system reduced transparency',
+              runtime: supportedRuntime,
+              mode: GlassMaterialMode.liquid,
+              transparency: SystemTransparency.reduced,
+              highContrast: false,
+            ),
+            (
+              name: 'system high contrast',
+              runtime: supportedRuntime,
+              mode: GlassMaterialMode.liquid,
+              transparency: SystemTransparency.allowed,
+              highContrast: true,
+            ),
+            (
+              name: 'unsupported shader runtime',
+              runtime: unsupportedRuntime,
+              mode: GlassMaterialMode.liquid,
+              transparency: SystemTransparency.allowed,
+              highContrast: false,
+            ),
+          ];
 
       for (final c in cases) {
         await tester.pumpWidget(
@@ -436,10 +428,7 @@ void main() {
                       icon: const Icon(AppIcons.search),
                       tooltip: '搜索',
                     ),
-                    AppGlassButton(
-                      onPressed: () {},
-                      child: const Text('筛选'),
-                    ),
+                    AppGlassButton(onPressed: () {}, child: const Text('筛选')),
                   ],
                 ),
               ],
@@ -535,7 +524,9 @@ void main() {
       expect(find.byTooltip('已收藏'), findsOneWidget);
       expect(find.byTooltip('查看原图'), findsOneWidget);
 
-      final favData = tester.getSemantics(find.byKey(const ValueKey('fav'))).getSemanticsData();
+      final favData = tester
+          .getSemantics(find.byKey(const ValueKey('fav')))
+          .getSemanticsData();
       expect(favData.label, '已收藏');
       expect(favData.flagsCollection.isButton, isTrue);
       expect(favData.flagsCollection.isSelected, Tristate.isTrue);
@@ -594,10 +585,7 @@ void main() {
         for (final backdrop in backdrops) {
           // 1. Solid fallback normal surface.
           expect(
-            _contrastRatio(
-              solidFg,
-              Color.alphaBlend(solidSurface, backdrop),
-            ),
+            _contrastRatio(solidFg, Color.alphaBlend(solidSurface, backdrop)),
             greaterThanOrEqualTo(4.5),
             reason: '$brightness solid normal over $backdrop',
           );
@@ -637,7 +625,7 @@ void main() {
   );
 
   testWidgets(
-    'AppScrollEdge ignores pointer events, defaults to linear veil in Wave 1, and activates ProgressiveBlur only when requested in liquid mode',
+    'AppScrollEdge renders linear veil with zero blur, ignores pointer events, and animates visibility',
     (tester) async {
       final runtime = GlassRuntime(
         shaderFiltersSupported: true,
@@ -646,13 +634,9 @@ void main() {
       addTearDown(runtime.dispose);
       await runtime.prepare();
 
-      expect(AppScrollEdge.defaultProgressiveBlur, isFalse);
-
       var behindTaps = 0;
       final visible = ValueNotifier(true);
-      final progressive = ValueNotifier<bool?>(null);
       addTearDown(visible.dispose);
-      addTearDown(progressive.dispose);
 
       await tester.pumpWidget(
         _controlsHarness(
@@ -675,14 +659,10 @@ void main() {
                   right: 0,
                   child: ValueListenableBuilder(
                     valueListenable: visible,
-                    builder: (_, isVisible, _) => ValueListenableBuilder(
-                      valueListenable: progressive,
-                      builder: (_, useBlur, _) => AppScrollEdge(
-                        side: AppScrollEdgeSide.top,
-                        extent: 80,
-                        visible: isVisible,
-                        progressiveBlur: useBlur,
-                      ),
+                    builder: (_, isVisible, _) => AppScrollEdge(
+                      side: AppScrollEdgeSide.top,
+                      extent: 80,
+                      visible: isVisible,
                     ),
                   ),
                 ),
@@ -693,9 +673,30 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Wave 1 default: zero ProgressiveBlur / BackdropFilter even when liquid.
+      // Clean linear gradient veil with zero ProgressiveBlur or BackdropFilter.
       expect(find.byType(ProgressiveBlur), findsNothing);
       expect(find.byType(BackdropFilter), findsNothing);
+      final decorated = tester.widget<DecoratedBox>(
+        find.descendant(
+          of: find.byType(AppScrollEdge),
+          matching: find.byType(DecoratedBox),
+        ),
+      );
+      expect(
+        (decorated.decoration as BoxDecoration).gradient,
+        isA<LinearGradient>(),
+      );
+      expect(
+        tester
+            .widget<AnimatedOpacity>(
+              find.descendant(
+                of: find.byType(AppScrollEdge),
+                matching: find.byType(AnimatedOpacity),
+              ),
+            )
+            .opacity,
+        1.0,
+      );
 
       // Taps pass straight through AppScrollEdge to content underneath.
       await tester.tapAt(
@@ -704,33 +705,35 @@ void main() {
       await tester.pump();
       expect(behindTaps, 1);
 
-      // Opt-in progressive blur mounts ProgressiveBlur while visible and still passes taps through.
-      progressive.value = true;
+      // Hiding fades AnimatedOpacity smoothly to 0.0 and continues passing taps through.
+      visible.value = false;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(
+        tester
+            .widget<AnimatedOpacity>(
+              find.descendant(
+                of: find.byType(AppScrollEdge),
+                matching: find.byType(AnimatedOpacity),
+              ),
+            )
+            .opacity,
+        0.0,
+      );
       await tester.pumpAndSettle();
-      expect(find.byType(ProgressiveBlur), findsOneWidget);
       await tester.tapAt(
         tester.getTopLeft(find.byType(AppScrollEdge)) + const Offset(40, 20),
       );
       await tester.pump();
       expect(behindTaps, 2);
-
-      // Hiding drops ProgressiveBlur to zero once settled.
-      visible.value = false;
-      await tester.pumpAndSettle();
       expect(find.byType(ProgressiveBlur), findsNothing);
       expect(find.byType(BackdropFilter), findsNothing);
     },
   );
 
   testWidgets(
-    'Wave 1.9 defaults enable new chrome and AppPageBar separates icon slots from custom labeled pills',
+    'AppPageBar groups icon slots into shared glass capsule and keeps custom labeled pills standalone',
     (tester) async {
-      expect(AppPageBar.useFloatingGlassBar, isTrue);
-      expect(AppToastHost.useGlassCapsule, isTrue);
-      expect(AppDialog.useAdaptiveConfirmSheet, isTrue);
-      expect(AppMenu.useMorphingGlass, isTrue);
-      expect(useInsetGlassSheet, isTrue);
-
       final runtime = GlassRuntime(
         shaderFiltersSupported: true,
         load: (_) async {},
@@ -804,7 +807,11 @@ void main() {
 
       for (final tip in ['搜索', '应用内更新', '更多操作', '自定义图标']) {
         final item = find.descendant(of: group, matching: find.byTooltip(tip));
-        expect(item, findsOneWidget, reason: 'Expected $tip inside AppGlassGroup');
+        expect(
+          item,
+          findsOneWidget,
+          reason: 'Expected $tip inside AppGlassGroup',
+        );
         expect(tester.getSize(item), const Size(36, 36), reason: tip);
         final iconElement = find
             .descendant(of: item, matching: find.byType(Icon))
@@ -820,10 +827,7 @@ void main() {
       // Labeled custom widget renders outside AppGlassGroup as standalone glass pill.
       final studio = find.byType(_TestStudioButton);
       expect(studio, findsOneWidget);
-      expect(
-        find.descendant(of: group, matching: studio),
-        findsNothing,
-      );
+      expect(find.descendant(of: group, matching: studio), findsNothing);
       expect(
         find.descendant(of: studio, matching: find.byType(AppGlassButton)),
         findsOneWidget,
@@ -899,5 +903,6 @@ class _TestEmptyShortcuts extends StatelessWidget {
   const _TestEmptyShortcuts();
 
   @override
-  Widget build(BuildContext context) => const Row(mainAxisSize: MainAxisSize.min);
+  Widget build(BuildContext context) =>
+      const Row(mainAxisSize: MainAxisSize.min);
 }
