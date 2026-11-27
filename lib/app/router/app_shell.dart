@@ -12,8 +12,11 @@ import 'package:go_router/go_router.dart';
 import '../../features/calendar/application/calendar_follow_selection.dart';
 import '../../features/calendar/application/calendar_reminders.dart';
 import '../../features/calendar/presentation/calendar_reminder_settings.dart';
+import '../../features/library/application/library_providers.dart';
 import '../../features/music/application/music_providers.dart';
 import '../../features/music/presentation/music_widgets.dart';
+import '../../features/preferences/application/preferences_controller.dart';
+import '../../features/preferences/domain/app_preferences.dart';
 import '../../features/tools/presentation/tools_sheet.dart';
 import '../../shared/widgets/app_backdrop.dart';
 import '../../shared/widgets/app_haptics.dart';
@@ -27,11 +30,13 @@ class AppShell extends ConsumerStatefulWidget {
   const AppShell({
     required this.navigationShell,
     required this.isTabRoot,
+    this.location,
     super.key,
   });
 
   final StatefulNavigationShell navigationShell;
   final bool isTabRoot;
+  final String? location;
 
   @override
   ConsumerState<AppShell> createState() => _AppShellState();
@@ -40,6 +45,7 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell>
     with SingleTickerProviderStateMixin {
   bool toolsOpen = false;
+  bool _sidebarCollapsed = false;
   late final AppLifecycleListener _lifecycle;
 
   /// On a wide window the player is a bar along the foot of 音乐 and folds
@@ -241,6 +247,55 @@ class _AppShellState extends ConsumerState<AppShell>
     }
   }
 
+  void _selectBranchRoot(int branch, String rootPath) {
+    if (branch != widget.navigationShell.currentIndex) {
+      unawaited(AppHaptics.selection(context));
+      widget.navigationShell.goBranch(branch, initialLocation: true);
+    } else if (widget.isTabRoot) {
+      _scrollToTop();
+    } else {
+      unawaited(AppHaptics.selection(context));
+      widget.navigationShell.goBranch(branch, initialLocation: true);
+    }
+  }
+
+  void _navigateSidebar(String targetPath) {
+    final current = widget.location ?? '';
+    final alreadyThere =
+        current == targetPath ||
+        (targetPath == '/content/fanart' && current == '/content');
+    if (alreadyThere) {
+      _scrollToTop();
+      return;
+    }
+    unawaited(AppHaptics.selection(context));
+    context.go(targetPath);
+  }
+
+  void _openSearch() {
+    unawaited(AppHaptics.selection(context));
+    unawaited(context.push('/search'));
+  }
+
+  void _toggleSidebar() {
+    unawaited(AppHaptics.selection(context));
+    setState(() => _sidebarCollapsed = !_sidebarCollapsed);
+  }
+
+  Future<void> _toggleAppearance() async {
+    final canEdit = ref.read(preferencesControllerProvider).canEdit;
+    if (!canEdit) return;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final toast = captureAppToast(context);
+    unawaited(AppHaptics.selection(context));
+    final saved = await ref
+        .read(preferencesControllerProvider.notifier)
+        .setAppearance(dark ? AppAppearance.light : AppAppearance.dark);
+    if (!saved) {
+      toast('主题没有保存，请稍后再试');
+    }
+  }
+
   /// The section's own tab again, on its main page: every list on screen
   /// that has been scrolled goes back to its top. Hidden sections and
   /// channels keep their tickers off, which is how they are told apart; a
@@ -338,8 +393,22 @@ class _AppShellState extends ConsumerState<AppShell>
         );
         final selected = widget.navigationShell.currentIndex;
         final mq = MediaQuery.of(context);
-        final large = mq.size.width >= AppTokens.large;
-        final railWidth = AppSidebar.widthFor(expanded: large);
+        final canExpandSidebar = mq.size.width >= AppTokens.large;
+        final sidebarExpanded = canExpandSidebar && !_sidebarCollapsed;
+        final railWidth = AppSidebar.widthFor(expanded: sidebarExpanded);
+        final sidebarCounts = sidebarExpanded
+            ? SidebarCounts(
+                favoriteSongs:
+                    ref.watch(musicFavoriteIdsProvider).valueOrNull?.length ??
+                    0,
+                playlists:
+                    ref.watch(musicPlaylistsProvider).valueOrNull?.length ?? 0,
+                savedItems:
+                    ref.watch(libraryCountsProvider).valueOrNull?.kept ?? 0,
+                watchLater:
+                    ref.watch(libraryCountsProvider).valueOrNull?.later ?? 0,
+              )
+            : const SidebarCounts();
         final typing = mq.viewInsets.bottom > 0;
         // A phone has the dock on the main pages and the song that is
         // playing on every page; a wide window has its player bar along the
@@ -349,19 +418,20 @@ class _AppShellState extends ConsumerState<AppShell>
         final showBar = wide && hasMusic && selected == _musicBranch;
         final showRailPlayer = wide && hasMusic && selected != _musicBranch;
 
-        if (_from != null && (!wide || _large != large || !hasMusic)) {
+        if (_from != null &&
+            (!wide || _large != sidebarExpanded || !hasMusic)) {
           _flight.stop();
           _from = _to = null;
         }
         _wide = wide;
-        _large = large;
+        _large = sidebarExpanded;
         _hasMusic = hasMusic;
         final flying = _from != null;
         final hasBottomChrome = showDock || showMini || showBar;
 
         // On a keyboard: ⌘F / Ctrl+F searches, ⌘1–5 / Ctrl+1–5 picks a
-        // section, as the dock or the rail would, and ⌘→ / ⌘← (Ctrl on
-        // other systems) change song, as desktop players do. A text field
+        // section, ⌘\ / Ctrl+\ folds the desktop sidebar, and ⌘→ / ⌘← (Ctrl
+        // on other systems) change song, as desktop players do. A text field
         // keeps those arrows for moving by word.
         final apple =
             defaultTargetPlatform == TargetPlatform.macOS ||
@@ -374,6 +444,8 @@ class _AppShellState extends ConsumerState<AppShell>
           bindings: {
             chord(LogicalKeyboardKey.keyF): () =>
                 unawaited(context.push('/search')),
+            if (canExpandSidebar)
+              chord(LogicalKeyboardKey.backslash): _toggleSidebar,
             for (final (index, key) in const [
               LogicalKeyboardKey.digit1,
               LogicalKeyboardKey.digit2,
@@ -462,9 +534,11 @@ class _AppShellState extends ConsumerState<AppShell>
                               child: _body(
                                 context,
                                 wide: wide,
-                                large: large,
+                                sidebarExpanded: sidebarExpanded,
+                                canToggleCollapse: canExpandSidebar,
                                 railWidth: railWidth,
                                 selected: selected,
+                                sidebarCounts: sidebarCounts,
                                 showDock: showDock,
                                 showMini: showMini,
                                 railPlayer: !showRailPlayer
@@ -473,7 +547,7 @@ class _AppShellState extends ConsumerState<AppShell>
                                         opacity: flying && _toDock ? 0 : 1,
                                         child: MusicDockPlayer(
                                           key: _dockKey,
-                                          expanded: large,
+                                          expanded: sidebarExpanded,
                                         ),
                                       ),
                               ),
@@ -481,7 +555,7 @@ class _AppShellState extends ConsumerState<AppShell>
                           ),
                         ),
                       ),
-                      if (flying) _flightCard(large: large),
+                      if (flying) _flightCard(large: sidebarExpanded),
                       _BottomChromeRouteTracker(
                         hasBottomChrome: hasBottomChrome,
                         onUpdate: (active) =>
@@ -501,9 +575,11 @@ class _AppShellState extends ConsumerState<AppShell>
   Widget _body(
     BuildContext context, {
     required bool wide,
-    required bool large,
+    required bool sidebarExpanded,
+    required bool canToggleCollapse,
     required double railWidth,
     required int selected,
+    required SidebarCounts sidebarCounts,
     required bool showDock,
     required bool showMini,
     Widget? railPlayer,
@@ -536,7 +612,7 @@ class _AppShellState extends ConsumerState<AppShell>
                   ),
                   child: Padding(
                     padding: EdgeInsets.only(
-                      top: mq.padding.top + 12,
+                      top: mq.padding.top + 10,
                       bottom: 10,
                     ),
                     child: Column(
@@ -546,14 +622,22 @@ class _AppShellState extends ConsumerState<AppShell>
                             selected: selected,
                             onSelect: _select,
                             onTools: _tools,
-                            expanded: large,
+                            expanded: sidebarExpanded,
+                            location: widget.location,
+                            counts: sidebarCounts,
+                            onNavigate: _navigateSidebar,
+                            onBranchRoot: _selectBranchRoot,
+                            onSearch: _openSearch,
+                            canToggleCollapse: canToggleCollapse,
+                            onToggleCollapse: _toggleSidebar,
+                            onToggleTheme: _toggleAppearance,
                           ),
                         ),
                         if (railPlayer != null) ...[
                           const SizedBox(height: 8),
                           Padding(
                             padding: EdgeInsets.symmetric(
-                              horizontal: large ? 12 : 6,
+                              horizontal: sidebarExpanded ? 12 : 6,
                             ),
                             child: railPlayer,
                           ),

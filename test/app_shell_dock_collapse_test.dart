@@ -60,6 +60,7 @@ GoRouter _buildTestShellRouter() {
             ),
         builder: (context, state, navigationShell) => AppShell(
           navigationShell: navigationShell,
+          location: state.uri.path,
           isTabRoot: !state.uri.path.endsWith('/sub'),
         ),
         branches: [
@@ -416,15 +417,65 @@ void main() {
       expect(expandedIcon.dx, lessThan(expandedLabel.dx));
       expect((expandedIcon.dy - expandedLabel.dy).abs(), lessThan(4));
 
-      // Tools is anchored near the bottom of the full-height sidebar, well
-      // below Mine rather than bunched up mid-screen.
-      final mineRect = tester.getRect(find.text('我的'));
+      // Grouped desktop shortcuts populate the sidebar above bottom utilities.
+      for (final shortcut in [
+        '搜索',
+        '二创',
+        '视频',
+        '动态',
+        '小说',
+        '收藏的歌',
+        '歌单',
+        '最近播放',
+        '我的收藏',
+        '稍后看',
+        '历史记录',
+      ]) {
+        expect(
+          find.descendant(
+            of: find.byType(AppSidebar),
+            matching: find.text(shortcut),
+          ),
+          findsOneWidget,
+        );
+      }
+      final historyRect = tester.getRect(
+        find.descendant(
+          of: find.byType(AppSidebar),
+          matching: find.text('历史记录'),
+        ),
+      );
       final toolsRect = tester.getRect(find.text('工具'));
-      expect(toolsRect.top - mineRect.bottom, greaterThan(180));
+      expect(toolsRect.top, greaterThan(historyRect.bottom));
 
       // Active icon uses optical fill = 1.0, inactive icon uses fill = 0.0.
       expect(tester.widget<Icon>(find.byIcon(AppIcons.today)).fill, 1.0);
       expect(tester.widget<Icon>(find.byIcon(AppIcons.content)).fill, 0.0);
+
+      // Collapse button folds the 1280px sidebar down to the 76px compact rail,
+      // and expand button restores the full grouped sidebar.
+      await tester.tap(find.byTooltip('收起侧栏'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<AppSidebar>(find.byType(AppSidebar)).expanded,
+        isFalse,
+      );
+      expect(tester.getSize(find.byType(AppSidebar)).width, AppSidebar.width);
+      expect(
+        tester.widget<MusicDockPlayer>(find.byType(MusicDockPlayer)).expanded,
+        isFalse,
+      );
+
+      await tester.tap(find.byTooltip('展开侧栏'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<AppSidebar>(find.byType(AppSidebar)).expanded,
+        isTrue,
+      );
+      expect(
+        tester.getSize(find.byType(AppSidebar)).width,
+        AppSidebar.expandedWidth,
+      );
     },
   );
 }

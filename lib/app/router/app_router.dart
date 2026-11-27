@@ -64,6 +64,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ReturnRestorer(
               child: AppShell(
                 navigationShell: navigationShell,
+                location: state.uri.path,
                 isTabRoot: const {
                   '/today',
                   '/calendar',

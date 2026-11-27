@@ -18,6 +18,8 @@ abstract final class AppIcons {
   static const IconData material = Symbols.layers_rounded;
   static const IconData search = Symbols.search_rounded;
   static const IconData close = Symbols.close_rounded;
+  static const IconData collapseSidebar = Symbols.left_panel_close_rounded;
+  static const IconData expandSidebar = Symbols.left_panel_open_rounded;
 
   // --- Platform-adaptive navigation & chrome ---
   /// [backOf] defaults to platform-adaptive icons: [backApple] chevron on iOS

@@ -1347,7 +1347,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(tester.getSize(find.byType(MusicDockPlayer)).width, 180.0);
+      expect(tester.getSize(find.byType(MusicDockPlayer)).width, 192.0);
       for (final element in find.byType(MusicPlayerSurface).evaluate()) {
         final glass = tester.widget<AppGlassSurface>(
           find.descendant(

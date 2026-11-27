@@ -361,10 +361,26 @@ class _AppGlassNavigationState extends State<AppGlassNavigation> {
   );
 }
 
+/// Live item counts shown beside library and music rows in the expanded
+/// desktop sidebar. Zero counts stay hidden to keep rows uncluttered.
+class SidebarCounts {
+  const SidebarCounts({
+    this.favoriteSongs = 0,
+    this.playlists = 0,
+    this.savedItems = 0,
+    this.watchLater = 0,
+  });
+
+  final int favoriteSongs;
+  final int playlists;
+  final int savedItems;
+  final int watchLater;
+}
+
 /// The desktop navigation: a full-height structural sidebar pane. On medium-wide
-/// windows (`840–1199`) it renders compact icon-plus-caption tiles; from `1200`
-/// up it widens into sleek horizontal rows with [toolsLabel] anchored at the
-/// bottom.
+/// windows (`840–1199`) or when collapsed it renders compact icon-plus-caption
+/// tiles; from `1200` up it expands into a grouped desktop workspace sidebar
+/// with quick search, direct channel/library links, and bottom utilities.
 class AppSidebar extends StatelessWidget {
   const AppSidebar({
     super.key,
@@ -372,14 +388,31 @@ class AppSidebar extends StatelessWidget {
     required this.onSelect,
     required this.onTools,
     this.expanded = false,
+    this.location,
+    this.counts = const SidebarCounts(),
+    this.onNavigate,
+    this.onBranchRoot,
+    this.onSearch,
+    this.canToggleCollapse = false,
+    this.onToggleCollapse,
+    this.onToggleTheme,
   });
+
   final int selected;
   final ValueChanged<int> onSelect;
   final VoidCallback onTools;
   final bool expanded;
+  final String? location;
+  final SidebarCounts counts;
+  final ValueChanged<String>? onNavigate;
+  final void Function(int branch, String rootPath)? onBranchRoot;
+  final VoidCallback? onSearch;
+  final bool canToggleCollapse;
+  final VoidCallback? onToggleCollapse;
+  final VoidCallback? onToggleTheme;
 
   static const width = 76.0;
-  static const expandedWidth = 204.0;
+  static const expandedWidth = 216.0;
   static double widthFor({required bool expanded}) =>
       expanded ? expandedWidth : width;
 
@@ -387,7 +420,350 @@ class AppSidebar extends StatelessWidget {
       ? const Color(0xFF151518)
       : const Color(0xFFF1EEF0);
 
-  Widget _item(
+  String get _path =>
+      location ??
+      const ['/today', '/content', '/music', '/calendar', '/mine'][selected
+          .clamp(0, 4)];
+
+  bool _startsWith(String prefix) =>
+      _path == prefix || _path.startsWith('$prefix/');
+
+  bool _isContentChannel(String slug) {
+    if (selected != 1) return false;
+    if (slug == 'fanart') {
+      return _path == '/content' || _startsWith('/content/fanart');
+    }
+    return _startsWith('/content/$slug');
+  }
+
+  bool get _isMusicRoot =>
+      selected == 2 &&
+      !_startsWith('/music/favorites') &&
+      !_startsWith('/music/playlists') &&
+      !_startsWith('/music/recent') &&
+      !_startsWith('/music/downloads');
+
+  bool get _isMineRoot =>
+      selected == 4 &&
+      !_startsWith('/mine/saved') &&
+      !_startsWith('/mine/later') &&
+      !_startsWith('/mine/history') &&
+      !_startsWith('/mine/settings');
+
+  void _go(String targetPath) {
+    if (onNavigate != null) {
+      onNavigate!(targetPath);
+    }
+  }
+
+  void _goRoot(int branch, String rootPath) {
+    if (onBranchRoot != null) {
+      onBranchRoot!(branch, rootPath);
+    } else {
+      onSelect(branch);
+    }
+  }
+
+  Widget _searchBar(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final apple =
+        theme.platform == TargetPlatform.macOS ||
+        theme.platform == TargetPlatform.iOS;
+    final showKeycap = MediaQuery.textScalerOf(context).scale(1) <= 1.25;
+    final fieldFill = dark ? const Color(0xFF202025) : const Color(0xFFE5DFE3);
+    final keycapFill = dark
+        ? const Color(0xFF2C2C33)
+        : Colors.white.withValues(alpha: .72);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: AppPressable(
+              onTap: onSearch,
+              shape: AppShape.small,
+              pressScale: 0.985,
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: fieldFill,
+                  shape: AppShape.border(
+                    AppTokens.smallRadius,
+                    side: BorderSide(
+                      color: colors.outlineVariant.withValues(
+                        alpha: dark ? .65 : .55,
+                      ),
+                    ),
+                  ),
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 34),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          AppIcons.search,
+                          size: 15,
+                          color: colors.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            '搜索',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        if (showKeycap) ...[
+                          const SizedBox(width: 4),
+                          DecoratedBox(
+                            decoration: ShapeDecoration(
+                              color: keycapFill,
+                              shape: AppShape.border(
+                                AppTokens.nestedThumbRadius,
+                                side: BorderSide(
+                                  color: colors.outlineVariant.withValues(
+                                    alpha: .45,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1.5,
+                              ),
+                              child: Text(
+                                apple ? '⌘F' : 'Ctrl F',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontFeatures: AppTheme.tabular,
+                                  color: colors.onSurfaceVariant.withValues(
+                                    alpha: .85,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (canToggleCollapse && onToggleCollapse != null) ...[
+            const SizedBox(width: 6),
+            _utilityButton(
+              context,
+              tooltip: '收起侧栏',
+              icon: AppIcons.collapseSidebar,
+              active: false,
+              onPressed: onToggleCollapse!,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionHeader(
+    BuildContext context,
+    String title, {
+    IconData? trailingIcon,
+    VoidCallback? onTap,
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final style = theme.textTheme.labelSmall?.copyWith(
+      fontWeight: FontWeight.w600,
+      color: colors.onSurfaceVariant.withValues(alpha: .78),
+    );
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+          if (trailingIcon != null)
+            Icon(
+              trailingIcon,
+              size: 13,
+              fill: 0.0,
+              color: colors.onSurfaceVariant.withValues(alpha: .65),
+            ),
+        ],
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 9, bottom: 1),
+      child: onTap == null
+          ? content
+          : AppPressable(
+              onTap: onTap,
+              radius: AppTokens.nestedThumbRadius,
+              pressScale: 0.985,
+              child: content,
+            ),
+    );
+  }
+
+  Widget _utilityButton(
+    BuildContext context, {
+    required String tooltip,
+    required IconData icon,
+    required bool active,
+    required VoidCallback onPressed,
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final activeBg = dark ? AppTokens.controlDark : Colors.white;
+    final activeBorder = dark
+        ? colors.outlineVariant
+        : colors.outlineVariant.withValues(alpha: .85);
+    return Tooltip(
+      message: tooltip,
+      child: AppPressable(
+        onTap: onPressed,
+        selected: active,
+        shape: AppShape.small,
+        pressScale: 0.96,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: active ? activeBg : null,
+            shape: AppShape.border(
+              AppTokens.smallRadius,
+              side: active ? BorderSide(color: activeBorder) : BorderSide.none,
+            ),
+          ),
+          child: SizedBox.square(
+            dimension: 33,
+            child: Icon(
+              icon,
+              size: 18,
+              color: active ? colors.primary : colors.onSurfaceVariant,
+              fill: active ? 1.0 : 0.0,
+              weight: active ? 500 : 400,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _row(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required bool active,
+    required VoidCallback onPressed,
+    int? count,
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final activeBg = dark ? AppTokens.controlDark : Colors.white;
+    final activeBorder = dark
+        ? colors.outlineVariant
+        : colors.outlineVariant.withValues(alpha: .85);
+    final activeShadows = dark
+        ? const <BoxShadow>[]
+        : const [
+            BoxShadow(
+              color: Color(0x0A000000),
+              blurRadius: 6,
+              offset: Offset(0, 1),
+            ),
+          ];
+    final activeInk = colors.primary;
+    final inactiveIcon = colors.onSurfaceVariant;
+    final inactiveText = colors.onSurface.withValues(alpha: .86);
+    final shape = AppShape.border(
+      AppTokens.smallRadius,
+      side: active ? BorderSide(color: activeBorder) : BorderSide.none,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: AppPressable(
+        onTap: onPressed,
+        selected: active,
+        shape: AppShape.small,
+        pressScale: 0.985,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: active ? activeBg : null,
+            shape: shape,
+            shadows: active ? activeShadows : const [],
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 33),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 18,
+                    color: active ? activeInk : inactiveIcon,
+                    fill: active ? 1.0 : 0.0,
+                    weight: active ? 500 : 400,
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                        color: active
+                            ? (dark ? colors.onSurface : activeInk)
+                            : inactiveText,
+                      ),
+                    ),
+                  ),
+                  if (count != null && count > 0) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      '$count',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontFeatures: AppTheme.tabular,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                        color: active
+                            ? (dark
+                                  ? colors.onSurfaceVariant
+                                  : activeInk.withValues(alpha: .82))
+                            : colors.onSurfaceVariant.withValues(alpha: .72),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _compactTile(
     BuildContext context, {
     required IconData icon,
     required String label,
@@ -411,68 +787,6 @@ class AppSidebar extends StatelessWidget {
             ),
           ];
     final activeInk = colors.primary;
-    final inactiveIcon = colors.onSurfaceVariant;
-    final inactiveText = colors.onSurface.withValues(alpha: .84);
-
-    if (expanded) {
-      final shape = AppShape.border(
-        AppTokens.smallRadius,
-        side: active ? BorderSide(color: activeBorder) : BorderSide.none,
-      );
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 1.5),
-        child: AppPressable(
-          onTap: onPressed,
-          selected: active,
-          shape: AppShape.small,
-          pressScale: 0.985,
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: active ? activeBg : null,
-              shape: shape,
-              shadows: active ? activeShadows : const [],
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 38),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 7,
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      icon,
-                      size: 19,
-                      color: active ? activeInk : inactiveIcon,
-                      fill: active ? 1.0 : 0.0,
-                      weight: active ? 500 : 400,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: active
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: active
-                              ? (dark ? colors.onSurface : activeInk)
-                              : inactiveText,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
     final compactShape = AppShape.border(
       AppTokens.controlRadius,
       side: active ? BorderSide(color: activeBorder) : BorderSide.none,
@@ -491,16 +805,16 @@ class AppSidebar extends StatelessWidget {
             shadows: active ? activeShadows : const [],
           ),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 60, minHeight: 48),
+            constraints: const BoxConstraints(minWidth: 60, minHeight: 46),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
                     icon,
-                    size: 21,
-                    color: active ? activeInk : inactiveIcon,
+                    size: 20,
+                    color: active ? activeInk : colors.onSurfaceVariant,
                     fill: active ? 1.0 : 0.0,
                     weight: active ? 500 : 400,
                   ),
@@ -513,7 +827,7 @@ class AppSidebar extends StatelessWidget {
                       fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                       color: active
                           ? (dark ? colors.onSurface : activeInk)
-                          : inactiveText,
+                          : colors.onSurface.withValues(alpha: .84),
                     ),
                   ),
                 ],
@@ -525,58 +839,319 @@ class AppSidebar extends StatelessWidget {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _compactIconAction(
+    BuildContext context, {
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback onPressed,
+  }) {
     final colors = Theme.of(context).colorScheme;
-    final horizontalInset = expanded ? 12.0 : 8.0;
-    return SizedBox(
-      width: widthFor(expanded: expanded),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final bounded = constraints.hasBoundedHeight;
-          final column = Padding(
-            padding: EdgeInsets.symmetric(horizontal: horizontalInset),
-            child: Column(
-              mainAxisSize: bounded ? MainAxisSize.max : MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < AppGlassNavigation.labels.length; i++)
-                  _item(
-                    context,
-                    icon: AppGlassNavigation.icons[i],
-                    label: AppGlassNavigation.labels[i],
-                    active: selected == i,
-                    onPressed: () => onSelect(i),
-                  ),
-                if (bounded) const Spacer(),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Divider(
-                    height: 1,
-                    indent: expanded ? 4 : 12,
-                    endIndent: expanded ? 4 : 12,
-                    color: colors.outlineVariant.withValues(alpha: .75),
-                  ),
-                ),
-                _item(
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Tooltip(
+        message: tooltip,
+        child: AppPressable(
+          onTap: onPressed,
+          shape: AppShape.small,
+          pressScale: 0.96,
+          child: SizedBox(
+            height: 34,
+            child: Center(
+              child: Icon(icon, size: 19, color: colors.onSurfaceVariant),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExpanded(BuildContext context, {required bool bounded}) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final groups = <Widget>[
+      _row(
+        context,
+        icon: AppIcons.today,
+        label: '今日',
+        active: selected == 0,
+        onPressed: () => _goRoot(0, '/today'),
+      ),
+      _row(
+        context,
+        icon: AppIcons.calendar,
+        label: '日历',
+        active: selected == 3,
+        onPressed: () => _goRoot(3, '/calendar'),
+      ),
+      _sectionHeader(
+        context,
+        '内容',
+        trailingIcon: AppIcons.content,
+        onTap: () => onSelect(1),
+      ),
+      _row(
+        context,
+        icon: AppIcons.fanart,
+        label: '二创',
+        active: _isContentChannel('fanart'),
+        onPressed: () => _go('/content/fanart'),
+      ),
+      _row(
+        context,
+        icon: AppIcons.watchExternal,
+        label: '视频',
+        active: _isContentChannel('videos'),
+        onPressed: () => _go('/content/videos'),
+      ),
+      _row(
+        context,
+        icon: AppIcons.dynamics,
+        label: '动态',
+        active: _isContentChannel('dynamics'),
+        onPressed: () => _go('/content/dynamics'),
+      ),
+      _row(
+        context,
+        icon: AppIcons.wiki,
+        label: '小说',
+        active: _isContentChannel('novels'),
+        onPressed: () => _go('/content/novels'),
+      ),
+      _sectionHeader(context, '歌回'),
+      _row(
+        context,
+        icon: AppIcons.music,
+        label: '音乐',
+        active: _isMusicRoot,
+        onPressed: () => _goRoot(2, '/music'),
+      ),
+      _row(
+        context,
+        icon: AppIcons.favorite,
+        label: '收藏的歌',
+        count: counts.favoriteSongs,
+        active: _startsWith('/music/favorites'),
+        onPressed: () => _go('/music/favorites'),
+      ),
+      _row(
+        context,
+        icon: AppIcons.playlists,
+        label: '歌单',
+        count: counts.playlists,
+        active: _startsWith('/music/playlists'),
+        onPressed: () => _go('/music/playlists'),
+      ),
+      _row(
+        context,
+        icon: AppIcons.queue,
+        label: '最近播放',
+        active: _startsWith('/music/recent'),
+        onPressed: () => _go('/music/recent'),
+      ),
+      _row(
+        context,
+        icon: AppIcons.downloaded,
+        label: '已下载',
+        active: _startsWith('/music/downloads'),
+        onPressed: () => _go('/music/downloads'),
+      ),
+      _sectionHeader(context, '资料库'),
+      _row(
+        context,
+        icon: AppIcons.mine,
+        label: '我的',
+        active: _isMineRoot,
+        onPressed: () => _goRoot(4, '/mine'),
+      ),
+      _row(
+        context,
+        icon: AppIcons.saved,
+        label: '我的收藏',
+        count: counts.savedItems,
+        active: _startsWith('/mine/saved'),
+        onPressed: () => _go('/mine/saved'),
+      ),
+      _row(
+        context,
+        icon: AppIcons.watchLater,
+        label: '稍后看',
+        count: counts.watchLater,
+        active: _startsWith('/mine/later'),
+        onPressed: () => _go('/mine/later'),
+      ),
+      _row(
+        context,
+        icon: AppIcons.history,
+        label: '历史记录',
+        active: _startsWith('/mine/history'),
+        onPressed: () => _go('/mine/history'),
+      ),
+    ];
+
+    final footer = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 4, 14, 5),
+          child: Divider(
+            height: 1,
+            color: colors.outlineVariant.withValues(alpha: .75),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: _row(
                   context,
                   icon: AppIcons.tools,
                   label: AppGlassNavigation.toolsLabel,
                   active: false,
                   onPressed: onTools,
                 ),
+              ),
+              if (onToggleTheme != null) ...[
+                const SizedBox(width: 4),
+                _utilityButton(
+                  context,
+                  tooltip: dark ? '侧栏切换浅色' : '侧栏切换深色',
+                  icon: dark ? AppIcons.lightMode : AppIcons.darkMode,
+                  active: false,
+                  onPressed: onToggleTheme!,
+                ),
               ],
+              if (onNavigate != null) ...[
+                const SizedBox(width: 2),
+                _utilityButton(
+                  context,
+                  tooltip: '打开设置',
+                  icon: AppIcons.settings,
+                  active: _startsWith('/mine/settings'),
+                  onPressed: () => _go('/mine/settings'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+
+    return Column(
+      mainAxisSize: bounded ? MainAxisSize.max : MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _searchBar(context),
+        if (bounded)
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: groups,
+              ),
             ),
-          );
-          if (!bounded) return column;
-          return SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: IntrinsicHeight(child: column),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: groups,
             ),
-          );
-        },
+          ),
+        footer,
+      ],
+    );
+  }
+
+  Widget _buildCompact(BuildContext context, {required bool bounded}) {
+    final colors = Theme.of(context).colorScheme;
+    final hasTopActions =
+        (canToggleCollapse && onToggleCollapse != null) || onSearch != null;
+    final mainItems = [
+      for (var i = 0; i < AppGlassNavigation.labels.length; i++)
+        _compactTile(
+          context,
+          icon: AppGlassNavigation.icons[i],
+          label: AppGlassNavigation.labels[i],
+          active: selected == i,
+          onPressed: () => onSelect(i),
+        ),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Column(
+        mainAxisSize: bounded ? MainAxisSize.max : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (hasTopActions) ...[
+            if (canToggleCollapse && onToggleCollapse != null)
+              _compactIconAction(
+                context,
+                tooltip: '展开侧栏',
+                icon: AppIcons.expandSidebar,
+                onPressed: onToggleCollapse!,
+              ),
+            if (onSearch != null)
+              _compactIconAction(
+                context,
+                tooltip: '全局搜索',
+                icon: AppIcons.search,
+                onPressed: onSearch!,
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Divider(
+                height: 1,
+                indent: 14,
+                endIndent: 14,
+                color: colors.outlineVariant.withValues(alpha: .75),
+              ),
+            ),
+          ],
+          if (bounded)
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: mainItems,
+                ),
+              ),
+            )
+          else
+            ...mainItems,
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Divider(
+              height: 1,
+              indent: 14,
+              endIndent: 14,
+              color: colors.outlineVariant.withValues(alpha: .75),
+            ),
+          ),
+          _compactTile(
+            context,
+            icon: AppIcons.tools,
+            label: AppGlassNavigation.toolsLabel,
+            active: false,
+            onPressed: onTools,
+          ),
+        ],
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: widthFor(expanded: expanded),
+    child: LayoutBuilder(
+      builder: (context, constraints) => expanded
+          ? _buildExpanded(context, bounded: constraints.hasBoundedHeight)
+          : _buildCompact(context, bounded: constraints.hasBoundedHeight),
+    ),
+  );
 }
