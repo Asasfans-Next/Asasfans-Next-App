@@ -393,7 +393,7 @@ class _AppShellState extends ConsumerState<AppShell>
         );
         final selected = widget.navigationShell.currentIndex;
         final mq = MediaQuery.of(context);
-        final canExpandSidebar = mq.size.width >= AppTokens.large;
+        final canExpandSidebar = wide;
         final sidebarExpanded = canExpandSidebar && !_sidebarCollapsed;
         final railWidth = AppSidebar.widthFor(expanded: sidebarExpanded);
         final sidebarCounts = sidebarExpanded

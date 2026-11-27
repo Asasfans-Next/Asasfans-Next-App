@@ -116,14 +116,15 @@ void main() {
     expect(manage.top, app.top);
     expect(app.left, greaterThan(manage.right));
     expect(tester.getRect(find.text('备份与恢复')).left, lessThan(app.left - 200));
-    // Every block shares one right edge, and the two groups start level.
+    // Every block shares one right edge, and the two groups start and end level.
     Rect card(String label) => tester.getRect(
       find.ancestor(of: find.text(label), matching: find.byType(AppCard)).first,
     );
-    expect(card('应用内更新').right, closeTo(card('设置').right, 1));
+    expect(card('应用内更新').right, closeTo(card('关于').right, 1));
     expect(card('备份与恢复').top, closeTo(card('关于').top, 1));
+    expect(card('备份与恢复').bottom, closeTo(card('关于').bottom, 1));
 
-    // 关于 holds the version and the licences.
+    // 关于 holds the version, the sponsor link, and the licences.
     await tester.pumpWidget(
       ProviderScope(
         overrides: [offlinePreferences(), ...offlineLibrary()],
@@ -132,7 +133,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('版本 $appVersion'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('开源许可'), 180);
+    await tester.scrollUntilVisible(find.text('赞助支持'), 180);
+    expect(find.text('赞助支持'), findsOneWidget);
+    expect(find.text('len5010.me/sponsor'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('开源许可'), -180);
     await tester.tap(find.text('开源许可'));
     await tester.pumpAndSettle();
     expect(find.byType(LicensePage), findsOneWidget);

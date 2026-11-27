@@ -26,6 +26,7 @@ class AppSection extends StatelessWidget {
     required this.children,
     this.dividerIndent,
     this.margin = EdgeInsets.zero,
+    this.expandCard = false,
   });
 
   /// String or Widget section heading above the card.
@@ -35,6 +36,10 @@ class AppSection extends StatelessWidget {
   final List<Widget> children;
   final double? dividerIndent;
   final EdgeInsetsGeometry margin;
+
+  /// Stretches the card vertically to fill a bounded parent (such as a paired
+  /// `IntrinsicHeight` row) so side-by-side section cards align at the bottom.
+  final bool expandCard;
 
   double _resolveIndent(Widget child) {
     if (dividerIndent != null) return dividerIndent!;
@@ -73,8 +78,30 @@ class AppSection extends StatelessWidget {
       );
     }
 
+    final card = AppCard(
+      padding: EdgeInsets.zero,
+      child: children.isEmpty
+          ? const SizedBox.shrink()
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var index = 0; index < children.length; index++) ...[
+                  if (index > 0)
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      indent: _resolveIndent(children[index]),
+                      color: colors.outlineVariant,
+                    ),
+                  children[index],
+                ],
+              ],
+            ),
+    );
+
     final body = Column(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: expandCard ? MainAxisSize.max : MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (headingWidget != null || headerTrailing != null)
@@ -92,27 +119,7 @@ class AppSection extends StatelessWidget {
                     ],
                   ),
           ),
-        AppCard(
-          padding: EdgeInsets.zero,
-          child: children.isEmpty
-              ? const SizedBox.shrink()
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var index = 0; index < children.length; index++) ...[
-                      if (index > 0)
-                        Divider(
-                          height: 1,
-                          thickness: 1,
-                          indent: _resolveIndent(children[index]),
-                          color: colors.outlineVariant,
-                        ),
-                      children[index],
-                    ],
-                  ],
-                ),
-        ),
+        if (expandCard) Expanded(child: card) else card,
         if (footer != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(

@@ -100,25 +100,23 @@ class MinePage extends ConsumerWidget {
           final manage = AppSection(
             header: '管理',
             dividerIndent: _Link.textStart,
+            expandCard: paired,
             children: links(const [
               ('订阅管理', 'subscriptions', AppIcons.subscribe),
               ('关注日程', 'calendar-follows', AppIcons.calendarFollows),
               ('内容规则', 'rules', AppIcons.rules),
               ('备份与恢复', 'backup', AppIcons.backup),
+              ('设置', 'settings', AppIcons.preferences),
             ]),
           );
           final app = AppSection(
             header: '应用',
             dividerIndent: _Link.textStart,
+            expandCard: paired,
             children: [
               // Only Android has the floating ball; elsewhere the row would be
               // an empty slot between dividers.
               if (Platform.isAndroid) const ReturnEntryTile(),
-              _Link(
-                label: '设置',
-                icon: AppIcons.preferences,
-                onTap: () => context.go('/mine/settings'),
-              ),
               // A text way into the tools, beside the floating button.
               _Link(
                 label: '工具与相关站点',
@@ -200,15 +198,17 @@ class MinePage extends ConsumerWidget {
               if (paired)
                 bounded(
                   _contentWidth,
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: manage),
-                      // The tiles' gap, so the two groups stand under
-                      // 收藏 and 稍后看 edge for edge.
-                      const SizedBox(width: _columnGap),
-                      Expanded(child: app),
-                    ],
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: manage),
+                        // The tiles' gap, so the two groups stand under
+                        // 收藏 and 稍后看 edge for edge.
+                        const SizedBox(width: _columnGap),
+                        Expanded(child: app),
+                      ],
+                    ),
                   ),
                 )
               else ...[
@@ -727,6 +727,21 @@ class AboutPage extends ConsumerWidget {
                         applicationName: 'Asasfans Next',
                         applicationVersion: appVersion,
                       ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppTokens.sectionGap),
+                AppSection(
+                  header: '支持',
+                  dividerIndent: _Link.textStart,
+                  children: [
+                    _Link(
+                      label: '赞助支持',
+                      icon: AppIcons.favoriteOn,
+                      tone: '嘉然',
+                      detail: 'len5010.me/sponsor',
+                      trailing: AppIcons.externalLink,
+                      onTap: () => open('https://len5010.me/sponsor/'),
                     ),
                   ],
                 ),

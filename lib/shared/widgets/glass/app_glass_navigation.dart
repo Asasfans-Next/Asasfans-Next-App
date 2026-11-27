@@ -2,6 +2,7 @@
 // LoveIwara (MIT). See third_party/LoveIwara-LICENSE. Routes are our own.
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -377,10 +378,10 @@ class SidebarCounts {
   final int watchLater;
 }
 
-/// The desktop navigation: a full-height structural sidebar pane. On medium-wide
-/// windows (`840–1199`) or when collapsed it renders compact icon-plus-caption
-/// tiles; from `1200` up it expands into a grouped desktop workspace sidebar
-/// with quick search, direct channel/library links, and bottom utilities.
+/// The desktop navigation: a full-height structural sidebar pane. From `840`
+/// up it defaults to a `216`-wide grouped workspace sidebar with quick search,
+/// direct channel/library links, and bottom utilities, and can fold down to a
+/// `76`-wide compact rail via button or `⌘\`.
 class AppSidebar extends StatelessWidget {
   const AppSidebar({
     super.key,
@@ -469,6 +470,8 @@ class AppSidebar extends StatelessWidget {
     final colors = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
     final apple =
+        defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.iOS ||
         theme.platform == TargetPlatform.macOS ||
         theme.platform == TargetPlatform.iOS;
     final showKeycap = MediaQuery.textScalerOf(context).scale(1) <= 1.25;

@@ -343,10 +343,10 @@ void main() {
   );
 
   testWidgets(
-    'AppSidebar stays 76px compact at 960px and expands to 200px with horizontal labels at 1280px',
+    'AppSidebar defaults to the grouped 216px sidebar from 840px up and folds to 76px on demand',
     (tester) async {
       tester.view
-        ..physicalSize = const Size(960, 800)
+        ..physicalSize = const Size(900, 800)
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
@@ -378,27 +378,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(
-        tester.widget<AppSidebar>(find.byType(AppSidebar)).expanded,
-        isFalse,
-      );
-      expect(tester.getSize(find.byType(AppSidebar)).width, AppSidebar.width);
-      expect(find.text('Asasfans'), findsNothing);
-      expect(
-        tester.widget<MusicDockPlayer>(find.byType(MusicDockPlayer)).expanded,
-        isFalse,
-      );
-
-      // Compact rail stacks icon above label.
-      final compactIcon = tester.getCenter(find.byIcon(AppIcons.today));
-      final compactLabel = tester.getCenter(find.text('今日'));
-      expect(compactIcon.dy, lessThan(compactLabel.dy - 10));
-
-      // Expand window to >= 1200: sidebar widens with horizontal rows and
-      // bottom-anchored Tools.
-      tester.view.physicalSize = const Size(1280, 800);
-      await tester.pumpAndSettle();
-
+      // Even at 900px (>= 840), the grouped sidebar is shown directly instead
+      // of falling into the narrow icon strip.
       expect(
         tester.widget<AppSidebar>(find.byType(AppSidebar)).expanded,
         isTrue,
@@ -407,6 +388,7 @@ void main() {
         tester.getSize(find.byType(AppSidebar)).width,
         AppSidebar.expandedWidth,
       );
+      expect(find.text('Asasfans'), findsNothing);
       expect(
         tester.widget<MusicDockPlayer>(find.byType(MusicDockPlayer)).expanded,
         isTrue,
@@ -452,7 +434,7 @@ void main() {
       expect(tester.widget<Icon>(find.byIcon(AppIcons.today)).fill, 1.0);
       expect(tester.widget<Icon>(find.byIcon(AppIcons.content)).fill, 0.0);
 
-      // Collapse button folds the 1280px sidebar down to the 76px compact rail,
+      // Collapse button folds the sidebar down to the 76px compact rail,
       // and expand button restores the full grouped sidebar.
       await tester.tap(find.byTooltip('收起侧栏'));
       await tester.pumpAndSettle();
@@ -465,6 +447,9 @@ void main() {
         tester.widget<MusicDockPlayer>(find.byType(MusicDockPlayer)).expanded,
         isFalse,
       );
+      final compactIcon = tester.getCenter(find.byIcon(AppIcons.today));
+      final compactLabel = tester.getCenter(find.text('今日'));
+      expect(compactIcon.dy, lessThan(compactLabel.dy - 10));
 
       await tester.tap(find.byTooltip('展开侧栏'));
       await tester.pumpAndSettle();
