@@ -99,12 +99,10 @@ class _AppGlassSurfaceState extends State<AppGlassSurface> {
       if (liquid) {
         final content = washed(null);
         final shadows = AppGlassStyle.shadows(brightness);
-        final decoration = widget.solidShape != null
-            ? ShapeDecoration(shape: widget.solidShape!, shadows: shadows)
-            : BoxDecoration(
-                borderRadius: BorderRadius.circular(widget.radius),
-                boxShadow: shadows,
-              );
+        final decoration = ShapeDecoration(
+          shape: widget.solidShape ?? AppShape.border(widget.radius),
+          shadows: shadows,
+        );
         return DecoratedBox(
           decoration: decoration,
           child: AdaptiveGlass(
@@ -124,36 +122,22 @@ class _AppGlassSurfaceState extends State<AppGlassSurface> {
           (highContrast
               ? Theme.of(context).colorScheme.outline
               : (brightness == Brightness.dark
-                    ? const Color(0xFF4A4750)
-                    : const Color(0xFFDCD9E0)));
+                    ? const Color(0xFF38363E)
+                    : const Color(0xFFE2DFE6)));
       final borderWidth = highContrast ? 1.5 : 1.0;
-      if (widget.solidShape != null) {
-        final content = InheritedGlassSurfaceStyle(
-          surfaceStyle: GlassSurfaceStyle.solid,
-          child: washed(BorderRadius.circular(widget.radius)),
-        );
-        return DecoratedBox(
-          decoration: ShapeDecoration(
-            color:
-                widget.solidColor ?? AppGlassSurface.surfaceColor(brightness),
-            shape: widget.solidShape!.copyWith(
-              side: BorderSide(color: borderColor, width: borderWidth),
-            ),
-            shadows: AppGlassStyle.shadows(brightness),
-          ),
-          child: content,
-        );
-      }
+      final effectiveShape =
+          (widget.solidShape ?? AppShape.border(widget.radius)).copyWith(
+            side: BorderSide(color: borderColor, width: borderWidth),
+          );
       final content = InheritedGlassSurfaceStyle(
         surfaceStyle: GlassSurfaceStyle.solid,
         child: washed(BorderRadius.circular(widget.radius)),
       );
       return DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: widget.solidColor ?? AppGlassSurface.surfaceColor(brightness),
-          borderRadius: BorderRadius.circular(widget.radius),
-          border: Border.all(color: borderColor, width: borderWidth),
-          boxShadow: AppGlassStyle.shadows(brightness),
+          shape: effectiveShape,
+          shadows: AppGlassStyle.shadows(brightness),
         ),
         child: content,
       );

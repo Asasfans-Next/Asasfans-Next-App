@@ -10,6 +10,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../theme/app_icons.dart';
+import '../app_pressable.dart';
 import 'app_glass_scope.dart';
 import 'app_glass_style.dart';
 import 'app_glass_surface.dart';
@@ -360,8 +361,10 @@ class _AppGlassNavigationState extends State<AppGlassNavigation> {
   );
 }
 
-/// The desktop navigation: a floating glass rail beside the content, the
-/// vertical counterpart of the phone bar. Tools sits apart below the routes.
+/// The desktop navigation: a full-height structural sidebar pane. On medium-wide
+/// windows (`840–1199`) it renders compact icon-plus-caption tiles; from `1200`
+/// up it widens into sleek horizontal rows with [toolsLabel] anchored at the
+/// bottom.
 class AppSidebar extends StatelessWidget {
   const AppSidebar({
     super.key,
@@ -376,9 +379,13 @@ class AppSidebar extends StatelessWidget {
   final bool expanded;
 
   static const width = 76.0;
-  static const expandedWidth = 200.0;
+  static const expandedWidth = 204.0;
   static double widthFor({required bool expanded}) =>
       expanded ? expandedWidth : width;
+
+  static Color paneColor(Brightness brightness) => brightness == Brightness.dark
+      ? const Color(0xFF151518)
+      : const Color(0xFFF1EEF0);
 
   Widget _item(
     BuildContext context, {
@@ -387,80 +394,131 @@ class AppSidebar extends StatelessWidget {
     required bool active,
     required VoidCallback onPressed,
   }) {
-    final colors = Theme.of(context).colorScheme;
-    final foreground = AppGlassSurface.foregroundColor(colors.brightness);
-    final iconWidget = Icon(
-      icon,
-      size: AppGlassNavigation.iconSize,
-      fill: active ? 1.0 : 0.0,
-      weight: active ? 500 : 400,
-    );
-    if (expanded) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Semantics(
-          selected: active,
-          child: TextButton(
-            onPressed: onPressed,
-            style: TextButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              shape: AppShape.control,
-              backgroundColor: active ? colors.primaryContainer : null,
-              foregroundColor: active ? colors.onPrimaryContainer : foreground,
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final activeBg = dark ? AppTokens.controlDark : Colors.white;
+    final activeBorder = dark
+        ? colors.outlineVariant
+        : colors.outlineVariant.withValues(alpha: .85);
+    final activeShadows = dark
+        ? const <BoxShadow>[]
+        : const [
+            BoxShadow(
+              color: Color(0x0A000000),
+              blurRadius: 6,
+              offset: Offset(0, 1),
             ),
-            child: Row(
-              children: [
-                iconWidget,
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                      color: active ? colors.onPrimaryContainer : foreground,
-                    ),
-                  ),
+          ];
+    final activeInk = colors.primary;
+    final inactiveIcon = colors.onSurfaceVariant;
+    final inactiveText = colors.onSurface.withValues(alpha: .84);
+
+    if (expanded) {
+      final shape = AppShape.border(
+        AppTokens.smallRadius,
+        side: active ? BorderSide(color: activeBorder) : BorderSide.none,
+      );
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 1.5),
+        child: AppPressable(
+          onTap: onPressed,
+          selected: active,
+          shape: AppShape.small,
+          pressScale: 0.985,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: active ? activeBg : null,
+              shape: shape,
+              shadows: active ? activeShadows : const [],
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 38),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 7,
                 ),
-              ],
+                child: Row(
+                  children: [
+                    Icon(
+                      icon,
+                      size: 19,
+                      color: active ? activeInk : inactiveIcon,
+                      fill: active ? 1.0 : 0.0,
+                      weight: active ? 500 : 400,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: active
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: active
+                              ? (dark ? colors.onSurface : activeInk)
+                              : inactiveText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
       );
     }
-    // Compact enough that the rail and the player folded under it fit a
-    // window about 600 tall without the rail scrolling.
+
+    final compactShape = AppShape.border(
+      AppTokens.controlRadius,
+      side: active ? BorderSide(color: activeBorder) : BorderSide.none,
+    );
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Semantics(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: AppPressable(
+        onTap: onPressed,
         selected: active,
-        child: TextButton(
-          onPressed: onPressed,
-          style: TextButton.styleFrom(
-            minimumSize: const Size(64, 52),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-            shape: AppShape.card,
-            backgroundColor: active ? colors.primaryContainer : null,
-            foregroundColor: active ? colors.onPrimaryContainer : foreground,
+        shape: AppShape.control,
+        pressScale: 0.98,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: active ? activeBg : null,
+            shape: compactShape,
+            shadows: active ? activeShadows : const [],
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              iconWidget,
-              const SizedBox(height: 2),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 60, minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 21,
+                    color: active ? activeInk : inactiveIcon,
+                    fill: active ? 1.0 : 0.0,
+                    weight: active ? 500 : 400,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                      color: active
+                          ? (dark ? colors.onSurface : activeInk)
+                          : inactiveText,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -470,43 +528,18 @@ class AppSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final foreground = AppGlassSurface.foregroundColor(colors.brightness);
-    if (expanded) {
-      return AppGlassSurface(
-        radius: 26,
-        child: SizedBox(
-          width: expandedWidth,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
+    final horizontalInset = expanded ? 12.0 : 8.0;
+    return SizedBox(
+      width: widthFor(expanded: expanded),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final bounded = constraints.hasBoundedHeight;
+          final column = Padding(
+            padding: EdgeInsets.symmetric(horizontal: horizontalInset),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: bounded ? MainAxisSize.max : MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
-                  child: Row(
-                    children: [
-                      Image.asset(
-                        'assets/brand/asasfans_mark.png',
-                        width: 28,
-                        height: 28,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Asasfans',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: foreground,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
                 for (var i = 0; i < AppGlassNavigation.labels.length; i++)
                   _item(
                     context,
@@ -515,12 +548,14 @@ class AppSidebar extends StatelessWidget {
                     active: selected == i,
                     onPressed: () => onSelect(i),
                   ),
+                if (bounded) const Spacer(),
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Divider(
-                    indent: 10,
-                    endIndent: 10,
-                    color: colors.outlineVariant,
+                    height: 1,
+                    indent: expanded ? 4 : 12,
+                    endIndent: expanded ? 4 : 12,
+                    color: colors.outlineVariant.withValues(alpha: .75),
                   ),
                 ),
                 _item(
@@ -532,50 +567,15 @@ class AppSidebar extends StatelessWidget {
                 ),
               ],
             ),
-          ),
-        ),
-      );
-    }
-    return AppGlassSurface(
-      radius: 30,
-      child: SizedBox(
-        width: width,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(6, 12, 6, 6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Image.asset(
-                'assets/brand/asasfans_mark.png',
-                width: 32,
-                height: 32,
-              ),
-              const SizedBox(height: 8),
-              for (var i = 0; i < AppGlassNavigation.labels.length; i++)
-                _item(
-                  context,
-                  icon: AppGlassNavigation.icons[i],
-                  label: AppGlassNavigation.labels[i],
-                  active: selected == i,
-                  onPressed: () => onSelect(i),
-                ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: SizedBox(
-                  width: 32,
-                  child: Divider(color: colors.outlineVariant),
-                ),
-              ),
-              _item(
-                context,
-                icon: AppIcons.tools,
-                label: AppGlassNavigation.toolsLabel,
-                active: false,
-                onPressed: onTools,
-              ),
-            ],
-          ),
-        ),
+          );
+          if (!bounded) return column;
+          return SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(child: column),
+            ),
+          );
+        },
       ),
     );
   }

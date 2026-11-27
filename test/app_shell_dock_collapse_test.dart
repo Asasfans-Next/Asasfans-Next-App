@@ -393,7 +393,8 @@ void main() {
       final compactLabel = tester.getCenter(find.text('今日'));
       expect(compactIcon.dy, lessThan(compactLabel.dy - 10));
 
-      // Expand window to >= 1200: sidebar widens to 200px with horizontal rows.
+      // Expand window to >= 1200: sidebar widens with horizontal rows and
+      // bottom-anchored Tools.
       tester.view.physicalSize = const Size(1280, 800);
       await tester.pumpAndSettle();
 
@@ -405,7 +406,6 @@ void main() {
         tester.getSize(find.byType(AppSidebar)).width,
         AppSidebar.expandedWidth,
       );
-      expect(find.text('Asasfans'), findsOneWidget);
       expect(
         tester.widget<MusicDockPlayer>(find.byType(MusicDockPlayer)).expanded,
         isTrue,
@@ -416,16 +416,15 @@ void main() {
       expect(expandedIcon.dx, lessThan(expandedLabel.dx));
       expect((expandedIcon.dy - expandedLabel.dy).abs(), lessThan(4));
 
+      // Tools is anchored near the bottom of the full-height sidebar, well
+      // below Mine rather than bunched up mid-screen.
+      final mineRect = tester.getRect(find.text('我的'));
+      final toolsRect = tester.getRect(find.text('工具'));
+      expect(toolsRect.top - mineRect.bottom, greaterThan(180));
+
       // Active icon uses optical fill = 1.0, inactive icon uses fill = 0.0.
       expect(tester.widget<Icon>(find.byIcon(AppIcons.today)).fill, 1.0);
       expect(tester.widget<Icon>(find.byIcon(AppIcons.content)).fill, 0.0);
-
-      // Each nav button in expanded sidebar is 52px tall.
-      final todayButton = find.ancestor(
-        of: find.text('今日'),
-        matching: find.byType(TextButton),
-      );
-      expect(tester.getSize(todayButton).height, 52.0);
     },
   );
 }

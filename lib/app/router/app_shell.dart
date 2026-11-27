@@ -169,7 +169,9 @@ class _AppShellState extends ConsumerState<AppShell>
           // The same glass both players sit on, its corners and its wash
           // turning from the bar's to the rail's on the way.
           child: MusicPlayerSurface(
-            radius: 24 + (large ? 2 : 6) * (_toDock ? t : 1 - t),
+            radius:
+                AppTokens.controlRadius +
+                (24 - AppTokens.controlRadius) * (_toDock ? 1 - t : t),
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -513,19 +515,33 @@ class _AppShellState extends ConsumerState<AppShell>
         (showDock ? barHeight : 0) +
         (showMini ? 72 : 0) +
         40;
+    final theme = Theme.of(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Keep the body at the same element position through breakpoints.
         SizedBox(
-          width: wide ? railWidth + 24 : 0,
+          width: wide ? railWidth : 0,
           child: wide
-              ? Padding(
-                  padding: EdgeInsets.fromLTRB(12, mq.padding.top + 10, 12, 12),
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: SingleChildScrollView(
+              ? DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppSidebar.paneColor(theme.brightness),
+                    border: Border(
+                      right: BorderSide(
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: .8,
+                        ),
+                      ),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: mq.padding.top + 12,
+                      bottom: 10,
+                    ),
+                    child: Column(
+                      children: [
+                        Expanded(
                           child: AppSidebar(
                             selected: selected,
                             onSelect: _select,
@@ -533,12 +549,17 @@ class _AppShellState extends ConsumerState<AppShell>
                             expanded: large,
                           ),
                         ),
-                      ),
-                      if (railPlayer != null) ...[
-                        const SizedBox(height: 12),
-                        railPlayer,
+                        if (railPlayer != null) ...[
+                          const SizedBox(height: 8),
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: large ? 12 : 6,
+                            ),
+                            child: railPlayer,
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 )
               : null,

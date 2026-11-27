@@ -8,7 +8,7 @@ abstract final class AppIcons {
   // --- Core navigation & chrome ---
   static const IconData today = Symbols.home_rounded;
   static const IconData content = Symbols.grid_view_rounded;
-  static const IconData tools = Symbols.handyman_rounded;
+  static const IconData tools = Symbols.widgets_rounded;
   static const IconData music = Symbols.music_note_rounded;
   static const IconData calendar = Symbols.calendar_month_rounded;
   static const IconData mine = Symbols.person_rounded;

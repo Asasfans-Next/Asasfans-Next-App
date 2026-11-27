@@ -1041,43 +1041,42 @@ class AppCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(16),
     this.color,
+    this.radius = AppTokens.cardRadius,
   });
   final Widget child;
   final EdgeInsetsGeometry padding;
   final Color? color;
+  final double radius;
 
-  /// The card's surface, border and lift. Light lifted cards drop the hairline
-  /// and rely on the soft shadow unless [MediaQuery.highContrastOf] is on;
-  /// dark mode, unlifted lists (`lift == false`, e.g. `musicSongGroup`), and
-  /// high contrast keep the border.
+  /// The card's surface, border and lift: a crisp hairline separates the card
+  /// on both light and dark canvases, paired with a subtle neutral contact
+  /// shadow on light pages.
   static Decoration decorationOf(
     BuildContext context, {
     Color? color,
     bool lift = true,
+    double radius = AppTokens.cardRadius,
   }) {
     final colors = Theme.of(context).colorScheme;
     final highContrast = MediaQuery.highContrastOf(context);
-    final light = colors.brightness == Brightness.light;
-    final side = light && lift && !highContrast
-        ? BorderSide.none
-        : BorderSide(
-            color: highContrast
-                ? colors.outline
-                : colors.outlineVariant.withValues(alpha: .7),
-          );
+    final side = BorderSide(
+      color: highContrast
+          ? colors.outline
+          : colors.outlineVariant.withValues(alpha: .75),
+    );
     return ShapeDecoration(
       color: color ?? colors.surfaceContainerLow,
-      shape: AppShape.card.copyWith(side: side),
+      shape: AppShape.border(radius, side: side),
       shadows: lift ? AppTokens.cardShadow(colors.brightness) : null,
     );
   }
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: decorationOf(context, color: color),
+    decoration: decorationOf(context, color: color, radius: radius),
     child: Material(
       type: MaterialType.transparency,
-      shape: AppShape.card,
+      shape: AppShape.border(radius),
       clipBehavior: Clip.antiAlias,
       child: Padding(padding: padding, child: child),
     ),

@@ -776,7 +776,7 @@ class MusicDockPlayer extends ConsumerWidget {
               DefaultTextStyle.of(context).style.color ??
               theme.colorScheme.onSurface;
           return Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 7),
+            padding: const EdgeInsets.all(10),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -788,70 +788,68 @@ class MusicDockPlayer extends ConsumerWidget {
                         message: '${track.title} · ${track.singers}',
                         child: AppPressable(
                           onTap: () => unawaited(context.push('/music/player')),
-                          radius: AppTokens.controlRadius,
-                          child: Padding(
-                            padding: const EdgeInsets.all(2),
-                            child: Row(
-                              children: [
-                                MusicCover(
-                                  members: track.members,
-                                  size: 38,
-                                  radius: AppTokens.smallRadius,
+                          radius: AppTokens.smallRadius,
+                          child: Row(
+                            children: [
+                              MusicCover(
+                                members: track.members,
+                                size: 36,
+                                radius: AppTokens.smallRadius,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      track.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.labelLarge
+                                          ?.copyWith(color: ink),
+                                    ),
+                                    Text(
+                                      track.singers,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: ink.withValues(alpha: .68),
+                                          ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        track.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.titleSmall
-                                            ?.copyWith(color: ink),
-                                      ),
-                                      Text(
-                                        track.singers,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                              color: ink.withValues(alpha: .72),
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    MusicPlayButton(handler: handler, size: 32),
+                    const SizedBox(width: 6),
+                    MusicPlayButton(handler: handler, size: 30),
                   ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
-                  child: MusicProgressLine(handler: handler),
-                ),
+                const SizedBox(height: 8),
+                MusicProgressLine(handler: handler),
               ],
             ),
           );
         },
       );
       return SizedBox(
-        width: AppSidebar.expandedWidth,
+        width: AppSidebar.expandedWidth - 24,
         child: bare
             ? wideContent
-            : MusicPlayerSurface(radius: 24, child: wideContent),
+            : AppCard(
+                padding: EdgeInsets.zero,
+                radius: AppTokens.controlRadius,
+                child: wideContent,
+              ),
       );
     }
     final content = Padding(
-      padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+      padding: const EdgeInsets.all(4),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -859,22 +857,22 @@ class MusicDockPlayer extends ConsumerWidget {
             message: '${track.title} · ${track.singers}',
             child: AppPressable(
               onTap: () => unawaited(context.push('/music/player')),
-              radius: AppTokens.controlRadius,
+              radius: AppTokens.smallRadius,
               child: Padding(
                 padding: const EdgeInsets.all(4),
                 child: Column(
                   children: [
                     MusicCover(
                       members: track.members,
-                      size: 48,
+                      size: 42,
                       radius: AppTokens.smallRadius,
                     ),
                     const SizedBox(height: 6),
                     SizedBox(
-                      width: 48,
+                      width: 42,
                       child: MusicProgressLine(handler: handler),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 5),
                     Text(
                       track.title,
                       maxLines: 1,
@@ -889,15 +887,21 @@ class MusicDockPlayer extends ConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           MusicPlayButton(handler: handler),
           MusicFavoriteButton(track: track),
         ],
       ),
     );
     return SizedBox(
-      width: AppSidebar.width,
-      child: bare ? content : MusicPlayerSurface(radius: 30, child: content),
+      width: AppSidebar.width - 12,
+      child: bare
+          ? content
+          : AppCard(
+              padding: EdgeInsets.zero,
+              radius: AppTokens.controlRadius,
+              child: content,
+            ),
     );
   }
 }
