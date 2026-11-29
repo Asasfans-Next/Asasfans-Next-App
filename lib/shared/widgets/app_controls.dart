@@ -328,20 +328,22 @@ class AppChoice extends StatelessWidget {
   final ValueChanged<bool>? onSelected;
 
   @override
-  Widget build(BuildContext context) => Semantics(
+  Widget build(BuildContext context) => AppButton(
     selected: selected,
-    child: AppButton(
-      selected: selected,
-      tonal: true,
-      leading: avatar,
-      onPressed: onSelected == null
-          ? null
-          : () {
-              unawaited(AppHaptics.selection(context));
-              onSelected!(!selected);
-            },
-      child: label,
-    ),
+    tonal: true,
+    leading: avatar,
+    onPressed: onSelected == null
+        ? null
+        : () {
+            unawaited(AppHaptics.selection(context));
+            onSelected!(!selected);
+          },
+    // The state sits inside the button so it joins the button's own node.
+    // Wrapped around the button instead, it became a node of its own, and on
+    // Flutter 3.47 that node can be left without geometry while a pushed page
+    // covers this one, which throws in the semantics flush (see upstream
+    // 368a6dc, first shipped in 3.50).
+    child: Semantics(selected: selected, child: label),
   );
 }
 
