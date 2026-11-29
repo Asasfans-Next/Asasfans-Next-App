@@ -448,7 +448,7 @@ void main() {
     );
 
     testWidgets(
-      'AppCard.decorationOf drops border on light lifted cards and preserves borders when unlifted, dark, or highContrast',
+      'AppCard.decorationOf keeps the hairline on every card and lifts only light lifted ones',
       (tester) async {
         Future<ShapeDecoration> readDecoration({
           required Brightness brightness,
@@ -478,7 +478,11 @@ void main() {
           brightness: Brightness.light,
           lift: true,
         );
-        expect((lightLifted.shape as OutlinedBorder).side, BorderSide.none);
+        // Light cards are white with a hairline and a soft contact shadow.
+        expect(
+          (lightLifted.shape as OutlinedBorder).side,
+          isNot(BorderSide.none),
+        );
         expect(lightLifted.shadows, isNotEmpty);
 
         final lightFlat = await readDecoration(
