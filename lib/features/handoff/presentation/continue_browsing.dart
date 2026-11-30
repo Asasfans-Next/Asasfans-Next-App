@@ -79,6 +79,7 @@ List<String> describeBrowse(BrowseSnapshot snapshot) {
   return [
     kind == CommunityChannel.latest ? '视频' : kind.label,
     if (values['order'] == CommunityVideoOrder.score.name) '最热',
+    if (values['withinDays'] == 3) '三天内',
     if (values['withinDays'] == 7) '一周内',
     if (values['withinDays'] == 30) '一月内',
   ];

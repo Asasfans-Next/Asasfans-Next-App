@@ -103,4 +103,42 @@ void main() {
       container.dispose();
     },
   );
+
+  testWidgets('最热 starts on the last three days unless a window is set', (
+    tester,
+  ) async {
+    final source = _Source();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...offlineLibrary(),
+          communityVideoRepositoryProvider.overrideWithValue(source),
+        ],
+        child: const MaterialApp(
+          home: ContentPage(channel: 'videos', videoKind: 'latest'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> choose(String label) async {
+      await tester.tap(find.byTooltip('筛选与排序'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await choose('最热');
+    expect(source.queries.last.order, CommunityVideoOrder.score);
+    expect(source.queries.last.withinDays, 3);
+    expect(find.text('三天内'), findsOneWidget);
+
+    await choose('全部时间');
+    expect(source.queries.last.order, CommunityVideoOrder.score);
+    expect(source.queries.last.withinDays, isNull);
+
+    await choose('最新');
+    await choose('一月内');
+    await choose('最热');
+    expect(source.queries.last.withinDays, 30);
+  });
 }

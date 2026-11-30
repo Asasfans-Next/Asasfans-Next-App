@@ -423,7 +423,20 @@ class _FilterRow extends StatelessWidget {
     CommunityVideoOrder.score: '最热',
   };
   // 0 stands for no window: a menu cannot return null as a choice.
-  static const _windows = {0: '全部时间', 7: '一周内', 30: '一月内'};
+  static const _windows = {0: '全部时间', 3: '三天内', 7: '一周内', 30: '一月内'};
+
+  /// Ranked over all time, 最热 returns the same old videos on every visit,
+  /// so switching to it without a window starts on the last three days.
+  /// Choosing 全部时间 afterwards still gives the all-time ranking.
+  static CommunityVideoQuery _withOrder(
+    CommunityVideoQuery query,
+    CommunityVideoOrder order,
+  ) =>
+      order == CommunityVideoOrder.score &&
+          query.order != order &&
+          query.withinDays == null
+      ? query.copyWith(order: order, withinDays: 3)
+      : query.copyWith(order: order);
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -485,7 +498,7 @@ class _FilterRow extends StatelessWidget {
               label: entry.value,
               icon: AppIcons.sort,
               selected: query.order == entry.key,
-              onSelected: () => onChanged(query.copyWith(order: entry.key)),
+              onSelected: () => onChanged(_withOrder(query, entry.key)),
             ),
           const AppMenuDivider(),
           for (final entry in _windows.entries)
