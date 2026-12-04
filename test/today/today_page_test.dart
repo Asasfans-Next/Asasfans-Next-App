@@ -189,7 +189,7 @@ void main() {
       expect(find.text('最近更新'), findsNothing);
 
       final history = tester.getRect(find.text('历史上的今天'));
-      final clip = tester.getRect(find.byType(VideoRow));
+      final clip = tester.getRect(find.byType(VideoCard));
       final works = tester.getRect(find.text('随机二创'));
       final scheduleHeading = tester.getRect(
         find.widgetWithText(SectionHeading, '日历'),
@@ -485,7 +485,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.scrollUntilVisible(
-      find.byType(VideoRow),
+      find.byType(VideoCard),
       160,
       scrollable: find
           .descendant(
@@ -496,7 +496,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.byType(VideoRow), findsOneWidget);
+    expect(find.byType(VideoCard), findsOneWidget);
   });
 
   testWidgets('a fling settles at the end; pulling past it springs back', (

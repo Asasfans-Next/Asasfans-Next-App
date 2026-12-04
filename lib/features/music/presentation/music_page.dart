@@ -15,13 +15,13 @@ import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/member_tone.dart';
-import '../../../shared/widgets/page_heading.dart';
 import '../../../shared/widgets/keyword_marks.dart';
 import '../../content/presentation/content_images.dart';
 import '../../library/application/library_providers.dart';
 import '../application/music_providers.dart';
 import '../data/music_catalog_repository.dart';
 import '../domain/music_track.dart';
+import 'music_stage.dart';
 import 'music_widgets.dart';
 
 /// What the catalogue is narrowed to: singers together, a year, a title.
@@ -86,6 +86,9 @@ class _MusicPageState extends ConsumerState<MusicPage> {
   List<MusicTitle> _titles = const [];
   MusicTally? _tally;
 
+  /// The newest day anyone shown sang, for the page's head.
+  MusicSession? _latest;
+
   void _apply(MusicQuery query) {
     if (mounted) setState(() => _query = query);
   }
@@ -125,6 +128,9 @@ class _MusicPageState extends ConsumerState<MusicPage> {
       ))
         ...session.tracks,
     ];
+    _latest = musicSessions(
+      catalog.tracks.where((track) => _moreOpen || !track.hasMoreMembers),
+    ).firstOrNull;
     _titles = _query.ranked ? musicTitles(_shown) : const [];
     _tally = _query.ranked ? musicTally(_shown) : null;
   }
@@ -176,61 +182,72 @@ class _MusicPageState extends ConsumerState<MusicPage> {
           final narrow = constraints.maxWidth < AppTokens.compact;
           final value = catalog.valueOrNull;
           if (value != null) _filter(value);
-          final header = Padding(
-            padding: EdgeInsets.fromLTRB(
-              gutter,
-              MediaQuery.paddingOf(context).top + 8,
-              gutter,
-              0,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const RootHeading(
-                  title: '音乐',
-                  actions: [],
-                  fadeOutOnScroll: true,
-                ),
-                const SizedBox(height: 12),
-                _LibraryShortcuts(
-                  entries: [
-                    (
-                      AppIcons.favoriteOn,
-                      '收藏的歌',
-                      '收藏',
-                      kept == null ? null : '$kept 首',
-                      '嘉然',
-                      '/music/favorites',
+          // Beside a sidebar the stage is a banner; without one it runs edge
+          // to edge and the library's cards rise over it.
+          final banner = MediaQuery.sizeOf(context).width >= AppTokens.expanded;
+          final stage = MusicStage.extent(context, banner: banner);
+          final header = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Stack(
+                children: [
+                  Positioned(
+                    top: banner ? 12 : 0,
+                    left: banner ? gutter : 0,
+                    right: banner ? gutter : 0,
+                    height: stage,
+                    child: MusicStage(session: _latest, banner: banner),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      gutter,
+                      banner ? 12 + stage + 12 : stage - MusicStage.overlap,
+                      gutter,
+                      0,
                     ),
-                    (
-                      AppIcons.playlists,
-                      '歌单',
-                      '歌单',
-                      playlists == null ? null : '$playlists 个',
-                      '心宜',
-                      '/music/playlists',
+                    child: _LibraryShortcuts(
+                      entries: [
+                        (
+                          AppIcons.favoriteOn,
+                          '收藏的歌',
+                          '收藏',
+                          kept == null ? null : '$kept 首',
+                          '嘉然',
+                          '/music/favorites',
+                        ),
+                        (
+                          AppIcons.playlists,
+                          '歌单',
+                          '歌单',
+                          playlists == null ? null : '$playlists 个',
+                          '心宜',
+                          '/music/playlists',
+                        ),
+                        (
+                          AppIcons.history,
+                          '最近播放',
+                          '最近',
+                          recent == null ? null : '$recent 首',
+                          '乃琳',
+                          '/music/recent',
+                        ),
+                        (
+                          AppIcons.downloaded,
+                          '已下载',
+                          '已下载',
+                          downloaded == null ? null : '$downloaded 首',
+                          '贝拉',
+                          '/music/downloads',
+                        ),
+                      ],
                     ),
-                    (
-                      AppIcons.history,
-                      '最近播放',
-                      '最近',
-                      recent == null ? null : '$recent 首',
-                      '乃琳',
-                      '/music/recent',
-                    ),
-                    (
-                      AppIcons.downloaded,
-                      '已下载',
-                      '已下载',
-                      downloaded == null ? null : '$downloaded 首',
-                      '贝拉',
-                      '/music/downloads',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 0),
                 // As wide as the list under it: one right edge for the page.
-                AppSearchField(
+                child: AppSearchField(
                   value: _query.keyword,
                   hintText: '搜索歌名',
                   onChanged: (keyword) {
@@ -242,8 +259,8 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                       _apply(_query.copyWith(keyword: keyword)),
                   onClear: () => _apply(_query.copyWith(keyword: '')),
                 ),
-              ],
-            ),
+              ),
+            ],
           );
           bool sang(String member) =>
               value?.tracks.any((t) => t.members.contains(member)) ?? true;

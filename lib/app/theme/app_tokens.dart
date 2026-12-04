@@ -129,4 +129,24 @@ abstract final class AppTokens {
             offset: Offset(0, 1),
           ),
         ];
+
+  /// A card resting on a picture: deep enough to read as above it.
+  static List<BoxShadow> raisedShadow(Brightness brightness) =>
+      brightness == Brightness.dark
+      ? const [
+          BoxShadow(
+            color: Color(0x73000000),
+            blurRadius: 30,
+            spreadRadius: -12,
+            offset: Offset(0, 16),
+          ),
+        ]
+      : const [
+          BoxShadow(
+            color: Color(0x3D281432),
+            blurRadius: 36,
+            spreadRadius: -14,
+            offset: Offset(0, 18),
+          ),
+        ];
 }

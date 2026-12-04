@@ -243,7 +243,11 @@ void main() {
     await tester.pumpWidget(_app(const MusicPage()));
     await tester.pumpAndSettle();
     expect(find.text('搜索歌名'), findsOneWidget);
-    await tester.ensureVisible(find.text(_track.title));
+    await tester.scrollUntilVisible(
+      find.text(_track.title),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     expect(find.text(_track.title), findsOneWidget);
     // A phone's card keeps its menu for a long press.
@@ -572,7 +576,7 @@ void main() {
     );
     await tester.longPress(tile);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('播放这天'));
+    await tester.tap(find.text('播放这天').last);
     await tester.pumpAndSettle();
     final container = ProviderScope.containerOf(
       tester.element(find.byType(MusicPage)),
@@ -849,7 +853,7 @@ void main() {
           await tester.longPress(find.text('原行歌曲A').first);
         }
         await tester.pumpAndSettle();
-        expect(find.text(actionLabel), findsOneWidget);
+        expect(find.text(actionLabel).last, findsOneWidget);
 
         // Refresh the data source so the originating MusicSongTile unmounts.
         currentTracks = [songReplacement];
@@ -861,9 +865,9 @@ void main() {
 
         expect(find.text('原行歌曲A'), findsNothing);
         expect(find.text('刷新后歌曲C'), findsOneWidget);
-        expect(find.text(actionLabel), findsOneWidget);
+        expect(find.text(actionLabel).last, findsOneWidget);
 
-        await tester.tap(find.text(actionLabel));
+        await tester.tap(find.text(actionLabel).last);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       }

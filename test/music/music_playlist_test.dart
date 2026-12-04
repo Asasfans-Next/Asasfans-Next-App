@@ -94,7 +94,11 @@ void main() {
       ).read(libraryRepositoryProvider);
 
       // From a song's menu into a playlist made on the spot.
-      await tester.ensureVisible(find.text(_song(1).title));
+      await tester.scrollUntilVisible(
+        find.text(_song(1).title),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.longPress(find.text(_song(1).title));
       await tester.pumpAndSettle();

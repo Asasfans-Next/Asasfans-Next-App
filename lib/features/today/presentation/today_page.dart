@@ -1,5 +1,7 @@
 import '../../rules/application/feed_visibility.dart';
 import '../../rules/presentation/rule_filter_scope.dart';
+import '../../rules/application/rules_controller.dart';
+import '../../rules/application/rules_providers.dart';
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -9,6 +11,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/domain/content_identity.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../core/time/local_date_provider.dart';
 import '../../../app/theme/app_theme.dart';
@@ -38,6 +41,7 @@ import '../../preferences/domain/app_preferences.dart';
 import '../../updates/presentation/updates_bell_button.dart';
 import '../application/today_providers.dart';
 import 'on_this_day_section.dart';
+import 'today_hero.dart';
 import '../../handoff/presentation/continue_browsing.dart';
 import '../../operations/application/operations_controller.dart';
 import '../../operations/presentation/operation_widgets.dart';
@@ -54,6 +58,32 @@ class TodayPage extends ConsumerStatefulWidget {
 class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
   bool _refreshing = false;
   late DateTime _lastRefresh;
+
+  /// The rules the opening picture was last chosen under; a re-read of the
+  /// rules keeps the picture rather than dropping it for a moment.
+  RulesState? _rules;
+
+  /// The first drawn picture the rules let through, to open the page with,
+  /// and whether one may still arrive: its place is held meanwhile, so the
+  /// page does not jump when it does.
+  (FanartItem?, bool) _opening() {
+    final rules = ref.watch(rulesControllerProvider);
+    if (rules.ready) _rules = rules;
+    final works = ref.watch(todayFanartProvider);
+    final items = works.valueOrNull;
+    final policy = _rules;
+    if (items == null) return (null, works.isLoading);
+    if (policy == null) return (null, rules.loading);
+    final item = projectFeed(items, RuleSubjects.fanart, policy).items
+        .where(
+          (item) =>
+              item.contentType == FanartContentType.image &&
+              item.images.isNotEmpty,
+        )
+        .firstOrNull;
+    return (item, false);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -123,11 +153,24 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
     final day = ref.watch(localDateProvider);
     final dateTitle =
         '${day.month}月${day.day}日 星期${'一二三四五六日'[day.weekday - 1]}';
+    final (opening, awaited) = showFanart ? _opening() : (null, false);
+    final pictured = opening != null || awaited;
+    // Beside a sidebar the picture is a banner; without one it runs edge to
+    // edge and the schedule rises over it.
+    final banner = MediaQuery.sizeOf(context).width >= AppTokens.expanded;
+    final summary = _TodaySummary(day: day, calendar: calendar);
     final heading = RootHeading(
       title: dateTitle,
-      subtitle: _TodaySummary(day: day, calendar: calendar),
+      subtitle: summary,
       actions: const [],
       fadeOutOnScroll: true,
+    );
+    final hero = TodayHero(
+      item: opening,
+      title: dateTitle,
+      subtitle: summary,
+      banner: banner,
+      onOpen: opening == null ? null : () => openFanart(context, ref, opening),
     );
     return Scaffold(
       // The shell's backdrop shows through the main pages.
@@ -135,6 +178,12 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
       extendBodyBehindAppBar: true,
       appBar: AppPageBar.root(
         title: Text(dateTitle),
+        // The small title waits for the date on the picture to pass under it.
+        scrollTitleThreshold: !pictured
+            ? 36
+            : banner
+            ? 200
+            : TodayHero.extent(context) - 96,
         actions: [
           AppButton.icon(
             tooltip: '搜索',
@@ -192,29 +241,98 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
                     constraints.maxWidth >= 860 &&
                     mainSections.isNotEmpty &&
                     (calendar || music);
+                final raised = pictured && !banner;
+                final staleBanner = Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    math.max(0, edge.left - 16),
+                    0,
+                    math.max(0, edge.right - 16),
+                    0,
+                  ),
+                  child: _TodayStaleBanner(
+                    settings: settings,
+                    onRetry: () => unawaited(_retryStale()),
+                  ),
+                );
+                // On narrower windows, schedule sits as a compact reading
+                // card above the full-width sections.
+                final topSummary = AppEntrance(
+                  order: 1,
+                  child: _TopSummary(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (calendar)
+                          _ScheduleSection(
+                            day: day,
+                            onCalendar: _calendar,
+                            raised: raised,
+                          ),
+                        const ContinueBrowsingRow(),
+                      ],
+                    ),
+                  ),
+                );
                 return CustomScrollView(
                   key: const PageStorageKey('today-scroll'),
                   physics: const _SettleAtEndsPhysics(
                     parent: AlwaysScrollableScrollPhysics(),
                   ),
                   slivers: [
-                    SliverToBoxAdapter(child: SizedBox(height: insets.top)),
-                    box(AppEntrance(child: heading), spaced: false),
-                    box(const AnnouncementCards(), spaced: false),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          math.max(0, edge.left - 16),
-                          0,
-                          math.max(0, edge.right - 16),
-                          0,
+                    if (!pictured) ...[
+                      SliverToBoxAdapter(child: SizedBox(height: insets.top)),
+                      box(AppEntrance(child: heading), spaced: false),
+                    ] else if (banner)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: edge + const EdgeInsets.only(top: 12),
+                          child: SizedBox(
+                            height: TodayHero.bannerExtent(
+                              constraints.maxWidth - edge.horizontal,
+                            ),
+                            child: hero,
+                          ),
                         ),
-                        child: _TodayStaleBanner(
-                          settings: settings,
-                          onRetry: () => unawaited(_retryStale()),
+                      )
+                    else
+                      // The picture, and over its lower edge whatever the page
+                      // starts with: a notice if there is one, else the
+                      // schedule.
+                      SliverToBoxAdapter(
+                        child: Stack(
+                          children: [
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              height: TodayHero.extent(context),
+                              child: hero,
+                            ),
+                            Padding(
+                              padding: EdgeInsets.only(
+                                top:
+                                    TodayHero.extent(context) -
+                                    TodayHero.overlap,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Padding(
+                                    padding: edge,
+                                    child: const AnnouncementCards(),
+                                  ),
+                                  staleBanner,
+                                  Padding(padding: edge, child: topSummary),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
+                    if (!pictured || banner) ...[
+                      box(const AnnouncementCards(), spaced: false),
+                      SliverToBoxAdapter(child: staleBanner),
+                    ],
                     if (twoColumn)
                       box(
                         AppEntrance(
@@ -241,8 +359,9 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
                                           ),
                                         HomeSection.clips =>
                                           const _ClipsSection(),
-                                        HomeSection.fanart =>
-                                          const _WorksSection(),
+                                        HomeSection.fanart => _WorksSection(
+                                          opening: opening?.identity,
+                                        ),
                                         HomeSection.calendar ||
                                         HomeSection.music =>
                                           const SizedBox.shrink(),
@@ -282,27 +401,7 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
                         ),
                       )
                     else ...[
-                      // On narrower windows, schedule sits as a compact reading
-                      // card above the full-width sections.
-                      box(
-                        AppEntrance(
-                          order: 1,
-                          child: _TopSummary(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (calendar)
-                                  _ScheduleSection(
-                                    day: day,
-                                    onCalendar: _calendar,
-                                  ),
-                                const ContinueBrowsingRow(),
-                              ],
-                            ),
-                          ),
-                        ),
-                        spaced: calendar,
-                      ),
+                      if (!raised) box(topSummary, spaced: calendar),
                       // The rest in the order chosen in settings.
                       for (final section in settings.homeOrder)
                         if (settings.shows(section))
@@ -318,7 +417,9 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
                             ),
                             HomeSection.music => box(const _MusicSection()),
                             HomeSection.clips => box(const _ClipsSection()),
-                            HomeSection.fanart => box(const _WorksSection()),
+                            HomeSection.fanart => box(
+                              _WorksSection(opening: opening?.identity),
+                            ),
                             HomeSection.calendar => const SliverToBoxAdapter(),
                           },
                       // Every module hidden is a choice, not a failure: say so
@@ -464,9 +565,17 @@ class _TodaySummary extends ConsumerWidget {
 /// lifted with how soon it starts, and an empty today falls forward to the
 /// first live event within a week. At most two lines, then a count.
 class _ScheduleSection extends ConsumerStatefulWidget {
-  const _ScheduleSection({required this.day, required this.onCalendar});
+  const _ScheduleSection({
+    required this.day,
+    required this.onCalendar,
+    this.raised = false,
+  });
   final DateTime day;
   final void Function([DateTime? picked]) onCalendar;
+
+  /// Resting on the opening picture: the card carries its own heading and
+  /// a deeper shadow, and nothing is drawn above it.
+  final bool raised;
 
   @override
   ConsumerState<_ScheduleSection> createState() => _ScheduleSectionState();
@@ -566,29 +675,109 @@ class _ScheduleSectionState extends ConsumerState<_ScheduleSection> {
         ? '今日安排'
         : '${_weekdays[selected.weekday - 1]}安排';
     final initialLoading = !schedule.hasValue && schedule.isLoading;
+    final heading = SectionHeading(
+      title: title,
+      action: '日历',
+      onAction: () => widget.onCalendar(_picked),
+    );
+    final followed = [
+      if (nextFollowed != null) ...[
+        const SectionHeading(title: '关注的下一场'),
+        const SizedBox(height: 4),
+        AppCard(
+          padding: const EdgeInsets.all(6),
+          child: CalendarAgendaRow(
+            event: nextFollowed,
+            showDay: true,
+            today: day,
+            now: _now,
+            highlight: true,
+          ),
+        ),
+      ],
+    ];
+    final strip = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CalendarWeekStrip(
+          selected: selected,
+          today: day,
+          events: pool,
+          onSelect: (value) =>
+              setState(() => _picked = value == day ? null : value),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(8, 10, 8, 6),
+          child: Divider(height: 1),
+        ),
+        AppFadeSwitcher(
+          phase: (_sectionPhase(schedule), selected),
+          child: schedule.hasValue
+              ? _buildScheduleContent(
+                  schedule.requireValue,
+                  entries: entries,
+                  shown: shown,
+                  hidden: hidden,
+                  first: first,
+                  lift: lift,
+                  isToday: isToday,
+                  next: next,
+                  day: day,
+                )
+              : AppError(
+                  compact: true,
+                  message: schedule.error is ApiFailure
+                      ? (schedule.error as ApiFailure).message
+                      : '内容加载失败',
+                  failure: schedule.error is ApiFailure
+                      ? schedule.error as ApiFailure
+                      : null,
+                  onRetry: () => ref.invalidate(
+                    monthEventsProvider(DateTime.utc(day.year, day.month)),
+                  ),
+                ),
+        ),
+      ],
+    );
+    if (widget.raised) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: AppShape.card,
+              shadows: AppTokens.raisedShadow(Theme.of(context).brightness),
+            ),
+            child: AppCard(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: heading,
+                  ),
+                  AppFadeSwitcher(
+                    phase: initialLoading,
+                    child: initialLoading
+                        ? const AppLoading.list(itemCount: 2)
+                        : strip,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (followed.isNotEmpty) const SizedBox(height: 16),
+          ...followed,
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (nextFollowed != null) ...[
-          const SectionHeading(title: '关注的下一场'),
-          const SizedBox(height: 4),
-          AppCard(
-            padding: const EdgeInsets.all(6),
-            child: CalendarAgendaRow(
-              event: nextFollowed,
-              showDay: true,
-              today: day,
-              now: _now,
-              highlight: true,
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
-        SectionHeading(
-          title: title,
-          action: '日历',
-          onAction: () => widget.onCalendar(_picked),
-        ),
+        ...followed,
+        if (followed.isNotEmpty) const SizedBox(height: 16),
+        heading,
         const SizedBox(height: 4),
         AppFadeSwitcher(
           phase: initialLoading,
@@ -596,52 +785,7 @@ class _ScheduleSectionState extends ConsumerState<_ScheduleSection> {
               ? const AppLoading.list(itemCount: 2)
               : AppCard(
                   padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      CalendarWeekStrip(
-                        selected: selected,
-                        today: day,
-                        events: pool,
-                        onSelect: (value) => setState(
-                          () => _picked = value == day ? null : value,
-                        ),
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(8, 10, 8, 6),
-                        child: Divider(height: 1),
-                      ),
-                      AppFadeSwitcher(
-                        phase: (_sectionPhase(schedule), selected),
-                        child: schedule.hasValue
-                            ? _buildScheduleContent(
-                                schedule.requireValue,
-                                entries: entries,
-                                shown: shown,
-                                hidden: hidden,
-                                first: first,
-                                lift: lift,
-                                isToday: isToday,
-                                next: next,
-                                day: day,
-                              )
-                            : AppError(
-                                compact: true,
-                                message: schedule.error is ApiFailure
-                                    ? (schedule.error as ApiFailure).message
-                                    : '内容加载失败',
-                                failure: schedule.error is ApiFailure
-                                    ? schedule.error as ApiFailure
-                                    : null,
-                                onRetry: () => ref.invalidate(
-                                  monthEventsProvider(
-                                    DateTime.utc(day.year, day.month),
-                                  ),
-                                ),
-                              ),
-                      ),
-                    ],
-                  ),
+                  child: strip,
                 ),
         ),
       ],
@@ -692,7 +836,10 @@ class _ScheduleSectionState extends ConsumerState<_ScheduleSection> {
 /// up whatever each work is. 换一批 draws again; the current works stay
 /// until the next ones arrive.
 class _WorksSection extends ConsumerWidget {
-  const _WorksSection();
+  const _WorksSection({this.opening});
+
+  /// The work already shown as the page's opening picture, left out here.
+  final ContentIdentity? opening;
 
   Future<void> _redraw(BuildContext context, WidgetRef ref) async {
     final toast = captureAppToast(context);
@@ -742,7 +889,12 @@ class _WorksSection extends ConsumerWidget {
                       if (visible.items.isEmpty)
                         const _EmptySection('暂时没有内容')
                       else
-                        _WorksGrid(items: visible.items),
+                        _WorksGrid(
+                          items: [
+                            for (final item in visible.items)
+                              if (item.identity != opening) item,
+                          ],
+                        ),
                     ],
                   ),
                 )
@@ -770,7 +922,8 @@ class _WorksGrid extends ConsumerWidget {
       final columns = SliverContentMasonry.columnsFor(
         width,
         MediaQuery.textScalerOf(context),
-        maxColumns: todayFanartCount ~/ 2,
+        // One of the drawn works may be the page's opening picture.
+        maxColumns: (todayFanartCount - 1) ~/ 2,
       );
       final tile = (width - gap * (columns - 1)) / columns;
       return Wrap(
@@ -868,130 +1021,156 @@ class _MusicDay extends ConsumerWidget {
     final day = date.year != today.year
         ? '${date.year}年${date.month}月${date.day}日'
         : '${date.month}月${date.day}日 星期${'一二三四五六日'[date.weekday - 1]}';
+    final light = theme.brightness == Brightness.light;
     return AppCard(
       padding: EdgeInsets.zero,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // Two columns of songs once each can keep ~340 px, as the clips.
-          final columns = constraints.maxWidth >= 700 ? 2 : 1;
-          final shown = tracks.take(columns == 2 ? 4 : 3).toList();
-          final button = AppButton.withIcon(
-            primary: true,
-            onPressed: () => play(0),
-            icon: const Icon(AppIcons.play),
-            label: const Text('播放这天'),
-          );
-          // The button keeps to the date's line; a narrow card drops the
-          // cover for it, and only large text moves it to a line below.
-          final stacked =
-              MediaQuery.textScalerOf(context).scale(14) > 19 ||
-              constraints.maxWidth < 280;
-          final cover = constraints.maxWidth >= 340;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: Row(
-                  children: [
-                    if (cover) ...[
-                      MusicCover(members: session.members, size: 52),
-                      const SizedBox(width: 14),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            day,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: AppTheme.tabular,
+      child: AppShape.clip(
+        AppTokens.cardRadius,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            // Two columns of songs once each can keep ~340 px, as the clips.
+            final columns = constraints.maxWidth >= 700 ? 2 : 1;
+            final shown = tracks.take(columns == 2 ? 4 : 3).toList();
+            // The record shows while the words keep a line's width beside it.
+            final record = constraints.maxWidth >= 300;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // The day itself on a dark band, in the dark theme's colours
+                // whichever theme the page is in.
+                Theme(
+                  data: AppTheme.resolve(
+                    Brightness.dark,
+                    boldText: MediaQuery.boldTextOf(context),
+                    highContrast: MediaQuery.highContrastOf(context),
+                  ),
+                  child: Builder(
+                    builder: (context) {
+                      final theme = Theme.of(context);
+                      return ColoredBox(
+                        color: light
+                            ? AppTokens.pageDark
+                            : AppTokens.controlDark,
+                        child: Stack(
+                          children: [
+                            if (record)
+                              PositionedDirectional(
+                                end: -48,
+                                top: -14,
+                                child: MusicCover(
+                                  members: session.members,
+                                  size: 152,
+                                  radius: 76,
+                                ),
+                              ),
+                            Padding(
+                              padding: EdgeInsetsDirectional.fromSTEB(
+                                16,
+                                16,
+                                record ? 116 : 16,
+                                16,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    day,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleLarge?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      fontFeatures: AppTheme.tabular,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${session.members.join('、')} · ${tracks.length} 首',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                      fontFeatures: AppTheme.tabular,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  AppButton.withIcon(
+                                    primary: true,
+                                    onPressed: () => play(0),
+                                    icon: const Icon(AppIcons.play),
+                                    label: const Text('播放这天'),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${session.members.join('、')} · ${tracks.length} 首',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                              fontFeatures: AppTheme.tabular,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (!stacked) ...[const SizedBox(width: 12), button],
-                  ],
-                ),
-              ),
-              if (stacked)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  child: Align(alignment: Alignment.centerLeft, child: button),
-                ),
-              Padding(
-                padding: EdgeInsets.only(bottom: anniversaries.isEmpty ? 6 : 0),
-                child: Wrap(
-                  children: [
-                    for (final (index, track) in shown.indexed)
-                      SizedBox(
-                        width: constraints.maxWidth / columns,
-                        child: MusicSongTile(
-                          track: track,
-                          selected: track.id == currentId,
-                          onPlay: () => play(index),
-                          availableWidth: constraints.maxWidth / columns,
+                          ],
                         ),
-                      ),
-                  ],
+                      );
+                    },
+                  ),
                 ),
-              ),
-              if (anniversaries.isNotEmpty)
+                const SizedBox(height: 6),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                  padding: EdgeInsets.only(
+                    bottom: anniversaries.isEmpty ? 6 : 0,
+                  ),
                   child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(
-                        '往年今天',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      for (final day in anniversaries)
-                        AppChoice(
-                          label: Text(
-                            '${day.date.year} · ${day.tracks.length} 首',
-                            style: const TextStyle(
-                              fontFeatures: AppTheme.tabular,
-                            ),
-                          ),
-                          avatar: const Icon(AppIcons.play, size: 18),
-                          selected: false,
-                          onSelected: (_) => unawaited(
-                            ref
-                                .read(musicAudioHandlerProvider)
-                                .playTracks(day.tracks),
+                      for (final (index, track) in shown.indexed)
+                        SizedBox(
+                          width: constraints.maxWidth / columns,
+                          child: MusicSongTile(
+                            track: track,
+                            selected: track.id == currentId,
+                            onPlay: () => play(index),
+                            availableWidth: constraints.maxWidth / columns,
                           ),
                         ),
                     ],
                   ),
                 ),
-            ],
-          );
-        },
+                if (anniversaries.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '往年今天',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        for (final day in anniversaries)
+                          AppChoice(
+                            label: Text(
+                              '${day.date.year} · ${day.tracks.length} 首',
+                              style: const TextStyle(
+                                fontFeatures: AppTheme.tabular,
+                              ),
+                            ),
+                            avatar: const Icon(AppIcons.play, size: 18),
+                            selected: false,
+                            onSelected: (_) => unawaited(
+                              ref
+                                  .read(musicAudioHandlerProvider)
+                                  .playTracks(day.tracks),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
 }
 
-/// A few new clips as list lines: they accompany the works, not compete.
+/// A few new clips by their covers.
 class _ClipsSection extends ConsumerWidget {
   const _ClipsSection();
   @override
@@ -1020,20 +1199,23 @@ class _ClipsSection extends ConsumerWidget {
                       else
                         LayoutBuilder(
                           builder: (context, constraints) {
-                            // Two columns of lines once each can keep ~340 px.
-                            final columns = constraints.maxWidth >= 700 ? 2 : 1;
-                            final shown = visible.items
-                                .take(columns == 2 ? 4 : 3)
-                                .toList();
+                            // Covers first: two across on a phone, one row
+                            // of four once each keeps a readable title.
+                            final columns = constraints.maxWidth >= 700 ? 4 : 2;
+                            final gap = SliverContentMasonry.spacingFor(
+                              constraints.maxWidth,
+                            );
+                            final tile =
+                                (constraints.maxWidth - gap * (columns - 1)) /
+                                columns;
                             return Wrap(
-                              spacing: 24,
+                              spacing: gap,
+                              runSpacing: gap,
                               children: [
-                                for (final video in shown)
+                                for (final video in visible.items.take(4))
                                   SizedBox(
-                                    width: columns == 2
-                                        ? (constraints.maxWidth - 24) / 2
-                                        : constraints.maxWidth,
-                                    child: VideoRow(video: video),
+                                    width: tile,
+                                    child: VideoCard(video: video),
                                   ),
                               ],
                             );
