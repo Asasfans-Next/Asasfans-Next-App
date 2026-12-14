@@ -682,6 +682,13 @@ List<AppMenuEntry> _songMenuItems({
         onSelected: () => unawaited(
           _openExternalLink(links, toast, replayLink, '暂时无法打开 B 站录播'),
         ),
+      )
+    else
+      AppMenuItem(
+        icon: AppIcons.recordings,
+        label: '搜这天的录播',
+        onSelected: () =>
+            unawaited(_openMusicSearchWith(links, toast, track, replay: true)),
       ),
     if (videoLink != null)
       AppMenuItem(

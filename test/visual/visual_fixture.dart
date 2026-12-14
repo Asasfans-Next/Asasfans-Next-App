@@ -767,6 +767,79 @@ class FixtureAsfmApi extends AsfmApi {
     );
   }
 
+  List<FmWork> _buildWorks() {
+    final grouped = <String, List<FmPerformance>>{};
+    for (final item in _performances) {
+      grouped.putIfAbsent(item.workId, () => []).add(item);
+    }
+    return [
+      for (final MapEntry(key: id, value: list) in grouped.entries)
+        FmWork(
+          id: id,
+          title: list.first.title,
+          chineseTitle: null,
+          originalArtist: '原唱',
+          aliases: const [],
+          language: list.first.language,
+          genre: list.first.genre,
+          mood: '',
+          isOriginal: false,
+          count: list.length,
+          firstDate: list.last.date,
+          lastDate: list.first.date,
+          members: [
+            ...{for (final item in list) ...item.members},
+          ],
+          hasStudio: list.any((item) => item.studio),
+          hasLyrics: true,
+          latestPerformanceId: list.first.id,
+          cover: list.first.cover,
+          frame: list.first.frame,
+          performances: list,
+        ),
+    ]..sort((a, b) => b.count.compareTo(a.count));
+  }
+
+  @override
+  Future<FmPage<FmWork>> works(
+    MusicWorkQuery query, {
+    String? cursor,
+    int limit = 40,
+  }) async {
+    if (fail) throw const ApiFailure(ApiFailureKind.offline);
+    final list = _buildWorks();
+    return FmPage(list, list.length, null);
+  }
+
+  @override
+  Future<FmWork> work(String id) async {
+    if (fail) throw const ApiFailure(ApiFailureKind.offline);
+    return _buildWorks().firstWhere((work) => work.id == id);
+  }
+
+  FmCatalogPlaylist _playlist({bool detail = false}) => FmCatalogPlaylist(
+    id: 'p1',
+    title: '冬夜歌单',
+    description: '适合冬天晚上听的歌回',
+    category: '主题',
+    cover: null,
+    songCount: _performances.length,
+    duration: const Duration(minutes: 42),
+    items: detail ? _performances : const [],
+  );
+
+  @override
+  Future<List<FmCatalogPlaylist>> playlists() async {
+    if (fail) throw const ApiFailure(ApiFailureKind.offline);
+    return [_playlist()];
+  }
+
+  @override
+  Future<FmCatalogPlaylist> playlist(String id) async {
+    if (fail) throw const ApiFailure(ApiFailureKind.offline);
+    return _playlist(detail: true);
+  }
+
   @override
   Future<FmLookup> lookup(Iterable<String> ids) async {
     if (fail) throw const ApiFailure(ApiFailureKind.offline);

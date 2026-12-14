@@ -709,14 +709,18 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                         ),
                       ),
                     ],
-                  ] else if (_tab == _MusicTab.sessions) ...[
-                    MusicSessionsSliver(query: sessionQuery),
-                    SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
-                  ] else if (_tab == _MusicTab.works) ...[
-                    MusicWorksSliver(query: workQuery),
-                    SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
                   ] else ...[
-                    const MusicCatalogSliver(),
+                    // The same margins as the song list.
+                    SliverPadding(
+                      padding: EdgeInsets.symmetric(horizontal: gutter),
+                      sliver: switch (_tab) {
+                        _MusicTab.sessions => MusicSessionsSliver(
+                          query: sessionQuery,
+                        ),
+                        _MusicTab.works => MusicWorksSliver(query: workQuery),
+                        _ => const MusicCatalogSliver(),
+                      },
+                    ),
                     SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
                   ],
                 ],
