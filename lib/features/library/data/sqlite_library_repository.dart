@@ -12,6 +12,7 @@ import '../domain/library_models.dart';
 import '../domain/library_page.dart';
 import 'library_codec.dart';
 import 'cloud_collections.dart';
+import 'cloud_music.dart';
 
 class SqliteLibraryRepository implements LibraryRepository {
   SqliteLibraryRepository(
@@ -1134,7 +1135,13 @@ class SqliteLibraryRepository implements LibraryRepository {
             'DELETE FROM music_favorites WHERE owner=? AND song_id=?',
             [owner, track.id],
           ),
-    ..._queueMusic('song:${track.id}', favorite ? 'add' : 'remove'),
+    if (cloudSong(track) != null)
+      ..._queueMusic('song:${track.id}', favorite ? 'add' : 'remove')
+    else if (owner != 'local')
+      SqlStatement('DELETE FROM cloud_outbox WHERE owner=? AND key=?', [
+        owner,
+        'song:${track.id}',
+      ]),
   ], collections: true);
 
   @override

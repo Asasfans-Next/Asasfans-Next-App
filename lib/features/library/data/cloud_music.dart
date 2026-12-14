@@ -43,8 +43,7 @@ String _clip(String text, int max) {
   return kept.toString().trim();
 }
 
-/// The song as it is synced, or null for one that cannot be: the catalogue
-/// is kept by hand and bounds its text more loosely than sync does.
+/// The main site accepts only dated, numeric songs with named singers.
 Map<String, Object?>? cloudSong(MusicTrack track) {
   final title = _clip(track.title, 200);
   final members = [
@@ -140,38 +139,49 @@ class CloudMusic {
       ),
   ], write: true);
 
-  /// Makes the kept songs match [remote], every page of it, except where a
-  /// change still waits to be sent.
-  Future<void> reconcileSongs(List<CloudSong> remote) => db.batch([
-    const SqlStatement(
-      'CREATE TEMP TABLE sync_songs(id TEXT PRIMARY KEY) WITHOUT ROWID',
-    ),
-    for (final song in remote) ...[
-      SqlStatement('INSERT OR IGNORE INTO sync_songs VALUES(?)', [
-        song.track.id,
-      ]),
+  /// The account controls membership and timestamps. Keep the device's
+  /// snapshot for a matching id, since the account lacks radio fields.
+  Future<void> reconcileSongs(List<CloudSong> remote) async {
+    final ids = {for (final song in remote) song.track.id};
+    final local = (await db.batch([
       SqlStatement(
-        'INSERT INTO music_favorites(owner,song_id,snapshot,added_at) SELECT ?,?,?,? '
-        'WHERE NOT EXISTS(SELECT 1 FROM cloud_outbox WHERE owner=? AND key=?) '
-        'ON CONFLICT(owner,song_id) DO UPDATE SET snapshot=excluded.snapshot,added_at=excluded.added_at',
-        [
-          owner,
-          song.track.id,
-          LibraryCodec.encodeSong(song.track),
-          song.addedAt,
-          owner,
-          'song:${song.track.id}',
-        ],
+        'SELECT song_id,snapshot FROM music_favorites WHERE owner=?',
+        [owner],
+        true,
       ),
-    ],
-    SqlStatement(
-      'DELETE FROM music_favorites AS f WHERE owner=? '
-      'AND NOT EXISTS(SELECT 1 FROM sync_songs WHERE id=f.song_id) '
-      "AND NOT EXISTS(SELECT 1 FROM cloud_outbox WHERE owner=f.owner AND key='song:'||f.song_id)",
-      [owner],
-    ),
-    const SqlStatement('DROP TABLE sync_songs'),
-  ], write: true);
+    ])).single;
+    const guard =
+        'NOT EXISTS(SELECT 1 FROM cloud_outbox WHERE owner=? AND key=?)';
+    await db.batch([
+      for (final song in remote)
+        SqlStatement(
+          'INSERT INTO music_favorites(owner,song_id,snapshot,added_at) SELECT ?,?,?,? WHERE $guard '
+          'ON CONFLICT(owner,song_id) DO UPDATE SET added_at=excluded.added_at',
+          [
+            owner,
+            song.track.id,
+            LibraryCodec.encodeSong(song.track),
+            song.addedAt,
+            owner,
+            'song:${song.track.id}',
+          ],
+        ),
+      for (final row in local)
+        if (!ids.contains(row['song_id']) &&
+            cloudSong(LibraryCodec.decodeSong(row['snapshot'] as String)) !=
+                null)
+          SqlStatement(
+            'DELETE FROM music_favorites WHERE owner=? AND song_id=? AND snapshot=? AND $guard',
+            [
+              owner,
+              row['song_id'],
+              row['snapshot'],
+              owner,
+              'song:${row['song_id']}',
+            ],
+          ),
+    ], write: true);
+  }
 
   /// A playlist as it now stands on the device, or null once deleted.
   Future<({String name, List<MusicTrack> tracks})?> playlist(String id) async {
@@ -224,11 +234,21 @@ class CloudMusic {
 
   /// Takes the account's copy of a playlist, unless a change to it was
   /// made here meanwhile.
-  Future<void> replace(CloudPlaylist remote) {
+  Future<void> replace(CloudPlaylist remote) async {
+    final local = await playlist(remote.id);
+    final remaining = {
+      for (final track in local?.tracks ?? const <MusicTrack>[])
+        track.id: track,
+    };
+    final tracks = [
+      for (final track in remote.tracks) remaining.remove(track.id) ?? track,
+      for (final track in remaining.values)
+        if (cloudSong(track) == null) track,
+    ];
     final guard =
         'NOT EXISTS(SELECT 1 FROM cloud_outbox WHERE owner=? AND key=?)';
     final key = [owner, 'playlist:${remote.id}'];
-    return db.batch([
+    await db.batch([
       SqlStatement(
         'INSERT INTO music_playlists(owner,id,name,created_at,updated_at,version) SELECT ?,?,?,?,?,? WHERE $guard '
         'ON CONFLICT(owner,id) DO UPDATE SET name=excluded.name,created_at=excluded.created_at,'
@@ -247,7 +267,7 @@ class CloudMusic {
         'DELETE FROM music_playlist_songs WHERE owner=? AND playlist_id=? AND $guard',
         [owner, remote.id, ...key],
       ),
-      for (final (position, track) in remote.tracks.indexed)
+      for (final (position, track) in tracks.indexed)
         SqlStatement(
           'INSERT INTO music_playlist_songs(owner,playlist_id,position,song_id,snapshot) SELECT ?,?,?,?,? WHERE $guard',
           [

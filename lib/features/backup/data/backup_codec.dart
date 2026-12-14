@@ -28,7 +28,7 @@ class ValidatedBackup implements BackupImport {
 /// Neither raw database files nor cache / credential stores are exportable.
 abstract final class BackupCodec {
   /// Version written by [encode]. Older files stay readable; see [columns].
-  static const formatVersion = 9;
+  static const formatVersion = 10;
   static const maxBytes = 32 * 1024 * 1024;
   static const maxRows = 50000;
   static const _maxPlaybackMillis = 1000 * 60 * 60 * 24 * 30;
@@ -153,7 +153,7 @@ abstract final class BackupCodec {
     'music_favorites': ['song_id', 'snapshot', 'added_at'],
   };
 
-  /// Version 9 adds playlists, each song in its place with its snapshot.
+  /// Version 9 adds playlists. Version 10 uses radio song snapshots.
   static const columns = {
     ...columnsV8,
     'music_playlists': ['id', 'name', 'created_at', 'updated_at'],
@@ -232,15 +232,15 @@ abstract final class BackupCodec {
         'data',
       ]);
       if (root['format'] != 'asasfans.personal') throw _invalid;
-      if (root['version'] is! int ||
-          !const [1, 2, 3, 4, 5, 6, 7, 8, 9].contains(root['version'])) {
+      final version = root['version'];
+      if (version is! int || version < 1 || version > formatVersion) {
         throw const BackupFailure(BackupFailureKind.incompatible);
       }
       final atText = _text(root['exported_at'], 64);
       final at = DateTime.parse(atText);
       if (!at.isUtc || at.toIso8601String() != atText) throw _invalid;
       _time(at.millisecondsSinceEpoch);
-      final fields = switch (root['version']) {
+      final fields = switch (version) {
         1 => columnsV1,
         2 => columnsV2,
         3 => columnsV3,
@@ -335,17 +335,8 @@ abstract final class BackupCodec {
         _text(row['playlist_id'], 36);
         _number(row['position']);
       }
-      final snapshot = _object(row['snapshot'], [
-        'v',
-        'id',
-        'title',
-        'members',
-        'date',
-        'durationMs',
-        'status',
-      ]);
-      final track = LibraryCodec.decodeSong(jsonEncode(snapshot));
-      if (track.id != _text(row['song_id'], 20)) throw _invalid;
+      final track = LibraryCodec.decodeSong(jsonEncode(row['snapshot']));
+      if (track.id != row['song_id']) throw _invalid;
       return {...row, 'snapshot': LibraryCodec.encodeSong(track)};
     } else if (table == 'calendar_member_follows') {
       if (!EventClassifier.memberAliases.containsKey(
