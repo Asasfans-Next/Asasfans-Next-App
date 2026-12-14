@@ -31,9 +31,11 @@ import 'package:asasfans_next/features/preferences/domain/app_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import '../helpers/preferences_fixture.dart';
+import '../helpers/today_fixture.dart';
 
-const _fanart = FanartItem(
-  identity: ContentIdentity(source: ContentSource.doubanTopic, value: '1'),
+final _fanart = _work(1);
+FanartItem _work(int id) => FanartItem(
+  identity: ContentIdentity(source: ContentSource.doubanTopic, value: '$id'),
   text: '最新二创正文',
   authorName: '作者',
   authorUid: '1',
@@ -159,6 +161,57 @@ void _size(WidgetTester tester, Size value) {
 }
 
 void main() {
+  testWidgets('wide Today keeps the schedule visible while scrolling', (
+    tester,
+  ) async {
+    _size(tester, const Size(1440, 900));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: offlineTodayOverrides(
+          events: [_event('今日歌会', 21)],
+          clips: [_clip],
+          fanart: List.generate(8, _work),
+        ),
+        child: const MaterialApp(home: TodayPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final schedule = find.text('今日安排');
+    final position = Scrollable.of(tester.element(schedule)).position;
+    position.jumpTo(position.maxScrollExtent - 50);
+    await tester.pumpAndSettle();
+    final pinned = tester.getRect(schedule);
+    expect(pinned.top, greaterThan(0));
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(schedule), pinned);
+    expect(find.text('今日歌会').hitTestable(), findsOneWidget);
+    expect(find.text('音乐').hitTestable(), findsOneWidget);
+
+    // With less headroom the whole column follows its lower edge.
+    tester.view.physicalSize = const Size(1440, 260);
+    await tester.pumpAndSettle();
+    final side = find
+        .ancestor(
+          of: schedule,
+          matching: find.byWidgetPredicate(
+            (w) => w is SizedBox && w.width == 372,
+          ),
+        )
+        .first;
+    position.jumpTo(position.maxScrollExtent - 50);
+    await tester.pumpAndSettle();
+    final bottom = tester.getRect(side).bottom;
+    expect(
+      bottom,
+      closeTo(260 - pageInsets(tester.element(schedule)).bottom, 0.01),
+    );
+    position.jumpTo(position.maxScrollExtent + 30);
+    await tester.pump();
+    expect(tester.getRect(side).bottom, closeTo(bottom - 30, 0.01));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets(
     'large (>= 1200): places schedule and latest music in a right column beside main sections',
     (tester) async {
