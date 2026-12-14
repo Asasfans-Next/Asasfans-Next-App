@@ -2,8 +2,98 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
+import '../domain/music_track.dart';
+import 'asfm_api.dart';
+
+class MusicSource {
+  const MusicSource(
+    this.kind, {
+    this.neteaseId,
+    this.uri,
+    this.start = Duration.zero,
+    this.end,
+    this.anchor,
+  });
+  final MusicSourceKind kind;
+  final String? neteaseId;
+  final Uri? uri;
+  final Duration start;
+  final Duration? end;
+  final FmReplayAnchor? anchor;
+
+  ({String source, Duration start}) get lyricsTiming => (
+    source: switch (kind) {
+      MusicSourceKind.studio => 'netease_studio',
+      MusicSourceKind.netease => 'netease',
+      MusicSourceKind.bilibili => 'bilibili',
+      MusicSourceKind.replay => anchor?.sourceKind ?? 'bilibili',
+    },
+    start: anchor?.sourceStart ?? start,
+  );
+}
+
+/// A second advancing range means this replay needs a multi-part player.
+/// Other pages covering the same range are alternatives.
+List<FmReplayAnchor> _singleSegments(FmPerformance song) {
+  const kinds = [
+    'official_replay',
+    'erchuang_replay',
+    'erchuang_legacy_replay',
+    'fan_archive_replay',
+  ];
+  final groups = <(String, String), List<FmReplayAnchor>>{};
+  for (final a in song.anchors) {
+    if (!kinds.contains(a.kind) || a.start.isNegative || a.end <= a.start) {
+      continue;
+    }
+    (groups[(a.kind, a.bvid)] ??= []).add(a);
+  }
+  final result = <FmReplayAnchor>[];
+  for (final group in groups.values) {
+    group.sort((a, b) {
+      var order = a.seq.compareTo(b.seq);
+      if (order == 0) order = a.sourceStart.compareTo(b.sourceStart);
+      if (order == 0) order = a.page.compareTo(b.page);
+      return order == 0 ? a.start.compareTo(b.start) : order;
+    });
+    final first = group.first;
+    if (group.any(
+      (a) =>
+          a.sourceStart >= first.sourceStart && a.sourceEnd > first.sourceEnd,
+    )) {
+      continue;
+    }
+    result.add(
+      group
+              .where(
+                (a) =>
+                    !a.alternate &&
+                    a.sourceStart == first.sourceStart &&
+                    a.sourceEnd == first.sourceEnd,
+              )
+              .firstOrNull ??
+          first,
+    );
+  }
+  return result..sort((a, b) {
+    final rank = kinds.indexOf(a.kind).compareTo(kinds.indexOf(b.kind));
+    if (rank != 0) return rank;
+    if (a.seq != b.seq) return a.seq.compareTo(b.seq);
+    return (a.bvid == song.replayBvid ? 0 : 1).compareTo(
+      b.bvid == song.replayBvid ? 0 : 1,
+    );
+  });
+}
+
 class MusicStream {
-  const MusicStream(this.uri, this.gain, this.expiresAt, {this.type = 'mp3'});
+  const MusicStream(
+    this.uri,
+    this.gain,
+    this.expiresAt, {
+    this.type = 'mp3',
+    this.source = const MusicSource(MusicSourceKind.netease),
+  });
+  final MusicSource source;
   final Uri uri;
   final double gain;
   final DateTime expiresAt;
@@ -13,7 +103,60 @@ class MusicStream {
 }
 
 class MusicStreamRepository {
-  MusicStreamRepository(this.dio);
+  MusicStreamRepository(
+    this.dio, {
+    AsfmApi? api,
+    Future<FmPerformance?> Function(String)? lookup,
+  }) : _api = api ?? AsfmApi(dio),
+       _lookup = lookup;
+  final AsfmApi _api;
+  final Future<FmPerformance?> Function(String)? _lookup;
+
+  List<MusicSource> seenSources(String id) => _sources(_api.seen(id));
+
+  Future<List<MusicSource>> sources(String id) async {
+    final seen = _api.seen(id);
+    if (seen != null) return _sources(seen);
+    final lookup = _lookup;
+    return _sources(
+      lookup == null
+          ? (await _api.lookup([id])).performances[id]
+          : await lookup(id),
+    );
+  }
+
+  List<MusicSource> _sources(FmPerformance? song) {
+    if (song == null) return const [];
+    bool healthy(int bit) => song.audioHealth & bit != 0;
+    return [
+      if (song.studioNeteaseId case final id? when healthy(2))
+        MusicSource(MusicSourceKind.studio, neteaseId: id),
+      if (song.neteaseId case final id? when healthy(1))
+        MusicSource(
+          MusicSourceKind.netease,
+          neteaseId: id,
+          start: song.neteaseStart,
+          end: song.neteaseEnd,
+        ),
+      if (song.biliBvid case final bvid? when healthy(4))
+        MusicSource(
+          MusicSourceKind.bilibili,
+          uri: _api.biliAudio(bvid, song.biliPage),
+          start: song.biliStart,
+          end: song.biliEnd,
+        ),
+      if (healthy(8))
+        for (final anchor in _singleSegments(song))
+          MusicSource(
+            MusicSourceKind.replay,
+            uri: _api.biliAudio(anchor.bvid, anchor.page),
+            start: anchor.start,
+            end: anchor.end,
+            anchor: anchor,
+          ),
+    ];
+  }
+
   final Dio dio;
   final _cache = <String, MusicStream>{};
 
@@ -62,8 +205,33 @@ class MusicStreamRepository {
     }
   }
 
-  Future<MusicStream?> resolve(String id) async {
+  Future<MusicStream?> resolveSource(MusicSource source) async {
+    final id = source.neteaseId;
+    if (id == null) {
+      return MusicStream(
+        source.uri!,
+        0,
+        DateTime.now(),
+        type: 'm4a',
+        source: source,
+      );
+    }
     await prefetch([id]);
-    return _cache[id];
+    final stream = _cache[id];
+    if (stream == null) return null;
+    return MusicStream(
+      stream.uri,
+      stream.gain,
+      stream.expiresAt,
+      type: stream.type,
+      source: source,
+    );
+  }
+
+  /// The first choice for a download, excluding whole replays.
+  Future<MusicStream?> resolve(String id) async {
+    final first = (await sources(id)).firstOrNull;
+    if (first == null || first.kind == MusicSourceKind.replay) return null;
+    return resolveSource(first);
   }
 }

@@ -221,15 +221,22 @@ final musicLyricsProvider = FutureProvider.autoDispose<MusicLyrics?>((
       .lyrics(id, source: timing?.source);
   final text = lyrics.text;
   if (text == null || text.trim().isEmpty) return null;
-  final offset = switch (timing) {
-    final timing? =>
-      Duration(
-            milliseconds: ((lyrics.offsets[timing.source] ?? 0) * 1000).round(),
-          ) -
-          timing.start,
-    null => Duration.zero,
-  };
-  return parseLyrics(text, shift: offset);
+  final source = timing?.source;
+  final offset = lyrics.offsets[source];
+  final synced =
+      lyrics.live &&
+      (lyrics.audioSource == 'any' ||
+          (source != null && (lyrics.audioSource == source || offset != null)));
+  if (!synced) {
+    return MusicLyrics([
+      for (final line in parseLyrics(text).lines)
+        MusicLyricLine(null, line.text),
+    ]);
+  }
+  final shift = Duration(
+    microseconds: ((offset ?? 0) * Duration.microsecondsPerSecond).round(),
+  );
+  return parseLyrics(text, shift: shift - (timing?.start ?? Duration.zero));
 });
 
 /// Looks saved songs up in the radio's catalogue, gathering the ids asked

@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart' as audio;
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 
+import '../data/asfm_api.dart';
 import '../data/music_download_store.dart';
 import '../data/music_stream_repository.dart';
 import '../domain/music_track.dart';
@@ -18,8 +19,11 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   MusicAudioHandler(
     this._streams, {
     MusicDownload? Function(String id)? offline,
+    Future<void>? downloadsReady,
     this.onPlay,
-  }) : _offline = offline ?? _none;
+  }) : _offline = offline ?? _none,
+       _downloadsReady = downloadsReady;
+  final Future<void>? _downloadsReady;
   final MusicStreamRepository _streams;
 
   /// Told of each song once a second of it has really played: once per
@@ -74,18 +78,29 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   int queueRevision = 0;
 
   /// The sources the current song can be played from, in the order tried.
-  List<MusicSourceKind> get sources => const [];
+  List<MusicSourceKind> get sources => _sources;
+  List<MusicSourceKind> _sources = const [];
+  MusicSource? _active;
+
+  void _resetSource() {
+    _active = null;
+    _sources = const [];
+    _opened = null;
+  }
 
   /// The source the current song is playing from.
-  MusicSourceKind? get source => null;
+  MusicSourceKind? get source => _active?.kind;
 
   /// Plays the current song from [kind] instead, from the same point.
-  Future<void> useSource(MusicSourceKind kind) async {}
+  Future<void> useSource(MusicSourceKind kind) async {
+    if (_loading || kind == source || !sources.contains(kind)) return;
+    await _load(at: position, resume: playing, preferred: kind);
+  }
 
   /// Where the playing audio's lyrics times come from: the lyrics source to
   /// ask for and how far into that audio the song starts. Null when no
   /// song is open.
-  ({String source, Duration start})? get lyricsTiming => null;
+  ({String source, Duration start})? get lyricsTiming => _active?.lyricsTiming;
 
   /// When the sleep timer pauses playback, or, with [sleepAfterSong], the
   /// end of the current song. For this run only.
@@ -114,8 +129,13 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     notifyListeners();
   }
 
-  Duration get duration =>
-      _engine?.duration ?? current?.duration ?? Duration.zero;
+  Duration get duration {
+    final clip = _active;
+    if (clip != null && clip.end != null) return clip.end! - clip.start;
+    final length = current?.duration ?? Duration.zero;
+    return length > Duration.zero ? length : _engine?.duration ?? Duration.zero;
+  }
+
   bool get loading => _loading;
   bool _loading = false;
   bool _recovering = false;
@@ -366,10 +386,10 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     Duration at = Duration.zero,
     bool retry = false,
     bool resume = true,
+    MusicSourceKind? preferred,
   }) async {
     final generation = ++_generation;
-    _opened = null;
-    if (!retry) {
+    if (!retry && preferred == null) {
       _retried = false;
       _playedId = null;
     }
@@ -379,20 +399,23 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     for (var skipped = 0; ; skipped++) {
       final song = current;
       if (song == null) return;
+      _resetSource();
       _loading = true;
       mediaItem.add(_media(song));
       _publish();
       final outcome = await _open(
         song,
         generation,
+        preferred: skipped == 0 ? preferred : null,
         at: skipped == 0 ? at : Duration.zero,
         resume: resume,
       );
-      if (outcome == null) return;
+      if (outcome == null || generation != _generation) return;
       _loading = false;
       switch (outcome) {
         case _Open.playing:
           _opened = song;
+          mediaItem.add(_media(song).copyWith(duration: duration));
           _openedFrom = skipped == 0 ? at : Duration.zero;
           _holdPlay = false;
           _publish();
@@ -415,66 +438,125 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     }
   }
 
-  /// One song, tried twice. Null when a newer load took over.
+  /// Null when a newer load took over.
   Future<_Open?> _open(
     MusicTrack song,
     int generation, {
     required Duration at,
     required bool resume,
+    required MusicSourceKind? preferred,
   }) async {
     bool stale() => generation != _generation || _disposed;
-    for (var attempt = 0; attempt < 2; attempt++) {
-      MusicStream? stream;
-      // A saved copy first; should it fail to open, the stream is the retry.
-      final saved = attempt == 0 ? _offline(song.id) : null;
-      try {
-        _ready ??= _initialize();
-        await _ready;
-        await _engine?.pause();
-        if (stale()) return null;
-        if (saved == null) {
-          final order = playOrder;
-          await _streams.prefetch(
-            order
-                .skip(order.indexOf(_index))
-                .take(3)
-                .map((i) => _tracks[i].id)
-                .where((id) => _offline(id) == null),
-          );
-          stream = await _streams.resolve(song.id);
-        }
-      } on Object {
-        if (stale()) return null;
-        if (_initFailed || attempt == 1) return _Open.failed;
-        continue;
-      }
+    try {
+      _ready ??= _initialize();
+      await _ready;
       if (stale()) return null;
-      if (saved == null && stream == null) return _Open.unavailable;
+      await _player.pause();
+      await _downloadsReady;
+    } on Object {
+      return stale() ? null : _Open.failed;
+    }
+    if (stale()) return null;
+
+    Future<bool> open(Uri uri, double gain, MusicSource choice) async {
+      final child = audio.AudioSource.uri(uri);
+      final source = choice.start > Duration.zero || choice.end != null
+          ? audio.ClippingAudioSource(
+              child: child,
+              start: choice.start,
+              end: choice.end,
+            )
+          : child;
       try {
-        if (saved != null) {
-          _gain = saved.gain;
-          await _player.setFilePath(saved.path, initialPosition: at);
-        } else {
-          _gain = stream!.gain;
-          await _player.setUrl(stream.uri.toString(), initialPosition: at);
-        }
-        if (stale()) return null;
+        await _player.setAudioSource(source, initialPosition: at);
+        if (stale()) return false;
+        _gain = gain;
         await _applyLoudness();
-        if (stale()) return null;
+        if (stale()) return false;
+        _active = choice;
         if (resume && !_holdPlay) {
           unawaited(
             _player.play().catchError((Object _) {
-              if (!_loading) unawaited(_recover());
+              if (!stale() && !_loading) unawaited(_recover());
             }),
           );
         }
-        return _Open.playing;
+        return true;
       } on Object {
-        if (stale()) return null;
-        if (saved == null) _streams.invalidate(song.id);
+        return false;
       }
     }
-    return _Open.unavailable;
+
+    final order = playOrder;
+    final next = order
+        .skip(order.indexOf(_index) + 1)
+        .take(2)
+        .map((i) => _tracks[i].id)
+        .where((id) => _offline(id) == null)
+        .toList();
+    final saved = _offline(song.id);
+    if (saved != null &&
+        (preferred == null || preferred == saved.source.kind)) {
+      if (await open(Uri.file(saved.path), saved.gain, saved.source)) {
+        _sources = List.unmodifiable({
+          saved.source.kind,
+          for (final s in _streams.seenSources(song.id)) s.kind,
+        });
+        if (next.isNotEmpty) unawaited(_prefetch(next));
+        return _Open.playing;
+      }
+      if (stale()) return null;
+    }
+
+    final List<MusicSource> choices;
+    try {
+      final pending = _streams.sources(song.id);
+      if (next.isNotEmpty) unawaited(_prefetch(next));
+      choices = await pending;
+    } on Object {
+      return stale() ? null : _Open.failed;
+    }
+    if (stale()) return null;
+    _sources = List.unmodifiable({
+      for (final s in choices) s.kind,
+      ?saved?.source.kind,
+    });
+    final ordered = [
+      ...choices.where((s) => s.kind == preferred),
+      ...choices.where((s) => s.kind != preferred),
+    ];
+    var failed = false;
+    for (final choice in ordered) {
+      // A lone signed URL can expire before the cache does.
+      final attempts = ordered.length == 1 && choice.neteaseId != null ? 2 : 1;
+      for (var attempt = 0; attempt < attempts; attempt++) {
+        final MusicStream? stream;
+        try {
+          stream = await _streams.resolveSource(choice);
+        } on Object {
+          if (stale()) return null;
+          failed = true;
+          continue;
+        }
+        if (stale()) return null;
+        if (stream == null) break;
+        if (await open(stream.uri, stream.gain, choice)) return _Open.playing;
+        if (stale()) return null;
+        if (choice.neteaseId case final key?) _streams.invalidate(key);
+      }
+    }
+    return failed ? _Open.failed : _Open.unavailable;
+  }
+
+  Future<void> _prefetch(List<String> ids) async {
+    try {
+      final upcoming = await Future.wait(ids.map(_streams.sources));
+      await _streams.prefetch([
+        for (final choices in upcoming) ?choices.firstOrNull?.neteaseId,
+      ]);
+    } on Object {
+      // The current song can play independently of the next request.
+    }
   }
 
   Future<void> _recover() async {
@@ -495,8 +577,13 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         _retried = true;
         final position = _player.position;
         final resume = _player.playing;
-        _streams.invalidate(current!.id);
-        await _load(at: position, retry: true, resume: resume);
+        if (_active?.neteaseId case final key?) _streams.invalidate(key);
+        await _load(
+          at: position,
+          retry: true,
+          resume: resume,
+          preferred: source,
+        );
       }
     } finally {
       _recovering = false;
@@ -511,6 +598,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       final next = _nextIndex;
       if (next != null) {
         _index = next;
+        _resetSource();
         _resumeAt = Duration.zero;
         mediaItem.add(_media(_tracks[next]));
       }
@@ -643,6 +731,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   @override
   Future<void> stop() async {
     _generation++;
+    _resetSource();
     _loading = false;
     await _engine?.stop();
     await super.stop();
@@ -654,8 +743,19 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     title: track.title,
     artist: track.singers,
     album: track.dateLabel,
+    artUri: switch (musicImageUrl(
+      cover: track.cover,
+      frame: track.frame,
+      pixels: 600,
+    )) {
+      final url? => Uri.parse(url),
+      null => null,
+    },
     duration: track.duration,
-    displaySubtitle: '${track.singers} · ${track.dateLabel}',
+    displaySubtitle: [
+      track.singers,
+      track.dateLabel,
+    ].where((s) => s.isNotEmpty).join(' · '),
   );
   void _publishQueue() {
     queueRevision++;
@@ -729,6 +829,8 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     playing,
     _loading,
     duration,
+    source,
+    lyricsTiming,
     _repeat,
     _shuffled,
     _sleepAt,

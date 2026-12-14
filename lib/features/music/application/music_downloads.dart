@@ -34,7 +34,10 @@ class MusicDownloads extends ChangeNotifier {
 
   /// Whether [track] can be saved to the device: only songs with a source
   /// that is one file of the song itself, not a stretch of a whole replay.
-  Future<bool> canDownload(MusicTrack track) async => true;
+  Future<bool> canDownload(MusicTrack track) async {
+    final first = (await _streams.sources(track.id)).firstOrNull;
+    return first != null && first.kind != MusicSourceKind.replay;
+  }
 
   /// 0–1 while [id] is downloading.
   double? progressOf(String id) => _progress[id];
@@ -157,8 +160,9 @@ class MusicDownloads extends ChangeNotifier {
     final cancel = _cancels[id] = CancelToken();
     _progress[id] = 0;
     _notify();
+    MusicStream? stream;
     try {
-      final stream = await _streams.resolve(id);
+      stream = await _streams.resolve(id);
       if (stream == null) {
         return (message: '「${track.title}」暂时无法下载', fatal: false);
       }
@@ -179,7 +183,7 @@ class MusicDownloads extends ChangeNotifier {
       return (message: null, fatal: false);
     } on DioException catch (error) {
       if (CancelToken.isCancel(error)) return (message: null, fatal: false);
-      _streams.invalidate(id);
+      if (stream?.source.neteaseId case final key?) _streams.invalidate(key);
       return (message: '「${track.title}」下载失败，请检查网络', fatal: true);
     } on Object {
       return (message: '「${track.title}」下载失败', fatal: true);

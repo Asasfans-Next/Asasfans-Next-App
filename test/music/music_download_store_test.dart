@@ -57,6 +57,42 @@ void main() {
       await store.delete(listed.single);
       expect(await store.list(), isEmpty);
       expect(root.listSync(), isEmpty);
+
+      const sweep = MusicTrack(
+        id: 'sweep:BV1na1gzcEj4:p1:8160900',
+        date: null,
+        title: '歌',
+        members: [],
+        duration: Duration.zero,
+        status: '',
+        frame: 'frame',
+      );
+      final clip = await store.save(
+        sweep,
+        MusicStream(
+          Uri.parse('http://127.0.0.1:${server.port}/clip'),
+          0,
+          DateTime.now(),
+          type: 'm4a',
+          source: const MusicSource(
+            MusicSourceKind.bilibili,
+            start: Duration(seconds: 5),
+            end: Duration(seconds: 25),
+          ),
+        ),
+      );
+      expect(
+        path.basename(clip.path),
+        'x${sweep.id.codeUnits.map((v) => v.toRadixString(16)).join()}.m4a',
+      );
+      final savedClip = (await store.list()).single;
+      expect(savedClip.track.id, sweep.id);
+      expect(savedClip.track.frame, 'frame');
+      expect(savedClip.source.kind, MusicSourceKind.bilibili);
+      expect(savedClip.source.start, const Duration(seconds: 5));
+      expect(savedClip.source.end, const Duration(seconds: 25));
+      await store.delete(savedClip);
+      expect(root.listSync(), isEmpty);
     },
   );
 }

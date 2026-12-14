@@ -16,6 +16,7 @@ import '../data/music_recent_store.dart';
 import '../data/music_stream_repository.dart';
 import '../domain/music_track.dart';
 import 'music_audio_handler.dart';
+import 'music_browse.dart';
 import 'music_downloads.dart';
 import 'music_recent.dart';
 
@@ -37,7 +38,11 @@ final musicCatalogProvider = FutureProvider<MusicCatalog>(
   (ref) => ref.watch(musicCatalogRepositoryProvider).load(),
 );
 final musicStreamRepositoryProvider = Provider(
-  (ref) => MusicStreamRepository(ref.watch(musicDioProvider)),
+  (ref) => MusicStreamRepository(
+    ref.watch(musicDioProvider),
+    api: ref.watch(asfmApiProvider),
+    lookup: ref.watch(musicLookupProvider).current,
+  ),
 );
 
 /// Saved songs live beside the personal database, outside it and backups.
@@ -114,6 +119,7 @@ final musicAudioHandlerProvider = ChangeNotifierProvider<MusicAudioHandler>((
   final handler = MusicAudioHandler(
     ref.read(musicStreamRepositoryProvider),
     offline: downloads.of,
+    downloadsReady: downloads.load(),
     onPlay: recent.add,
   );
   ref.listen(
