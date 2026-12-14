@@ -60,7 +60,7 @@ class MusicQuery {
       (keyword.isEmpty ||
           track.title.toLowerCase().contains(keyword.toLowerCase())) &&
       members.every(track.members.contains) &&
-      (year == null || track.date.year == year);
+      (year == null || track.date?.year == year);
 }
 
 /// Members as the dynamics filter lists them. Those who have left wait
@@ -551,7 +551,8 @@ class _MusicPageState extends ConsumerState<MusicPage> {
   List<int> _years(MusicCatalog? catalog) => [
     ...<int>{
       for (final track in catalog?.tracks ?? const <MusicTrack>[])
-        if (_moreOpen || !track.hasMoreMembers) track.date.year,
+        if (track.date case final date? when _moreOpen || !track.hasMoreMembers)
+          date.year,
     },
   ]..sort((a, b) => b.compareTo(a));
 }

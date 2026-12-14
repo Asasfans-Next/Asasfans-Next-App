@@ -61,7 +61,10 @@ class MusicDownloadStore {
         download = MusicDownload(
           track: MusicTrack(
             id: value['id'] as String,
-            date: DateTime.parse(value['date'] as String),
+            date: switch (value['date']) {
+              final String date => DateTime.parse(date),
+              _ => null,
+            },
             title: value['title'] as String,
             members: [for (final m in value['members'] as List) '$m'],
             duration: Duration(seconds: value['seconds'] as int),
@@ -119,7 +122,7 @@ class MusicDownloadStore {
         jsonEncode({
           'id': track.id,
           'file': name,
-          'date': track.date.toIso8601String(),
+          'date': track.date?.toIso8601String(),
           'title': track.title,
           'members': track.members,
           'seconds': track.duration.inSeconds,

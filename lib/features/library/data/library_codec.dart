@@ -208,51 +208,95 @@ abstract final class LibraryCodec {
   }
 
   /// A kept song as the catalogue listed it: no stream address, which is
-  /// temporary and fetched again on play.
+  /// temporary and looked up again on play. Version 2 carries the radio
+  /// catalogue's fields; version 1 (numeric ids, always dated) still reads.
   static String encodeSong(MusicTrack track) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    final date = track.date;
     final encoded = _encode({
-      'v': 1,
+      'v': 2,
       'id': track.id,
       'title': track.title,
       'members': track.members,
-      'date':
-          '${track.date.year.toString().padLeft(4, '0')}-${track.date.month.toString().padLeft(2, '0')}-${track.date.day.toString().padLeft(2, '0')}',
+      'date': date == null
+          ? ''
+          : '${date.year.toString().padLeft(4, '0')}-${two(date.month)}-${two(date.day)}',
       'durationMs': track.duration.inMilliseconds,
       'status': track.status,
+      'workId': ?track.workId,
+      'sessionId': ?track.sessionId,
+      'versionType': ?track.versionType,
+      'cover': ?publicUri(track.cover)?.toString(),
+      'frame': ?track.frame,
+      if (track.graduated) 'graduated': true,
     });
     decodeSong(encoded);
     return encoded;
   }
 
+  static final _frame = RegExp(r'^[0-9A-Za-z_-]{1,200}$');
+
   static MusicTrack decodeSong(String json) {
     try {
-      final raw = _object(json);
-      final id = _text(raw['id'], 20);
+      if (json.length > 1000000) throw _invalid;
+      final raw = jsonDecode(json);
+      if (raw is! Map<String, dynamic>) throw _invalid;
+      final version = raw['v'];
+      if (version != 1 && version != 2) throw _invalid;
+      final legacy = version == 1;
+      final id = _text(raw['id'], legacy ? 20 : 64);
       final date = _text(raw['date'], 10);
-      final [year, month, day] = date.split('-').map(int.parse).toList();
-      final day0 = DateTime(year, month, day);
       final duration = raw['durationMs'];
       final members = _strings(raw['members'], 20, 64);
-      if (!RegExp(r'^\d+$').hasMatch(id) ||
-          !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date) ||
-          day0.month != month ||
-          day0.day != day ||
+      DateTime? day;
+      if (date.isNotEmpty || legacy) {
+        if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)) throw _invalid;
+        final [year, month, dayOfMonth] = date
+            .split('-')
+            .map(int.parse)
+            .toList();
+        day = DateTime(year, month, dayOfMonth);
+        if (day.month != month || day.day != dayOfMonth) throw _invalid;
+      }
+      // Ids saved from the old catalogue were bare digits; they stay
+      // readable and writable as they were.
+      if (!(RegExp(r'^\d{1,20}$').hasMatch(id) || (!legacy && isMusicId(id))) ||
           duration is! int ||
-          duration <= 0 ||
+          duration < (legacy ? 1 : 0) ||
           duration > 1000 * 60 * 60 * 24 ||
-          members.isEmpty ||
+          (legacy && members.isEmpty) ||
           members.any((member) => member.trim().isEmpty)) {
         throw _invalid;
       }
       final title = _text(raw['title'], 1000);
       if (title.trim().isEmpty) throw _invalid;
+      String? optional(String key, int max) => switch (raw[key]) {
+        null => null,
+        final value => _text(value, max),
+      };
+      final frame = optional('frame', 200);
+      if (frame != null && !_frame.hasMatch(frame)) throw _invalid;
+      final versionType = optional('versionType', 40);
+      if (versionType != null && !musicVersionLabels.containsKey(versionType)) {
+        throw _invalid;
+      }
+      final graduated = raw['graduated'] ?? false;
+      if (graduated is! bool) throw _invalid;
       return MusicTrack(
         id: id,
-        date: day0,
+        date: day,
         title: title,
         members: members,
         duration: Duration(milliseconds: duration),
         status: _text(raw['status'], 64),
+        workId: optional('workId', 200),
+        sessionId: optional('sessionId', 200),
+        versionType: versionType,
+        cover: raw['cover'] == null
+            ? null
+            : (publicUri(raw['cover']) ?? (throw _invalid)).toString(),
+        frame: frame,
+        graduated: graduated,
       );
     } catch (_) {
       throw _invalid;

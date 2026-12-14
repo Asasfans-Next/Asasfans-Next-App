@@ -1,5 +1,9 @@
 import 'dart:math' as math;
 
+/// One sung performance from the radio's catalogue (A-SOUL FM), or a saved
+/// snapshot of one. [id] is the radio's performance id: a NetEase song id,
+/// or one of the prefixed forms [isMusicId] accepts. The fields after
+/// [status] are null for snapshots saved before the radio catalogue.
 class MusicTrack {
   const MusicTrack({
     required this.id,
@@ -8,19 +12,76 @@ class MusicTrack {
     required this.members,
     required this.duration,
     required this.status,
+    this.workId,
+    this.sessionId,
+    this.versionType,
+    this.cover,
+    this.frame,
+    this.graduated = false,
   });
   final String id;
-  final DateTime date;
+
+  /// The Beijing calendar day it was sung, null for a release without one.
+  final DateTime? date;
   final String title;
   final List<String> members;
+
+  /// Zero when the catalogue has no reliable length.
   final Duration duration;
   final String status;
-  bool get hasMoreMembers => members.any(const {'向晚', '珈乐'}.contains);
+
+  /// The song (work) this is a version of.
+  final String? workId;
+
+  /// The live session it was sung in.
+  final String? sessionId;
+
+  /// One of the keys of [musicVersionLabels].
+  final String? versionType;
+
+  /// The cover image as the catalogue gives it, an https URL.
+  final String? cover;
+
+  /// A still from the replay, used instead of [cover] when the cover is a
+  /// generic one; resolved with [musicImageUrl].
+  final String? frame;
+
+  /// A member who has since left sang in it.
+  final bool graduated;
+
+  bool get hasMoreMembers =>
+      graduated || members.any(const {'向晚', '珈乐'}.contains);
   bool get isLive => status.toLowerCase().contains('live');
   String get singers => members.join('、');
-  String get dateLabel =>
-      '${date.year}.${date.month.toString().padLeft(2, '0')}.${date.day.toString().padLeft(2, '0')}';
+  String get dateLabel => switch (date) {
+    final date? =>
+      '${date.year}.${date.month.toString().padLeft(2, '0')}.${date.day.toString().padLeft(2, '0')}',
+    null => '',
+  };
+
+  /// What kind of version this is, empty when unknown.
+  String get versionLabel => musicVersionLabels[versionType] ?? '';
 }
+
+/// The radio's version types and how the app names them.
+const musicVersionLabels = {
+  'live_clip': '现场',
+  'live_replay': '录播',
+  'studio_remix': '精修',
+  'official_cover': '官方翻唱',
+  'official_mv': '官方 MV',
+  'original_recording': '原曲',
+};
+
+final _musicIds = RegExp(
+  r'^(?:[1-9][0-9]{0,15}'
+  r'|bili:BV[0-9A-Za-z]{10}'
+  r'|(?:sweep|audio):BV[0-9A-Za-z]{10}:p[1-9][0-9]*:(?:0|[1-9][0-9]*)'
+  r'|vtb:A[0-9]{6})$',
+);
+
+/// Whether [id] is one of the radio's five performance id forms.
+bool isMusicId(String id) => id.length <= 64 && _musicIds.hasMatch(id);
 
 /// One day's 歌回, songs in catalogue order. A group stream has songs sung
 /// by different sets of members, so the day, not the singers, is the unit.
@@ -43,7 +104,9 @@ List<MusicSession> musicSessions(
 }) {
   final days = <DateTime, List<MusicTrack>>{};
   for (final track in tracks) {
-    days.putIfAbsent(track.date, () => []).add(track);
+    if (track.date case final date?) {
+      days.putIfAbsent(date, () => []).add(track);
+    }
   }
   final sessions =
       [
@@ -69,11 +132,12 @@ List<MusicTrack> musicOfStream(
   final group = members.contains('A-SOUL');
   return [
     for (final track in tracks)
-      if (track.date.year == day.year &&
-          track.date.month == day.month &&
-          track.date.day == day.day &&
-          (moreMembers || !track.hasMoreMembers) &&
-          (group || track.members.any(members.contains)))
+      if (track.date case final date?
+          when date.year == day.year &&
+              date.month == day.month &&
+              date.day == day.day &&
+              (moreMembers || !track.hasMoreMembers) &&
+              (group || track.members.any(members.contains)))
         track,
   ];
 }
@@ -122,7 +186,9 @@ MusicTally musicTally(Iterable<MusicTrack> tracks) {
   var performances = 0;
   for (final track in tracks) {
     performances++;
-    days.add(DateTime(track.date.year, track.date.month, track.date.day));
+    if (track.date case final date?) {
+      days.add(DateTime(date.year, date.month, date.day));
+    }
     for (final member in track.members) {
       counts[member] = (counts[member] ?? 0) + 1;
     }
@@ -162,12 +228,20 @@ List<MusicTitle> musicTitles(Iterable<MusicTrack> tracks) {
   }
   return [
     for (final versions in byTitle.values)
-      MusicTitle(versions..sort((a, b) => b.date.compareTo(a.date))),
+      MusicTitle(versions..sort((a, b) => _newer(a.date, b.date))),
   ]..sort((a, b) {
     final count = b.versions.length.compareTo(a.versions.length);
-    return count != 0 ? count : b.latest.date.compareTo(a.latest.date);
+    return count != 0 ? count : _newer(a.latest.date, b.latest.date);
   });
 }
+
+/// Newest first, undated last.
+int _newer(DateTime? a, DateTime? b) => switch ((a, b)) {
+  (final a?, final b?) => b.compareTo(a),
+  (null, null) => 0,
+  (null, _) => 1,
+  (_, null) => -1,
+};
 
 String musicDuration(Duration value) =>
     '${value.inMinutes}:${(value.inSeconds % 60).toString().padLeft(2, '0')}';
@@ -178,7 +252,7 @@ double musicVolume(double gain, {double volume = .6}) =>
 
 /// The studio's search vocabulary changes when the group expands.
 String musicSearchMembers(MusicTrack track) {
-  final expanded = track.date.isAfter(DateTime(2023, 10, 15));
+  final expanded = track.date?.isAfter(DateTime(2023, 10, 15)) ?? true;
   final newer = track.members.contains('心宜') || track.members.contains('思诺');
   if (expanded &&
       track.members.length >= 5 &&
@@ -196,23 +270,24 @@ Uri musicSearchLink(
   required bool mobile,
   DateTime? now,
 }) {
+  final date = track.date;
   var keyword = '${replay ? '直播录像' : track.title} ${musicSearchMembers(track)}';
-  if (mobile) keyword += ' ${track.date.year}.${track.date.month}';
+  if (mobile && date != null) keyword += ' ${date.year}.${date.month}';
   final query = <String, String>{'keyword': keyword};
-  if (!mobile) {
-    // Calendar dates are from the studio's Beijing-time catalogue.
+  if (!mobile && date != null) {
+    // Catalogue dates are Beijing calendar days.
     final start = DateTime.utc(
-      track.date.year,
-      track.date.month,
-      track.date.day,
+      date.year,
+      date.month,
+      date.day,
     ).subtract(const Duration(hours: 8));
     final end = start.add(const Duration(days: 5));
     final current = (now ?? DateTime.now()).toUtc();
     query['pubtime_begin_s'] = '${start.millisecondsSinceEpoch ~/ 1000}';
     query['pubtime_end_s'] =
         '${(end.isBefore(current) ? end : current).millisecondsSinceEpoch ~/ 1000}';
-    if (replay) query['duration'] = '4';
   }
+  if (!mobile && replay) query['duration'] = '4';
   return Uri.https('search.bilibili.com', '/all', query);
 }
 
@@ -221,8 +296,80 @@ Uri musicSearchLink(
 String musicDayText(List<MusicTrack> day) {
   final date = day.first.date;
   return [
-    '${date.year}年${date.month}月${date.day}日 歌回 · ${day.length} 首',
+    if (date != null)
+      '${date.year}年${date.month}月${date.day}日 歌回 · ${day.length} 首'
+    else
+      '歌回 · ${day.length} 首',
     for (final (index, song) in day.indexed)
       '${index + 1}. ${song.title} · ${song.members.join('、')}',
   ].join('\n');
+}
+
+/// Where a song is played from. The radio may offer several for one
+/// performance; the player tries them in this order unless one is chosen.
+enum MusicSourceKind {
+  studio('精修版'),
+  netease('网易云'),
+  bilibili('B 站'),
+  replay('录播');
+
+  const MusicSourceKind(this.label);
+  final String label;
+}
+
+/// One line of lyrics; [at] is where it starts in the audio being played,
+/// null for lyrics without times.
+class MusicLyricLine {
+  const MusicLyricLine(this.at, this.text);
+  final Duration? at;
+  final String text;
+}
+
+class MusicLyrics {
+  const MusicLyrics(this.lines);
+  final List<MusicLyricLine> lines;
+  bool get timed => lines.isNotEmpty && lines.first.at != null;
+
+  /// The line sung at [position], -1 before the first.
+  int indexAt(Duration position) {
+    if (!timed) return -1;
+    var index = -1;
+    for (final (i, line) in lines.indexed) {
+      if (line.at! > position) break;
+      index = i;
+    }
+    return index;
+  }
+}
+
+/// [text] as lines: LRC time tags give each line its start (several tags
+/// repeat a line), shifted by [shift]; text without tags is kept untimed.
+/// Blank lines and metadata tags are dropped.
+MusicLyrics parseLyrics(String text, {Duration shift = Duration.zero}) {
+  final tag = RegExp(r'\[(\d{1,3}):(\d{1,2}(?:\.\d{1,3})?)\]');
+  final timed = <MusicLyricLine>[];
+  final plain = <MusicLyricLine>[];
+  for (final raw in text.split(RegExp(r'\r?\n'))) {
+    final matches = tag.allMatches(raw).toList();
+    final words = raw.replaceAll(tag, '').trim();
+    if (matches.isEmpty) {
+      if (words.isNotEmpty && !RegExp(r'^\[[a-z]+:').hasMatch(words)) {
+        plain.add(MusicLyricLine(null, words));
+      }
+      continue;
+    }
+    if (words.isEmpty) continue;
+    for (final match in matches) {
+      final at = Duration(
+        milliseconds:
+            (int.parse(match.group(1)!) * 60000 +
+                    double.parse(match.group(2)!) * 1000)
+                .round(),
+      );
+      timed.add(MusicLyricLine(at + shift, words));
+    }
+  }
+  if (timed.isEmpty) return MusicLyrics(List.unmodifiable(plain));
+  timed.sort((a, b) => a.at!.compareTo(b.at!));
+  return MusicLyrics(List.unmodifiable(timed));
 }

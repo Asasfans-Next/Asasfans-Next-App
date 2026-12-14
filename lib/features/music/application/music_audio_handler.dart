@@ -73,6 +73,20 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   /// Changes whenever the songs in the queue change, for whoever keeps it.
   int queueRevision = 0;
 
+  /// The sources the current song can be played from, in the order tried.
+  List<MusicSourceKind> get sources => const [];
+
+  /// The source the current song is playing from.
+  MusicSourceKind? get source => null;
+
+  /// Plays the current song from [kind] instead, from the same point.
+  Future<void> useSource(MusicSourceKind kind) async {}
+
+  /// Where the playing audio's lyrics times come from: the lyrics source to
+  /// ask for and how far into that audio the song starts. Null when no
+  /// song is open.
+  ({String source, Duration start})? get lyricsTiming => null;
+
   /// When the sleep timer pauses playback, or, with [sleepAfterSong], the
   /// end of the current song. For this run only.
   DateTime? get sleepAt => _sleepAt;

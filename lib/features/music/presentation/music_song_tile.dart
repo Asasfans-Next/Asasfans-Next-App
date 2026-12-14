@@ -654,17 +654,18 @@ List<AppMenuEntry> _songMenuItems(
       onSelected: () =>
           unawaited(_openMusicSearchWith(links, toast, track, replay: true)),
     ),
-    AppMenuItem(
-      icon: AppIcons.daySchedule,
-      label: '看这天的日程',
-      onSelected: () {
-        final day = musicLocalDay(track.date);
-        visibleMonth.state = DateTime.utc(day.year, day.month);
-        selectedDay.state = day;
-        rootNavigator.popUntil((route) => route is! PopupRoute);
-        router?.go('/calendar');
-      },
-    ),
+    if (track.date case final date?)
+      AppMenuItem(
+        icon: AppIcons.daySchedule,
+        label: '看这天的日程',
+        onSelected: () {
+          final day = musicLocalDay(date);
+          visibleMonth.state = DateTime.utc(day.year, day.month);
+          selectedDay.state = day;
+          rootNavigator.popUntil((route) => route is! PopupRoute);
+          router?.go('/calendar');
+        },
+      ),
     if (progress != null)
       AppMenuItem(
         icon: AppIcons.close,

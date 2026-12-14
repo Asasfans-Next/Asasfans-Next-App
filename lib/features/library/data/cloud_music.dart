@@ -51,7 +51,9 @@ Map<String, Object?>? cloudSong(MusicTrack track) {
     for (final member in track.members.take(12))
       if (_clip(member, 32).isNotEmpty) _clip(member, 32),
   ];
+  final date = track.date;
   if (!RegExp(r'^[1-9]\d{0,15}$').hasMatch(track.id) ||
+      date == null ||
       title.isEmpty ||
       members.isEmpty) {
     return null;
@@ -62,7 +64,7 @@ Map<String, Object?>? cloudSong(MusicTrack track) {
     'title': title,
     'members': members,
     'date':
-        '${track.date.year.toString().padLeft(4, '0')}-${two(track.date.month)}-${two(track.date.day)}',
+        '${date.year.toString().padLeft(4, '0')}-${two(date.month)}-${two(date.day)}',
     'durationMs': track.duration.inMilliseconds.clamp(1, 86400000),
     'status': _clip(track.status, 40),
   };
