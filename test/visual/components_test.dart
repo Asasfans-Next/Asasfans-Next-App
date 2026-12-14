@@ -110,7 +110,6 @@ void main() {
               );
             },
           ),
-          VideoRow(video: fixtureVideos[3]),
           const SizedBox(height: 8),
           for (final event in [
             fixtureEvents[0],

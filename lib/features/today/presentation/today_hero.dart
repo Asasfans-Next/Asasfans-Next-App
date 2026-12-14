@@ -102,19 +102,38 @@ class TodayHero extends StatelessWidget {
                   alignment: AlignmentDirectional.bottomStart,
                   child: Theme(
                     data: dark,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: RootHeading(title: title, subtitle: subtitle),
-                        ),
-                        if (item case final item?)
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(start: 12),
-                            child: _Credit(name: item.authorName),
+                    // Large text puts the credit on a line of its own above
+                    // the date, which needs the whole width then.
+                    child: MediaQuery.textScalerOf(context).scale(14) > 19
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (item case final item?) ...[
+                                _Credit(name: item.authorName),
+                                const SizedBox(height: 8),
+                              ],
+                              RootHeading(title: title, subtitle: subtitle),
+                            ],
+                          )
+                        : Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Expanded(
+                                child: RootHeading(
+                                  title: title,
+                                  subtitle: subtitle,
+                                ),
+                              ),
+                              if (item case final item?)
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    start: 12,
+                                  ),
+                                  child: _Credit(name: item.authorName),
+                                ),
+                            ],
                           ),
-                      ],
-                    ),
                   ),
                 ),
               ),

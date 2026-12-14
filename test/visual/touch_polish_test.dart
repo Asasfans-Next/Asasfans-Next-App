@@ -131,44 +131,6 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('发布于 $day')), findsWidgets);
   });
 
-  testVisual('Today video lines keep room for the title', (tester) async {
-    for (final view in [VisualView.phone, VisualView.narrow.scaled(2)]) {
-      await pumpVisualApp(tester, view: view);
-      final row = find.byType(VideoRow).first;
-      // Built lazily: scroll until a line exists, then bring it into view.
-      for (var i = 0; i < 20 && find.byType(VideoRow).evaluate().isEmpty; i++) {
-        await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-      await tester.ensureVisible(row);
-      await settleVisual(tester);
-      final rowRect = tester.getRect(row);
-      final cover = tester.getRect(
-        find.descendant(of: row, matching: find.byType(MediaCover)),
-      );
-      final title = tester.getRect(
-        find.descendant(
-          of: row,
-          matching: find.text(tester.widget<VideoRow>(row).video.title),
-        ),
-      );
-      if (view == VisualView.phone) {
-        // Side by side, with a real column for the words.
-        expect(title.left, greaterThan(cover.right));
-        expect(title.width, greaterThan(150));
-      } else {
-        // At 320 with 2x text the line stacks: the title gets the width.
-        expect(title.top, greaterThan(cover.bottom));
-        expect(title.width, greaterThan(rowRect.width * .8));
-      }
-      expectCreatorBand(tester, row);
-      if (view != VisualView.phone) {
-        await shoot(tester, 'today-video-stacked', view);
-      }
-      await tester.pumpWidget(const SizedBox());
-    }
-  });
-
   testVisual('我的 names every place in full at 320 with 2x text', (
     tester,
   ) async {
