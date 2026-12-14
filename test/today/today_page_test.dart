@@ -14,8 +14,8 @@ import 'package:asasfans_next/features/content/domain/dynamic_repository.dart';
 import 'package:asasfans_next/features/content/domain/fanart_repository.dart';
 import 'package:asasfans_next/features/content/presentation/video_card.dart';
 import 'package:asasfans_next/features/content/presentation/fanart_card.dart';
-import 'package:asasfans_next/features/music/application/music_providers.dart';
-import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
+import 'package:asasfans_next/features/music/application/music_browse.dart';
+import 'package:asasfans_next/features/music/data/asfm_api.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/features/today/application/today_providers.dart';
 import 'package:asasfans_next/features/today/presentation/today_page.dart';
@@ -104,7 +104,7 @@ Widget _host(
   Future<List<FanartItem>> Function()? fanartLoader,
   Future<List<CommunityVideo>> Function()? clipsLoader,
   Future<List<DynamicPost>> Function()? historyLoader,
-  Future<MusicCatalog> Function()? musicLoader,
+  Future<List<FmSession>> Function()? musicLoader,
   double scale = 1,
   AppPreferences preferences = const AppPreferences(),
 }) {
@@ -136,10 +136,7 @@ Widget _host(
       onThisDayProvider.overrideWith(
         (ref) async => historyLoader == null ? [] : await historyLoader(),
       ),
-      musicCatalogProvider.overrideWith(
-        (ref) async =>
-            musicLoader == null ? const MusicCatalog([]) : await musicLoader(),
-      ),
+      asfmApiProvider.overrideWithValue(FixtureRadio(load: musicLoader)),
     ],
     child: MaterialApp.router(
       routerConfig: router,
@@ -222,16 +219,18 @@ void main() {
         _host(
           calendar,
           fanartLoader: () async => [_fanart, _videoWork],
-          musicLoader: () async => MusicCatalog([
-            MusicTrack(
-              id: '1001',
-              date: DateTime(2026, 9, 21),
-              title: '小幸运歌回',
-              members: const ['嘉然'],
-              duration: const Duration(minutes: 4),
-              status: '完整',
-            ),
-          ]),
+          musicLoader: () async => [
+            fixtureSession('latest', [
+              MusicTrack(
+                id: '1001',
+                date: DateTime(2026, 9, 21),
+                title: '小幸运歌回',
+                members: const ['嘉然'],
+                duration: const Duration(minutes: 4),
+                status: '完整',
+              ),
+            ]),
+          ],
         ),
       );
       await tester.pumpAndSettle();
@@ -655,7 +654,7 @@ void main() {
     final fanartCompleter = Completer<List<FanartItem>>();
     final clipsCompleter = Completer<List<CommunityVideo>>();
     final historyCompleter = Completer<List<DynamicPost>>();
-    final musicCompleter = Completer<MusicCatalog>();
+    final musicCompleter = Completer<List<FmSession>>();
 
     await tester.pumpWidget(
       ProviderScope(
@@ -672,7 +671,9 @@ void main() {
           todayFanartProvider.overrideWith((ref) => fanartCompleter.future),
           todayClipsProvider.overrideWith((ref) => clipsCompleter.future),
           onThisDayProvider.overrideWith((ref) => historyCompleter.future),
-          musicCatalogProvider.overrideWith((ref) => musicCompleter.future),
+          asfmApiProvider.overrideWithValue(
+            FixtureRadio(load: () => musicCompleter.future),
+          ),
         ],
         child: const MaterialApp(home: TodayPage()),
       ),
@@ -760,9 +761,11 @@ void main() {
           },
           musicLoader: () async {
             if (offline) throw const ApiFailure(ApiFailureKind.offline);
-            return MusicCatalog([
-              song('100$round', round == 1 ? '小幸运歌回' : '刷新后新歌'),
-            ]);
+            return [
+              fixtureSession('latest', [
+                song('100$round', round == 1 ? '小幸运歌回' : '刷新后新歌'),
+              ]),
+            ];
           },
         ),
       );

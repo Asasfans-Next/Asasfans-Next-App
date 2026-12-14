@@ -34,6 +34,8 @@ import '../../content/presentation/fanart_detail_page.dart';
 import '../../handoff/domain/return_context.dart';
 import '../../library/presentation/library_pages.dart';
 import '../../music/application/music_providers.dart';
+import '../../music/data/asfm_api.dart';
+import '../../music/domain/music_track.dart';
 import '../../music/presentation/music_widgets.dart';
 import '../../novels/application/novel_providers.dart';
 import '../../novels/domain/novel_repository.dart';
@@ -78,16 +80,12 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
         searchDynamicsProvider(keyword),
         searchNovelsProvider(keyword),
         searchEventsProvider(keyword),
+        searchSongsProvider(keyword),
       ]) {
         // Only a group already read: reading one would start its search.
         if (ref.exists(provider) && ref.read(provider).hasError) {
           ref.invalidate(provider);
         }
-      }
-      // 歌回 reads the song list; its retry reads that again too.
-      if (ref.exists(musicCatalogProvider) &&
-          ref.read(musicCatalogProvider).hasError) {
-        ref.invalidate(musicCatalogProvider);
       }
     }
     _field.text = keyword;
@@ -124,6 +122,10 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
   @override
   Widget build(BuildContext context) {
     final recent = ref.watch(recentSearchesProvider);
+    // Keep this page of songs while the group scrolls out of view.
+    final songs = _keyword.isEmpty
+        ? null
+        : ref.watch(searchSongsProvider(_keyword));
     final width = MediaQuery.sizeOf(context).width;
     final wide = width >= AppTokens.expanded;
     final gutter = AppTokens.gutter(width);
@@ -193,7 +195,7 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
                               _FanartResults(keyword: _keyword),
                               _DynamicResults(keyword: _keyword),
                               _NovelResults(keyword: _keyword),
-                              _SongResults(keyword: _keyword),
+                              _SongResults(keyword: _keyword, songs: songs!),
                               _EventResults(keyword: _keyword),
                             ],
                           ],
@@ -550,12 +552,12 @@ class _NovelResults extends ConsumerWidget {
 }
 
 class _SongResults extends ConsumerWidget {
-  const _SongResults({required this.keyword});
+  const _SongResults({required this.keyword, required this.songs});
+  final AsyncValue<FmPage<MusicTrack>> songs;
   final String keyword;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final songs = ref.watch(searchSongsProvider(keyword));
     final currentId = ref.watch(
       musicAudioHandlerProvider.select((h) => h.current?.id),
     );
@@ -563,23 +565,21 @@ class _SongResults extends ConsumerWidget {
       title: '歌回',
       value: songs,
       loading: const AppLoading.list(itemCount: 3),
-      count: songs.valueOrNull?.length,
-      onRetry: () => ref.invalidate(musicCatalogProvider),
+      count: songs.valueOrNull?.total,
+      onRetry: () => ref.invalidate(searchSongsProvider(keyword)),
       onAll: () {
         ref.read(musicKeywordRequestProvider.notifier).state = keyword;
         context.go('/music');
       },
       builder: () {
-        final tracks = songs.requireValue;
+        final tracks = songs.requireValue.items;
         if (tracks.isEmpty) return const _Nothing();
-        final shown = tracks.take(5).toList();
         return musicSongGroup([
-          for (final (index, track) in shown.indexed)
+          for (final (index, track) in tracks.indexed)
             MusicSongTile(
               track: track,
               keyword: keyword,
               selected: track.id == currentId,
-              // On through every match, as the music page plays.
               onPlay: () => unawaited(
                 ref
                     .read(musicAudioHandlerProvider)

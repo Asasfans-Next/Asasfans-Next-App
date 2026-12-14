@@ -1,4 +1,4 @@
-import '../../music/application/music_providers.dart';
+import '../../music/application/music_browse.dart';
 import '../../../core/network/api_failure.dart';
 import '../../rules/application/feed_visibility.dart';
 import '../../rules/application/rules_providers.dart';
@@ -128,11 +128,13 @@ final todayScheduleRefreshErrorProvider = StateProvider.autoDispose<Object?>((
   return null;
 });
 
-/// Error from the latest Today music refresh when the catalogue repository
-/// fell back to its cached copy with a warning instead of throwing.
-final todayMusicRefreshErrorProvider = StateProvider.autoDispose<Object?>(
-  (ref) => null,
-);
+String _monthDay(DateTime day) => day.toIso8601String().substring(5, 10);
+
+final todayMusicHistoryProvider = Provider.autoDispose((ref) {
+  ref.keepAlive();
+  final day = ref.watch(localDateProvider);
+  return ref.watch(musicOnThisDayProvider(_monthDay(day)));
+});
 
 Future<void> _refreshTodayCalendar(
   Ref ref,
@@ -177,24 +179,6 @@ Future<void> _refreshTodayCalendar(
   }
 }
 
-Future<void> _refreshTodayMusic(
-  Ref ref, {
-  required bool Function() isDisposed,
-}) async {
-  if (!isDisposed()) {
-    ref.read(todayMusicRefreshErrorProvider.notifier).state = null;
-  }
-  try {
-    final catalog = await ref.refresh(musicCatalogProvider.future);
-    if (!isDisposed() && catalog.warning != null) {
-      ref.read(todayMusicRefreshErrorProvider.notifier).state =
-          const ApiFailure(ApiFailureKind.offline);
-    }
-  } catch (_) {
-    // The owning AsyncValue keeps its previous catalogue and error.
-  }
-}
-
 /// Each module owns its error state. A failed source must not prevent refresh
 /// of the other modules or surface several page-level snackbars at once.
 final refreshTodayProvider = Provider<Future<void> Function(bool)>((ref) {
@@ -224,10 +208,10 @@ final refreshTodayProvider = Provider<Future<void> Function(bool)>((ref) {
             isDisposed: isDisposed,
           ),
         ),
-      // The song list is large and changes about weekly: only a pull or
-      // the refresh button asks for it again, not a return to the app.
-      if (forceCalendar && settings.shows(HomeSection.music))
-        _settle(_refreshTodayMusic(ref, isDisposed: isDisposed)),
+      if (forceCalendar && settings.shows(HomeSection.music)) ...[
+        _settle(ref.refresh(musicLatestSessionProvider.future)),
+        _settle(ref.refresh(musicOnThisDayProvider(_monthDay(day)).future)),
+      ],
     ]);
   };
 });
@@ -258,10 +242,8 @@ final retryFailedTodayProvider = Provider<Future<void> Function()>((ref) {
         settings.shows(HomeSection.calendar) &&
         (ref.read(todayScheduleProvider).hasError ||
             ref.read(todayScheduleRefreshErrorProvider) != null);
-    final retryMusic =
-        settings.shows(HomeSection.music) &&
-        (ref.read(musicCatalogProvider).hasError ||
-            ref.read(todayMusicRefreshErrorProvider) != null);
+    final music = settings.shows(HomeSection.music);
+    final history = musicOnThisDayProvider(_monthDay(day));
 
     await Future.wait([
       if (retryFanart) _settle(ref.refresh(todayFanartProvider.future)),
@@ -276,7 +258,10 @@ final retryFailedTodayProvider = Provider<Future<void> Function()>((ref) {
             isDisposed: isDisposed,
           ),
         ),
-      if (retryMusic) _settle(_refreshTodayMusic(ref, isDisposed: isDisposed)),
+      if (music && ref.read(musicLatestSessionProvider).hasError)
+        _settle(ref.refresh(musicLatestSessionProvider.future)),
+      if (music && ref.read(history).hasError)
+        _settle(ref.refresh(history.future)),
     ]);
   };
 });
