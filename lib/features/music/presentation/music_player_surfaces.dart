@@ -138,9 +138,9 @@ class _CoverArt extends StatelessWidget {
   );
 }
 
-/// The sliders' look: a thin track and a thumb that grows while held.
-/// [reach] is the height a finger can land on; the track starts half of it
-/// in from each end.
+/// The sliders' look: a thin track and a thumb that grows while held, in the
+/// brand magenta like the play button beside them. [reach] is the height a
+/// finger can land on; the track starts half of it in from each end.
 SliderThemeData _sliderLook(
   BuildContext context, {
   required double reach,
@@ -148,6 +148,8 @@ SliderThemeData _sliderLook(
   EdgeInsets? padding,
 }) => SliderTheme.of(context).copyWith(
   trackHeight: 4,
+  activeTrackColor: AppTheme.brand,
+  thumbColor: AppTheme.brand,
   padding: padding,
   trackShape: const _ThinTrack(),
   thumbShape: const _GrowingThumb(),
