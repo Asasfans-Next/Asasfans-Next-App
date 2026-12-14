@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -25,28 +24,43 @@ import '../../../shared/widgets/keyword_marks.dart';
 import '../../calendar/application/calendar_providers.dart';
 import '../../library/application/library_providers.dart';
 import '../../library/presentation/library_common.dart';
+import '../application/music_audio_handler.dart';
+import '../application/music_browse.dart';
 import '../application/music_downloads.dart';
 import '../application/music_providers.dart';
+import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
+import 'music_browse_views.dart';
 import 'music_cover.dart';
 import 'music_playlist_pages.dart';
+
+Future<void> _openExternalLink(
+  ExternalLinkService links,
+  AppToastCallback toast,
+  Uri link,
+  String failureMessage,
+) async {
+  final opened = await links.open(link);
+  if (!opened) {
+    toast(failureMessage);
+  }
+}
 
 Future<void> _openMusicSearchWith(
   ExternalLinkService links,
   AppToastCallback toast,
   MusicTrack track, {
   required bool replay,
-}) async {
-  final link = musicSearchLink(
+}) => _openExternalLink(
+  links,
+  toast,
+  musicSearchLink(
     track,
     replay: replay,
     mobile: Platform.isAndroid || Platform.isIOS,
-  );
-  final opened = await links.open(link);
-  if (!opened) {
-    toast('暂时无法打开 B 站搜索');
-  }
-}
+  ),
+  '暂时无法打开 B 站搜索',
+);
 
 Future<void> openMusicSearch(
   BuildContext context,
@@ -60,27 +74,24 @@ Future<void> openMusicSearch(
   replay: replay,
 );
 
-/// The studio the catalogue comes from; [compact] is its icon alone, for a
+/// The radio the catalogue comes from; [compact] is its icon alone, for a
 /// phone's title row.
 class MusicStudioButton extends ConsumerWidget {
   const MusicStudioButton({super.key, this.compact = false});
   final bool compact;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    Future<void> open() async {
-      final toast = captureAppToast(context);
-      final opened = await ref
-          .read(externalLinkServiceProvider)
-          .open(Uri.https('studio.asoul.us.kg'));
-      if (!opened) {
-        toast('暂时无法打开录音棚');
-      }
-    }
+    Future<void> open() => _openExternalLink(
+      ref.read(externalLinkServiceProvider),
+      captureAppToast(context),
+      asfmWebPage,
+      '暂时无法打开电台',
+    );
 
     const icon = Icon(AppIcons.externalLink, size: 18);
     return compact
         ? AppGlassButton.icon(
-            tooltip: '打开录音棚',
+            tooltip: '打开电台',
             size: AppPageBar.floatingGroupHeight,
             onPressed: open,
             icon: icon,
@@ -89,7 +100,7 @@ class MusicStudioButton extends ConsumerWidget {
             size: AppPageBar.floatingGroupHeight,
             onPressed: open,
             icon: icon,
-            label: const Text('录音棚'),
+            label: const Text('电台'),
           );
   }
 }
@@ -105,7 +116,6 @@ Future<void> _downloadMusicWith(
   }
 }
 
-/// The heart beside a song: kept songs are listed under 收藏的歌.
 /// Saves [track] on this device, saying so when it fails.
 Future<void> downloadMusic(
   BuildContext context,
@@ -176,6 +186,7 @@ class MusicDownloadButton extends ConsumerWidget {
   }
 }
 
+/// The heart beside a song: kept songs are listed under 收藏的歌.
 class MusicFavoriteButton extends ConsumerWidget {
   const MusicFavoriteButton({super.key, required this.track});
   final MusicTrack track;
@@ -204,12 +215,18 @@ class MusicFavoriteButton extends ConsumerWidget {
   }
 }
 
-/// A song as a row: its cover in its singers' colours, the title and who
-/// sang it, and on a wide row the day and the length in columns of their
-/// own, then the heart and the menu button. A tap anywhere plays from it;
-/// the cover of the song that is on pauses and resumes it. A long press or
-/// a right click opens its menu. Rows sit in one card with hairlines
-/// between them: [musicSongGroup], or [musicSongDivided] in a lazy list.
+/// Version tag shown on a song row when it is not a plain live performance.
+String _specialVersionLabel(MusicTrack track) => switch (track.versionType) {
+  'live_clip' || 'live_replay' || null || '' => '',
+  _ => track.versionLabel,
+};
+
+/// A song as a row: its cover, the title and who sang it, and on a wide row
+/// the day and the length in columns of their own, then the heart and the
+/// menu button. A tap anywhere plays from it; the cover of the song that is
+/// on pauses and resumes it. A long press or a right click opens its menu.
+/// Rows sit in one card with hairlines between them: [musicSongGroup], or
+/// [musicSongDivided] in a lazy list.
 class MusicSongTile extends ConsumerWidget {
   const MusicSongTile({
     super.key,
@@ -244,13 +261,66 @@ class MusicSongTile extends ConsumerWidget {
     final saved = ref.watch(
       musicDownloadsProvider.select((d) => d.of(track.id) != null),
     );
-    void openMenu(Offset position) => unawaited(
-      showAppContextMenu(
+    Future<void> openMenu(Offset position) async {
+      // Capture every dependency before awaiting so menu actions keep working
+      // even if this row unmounts while the menu is open.
+      final container = ProviderScope.containerOf(context, listen: false);
+      final moreMembers = ref.read(musicMoreMembersProvider);
+      final handler = ref.read(musicAudioHandlerProvider);
+      final links = ref.read(externalLinkServiceProvider);
+      final downloads = ref.read(musicDownloadsProvider);
+      final api = ref.read(asfmApiProvider);
+      final visibleMonth = ref.read(visibleMonthProvider.notifier);
+      final selectedDay = ref.read(selectedCalendarDayProvider.notifier);
+      final rootNavigator = Navigator.of(context, rootNavigator: true);
+      final router = GoRouter.maybeOf(context);
+      final toast = captureAppToast(context);
+
+      FmPerformance? current = api.seen(track.id);
+      if (current == null) {
+        final asyncCurrent = ref.read(musicCurrentProvider(track.id));
+        if (asyncCurrent.hasValue) {
+          current = asyncCurrent.valueOrNull;
+        } else if (!asyncCurrent.hasError) {
+          try {
+            current = await ref
+                .read(musicCurrentProvider(track.id).future)
+                .timeout(const Duration(seconds: 2));
+          } on Object {
+            current = null;
+          }
+        }
+      }
+
+      final progress = downloads.progressOf(track.id);
+      final isSaved = downloads.of(track.id) != null;
+      final canDownload =
+          progress != null ||
+          isSaved ||
+          await downloads.canDownload(track).catchError((Object _) => false);
+
+      if (!context.mounted) return;
+      await showAppContextMenu(
         context,
         position: position,
-        items: _songMenuItems(context, ref, track),
-      ),
-    );
+        items: _songMenuItems(
+          context: context,
+          container: container,
+          track: track,
+          current: current,
+          canDownload: canDownload,
+          moreMembers: moreMembers,
+          handler: handler,
+          links: links,
+          downloads: downloads,
+          visibleMonth: visibleMonth,
+          selectedDay: selectedDay,
+          rootNavigator: rootNavigator,
+          router: router,
+          toast: toast,
+        ),
+      );
+    }
 
     final windowWidth = MediaQuery.sizeOf(context).width;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
@@ -271,9 +341,15 @@ class MusicSongTile extends ConsumerWidget {
       color: colors.onSurfaceVariant,
       fontFeatures: AppTheme.tabular,
     );
-    final when = [
-      if (!columns) track.dateLabel,
-      if (track.isLive) 'Live',
+    final singers = track.singers;
+    final date = track.dateLabel;
+    final version = _specialVersionLabel(track);
+    final duration = track.duration > Duration.zero
+        ? musicDuration(track.duration)
+        : '';
+    final tail = [
+      if (!columns && date.isNotEmpty) date,
+      if (version.isNotEmpty) version,
     ].join(' · ');
     final columnStyle = theme.textTheme.bodyMedium?.copyWith(
       color: colors.onSurfaceVariant,
@@ -284,49 +360,54 @@ class MusicSongTile extends ConsumerWidget {
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                track.singers,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: detailStyle,
-              ),
-              const SizedBox(height: 1),
-              Wrap(
-                spacing: 8,
-                runSpacing: 1,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (saved) ...[
-                        Icon(
-                          AppIcons.downloaded,
-                          size: 14,
-                          color: colors.primary,
-                          semanticLabel: '已下载',
-                        ),
-                        const SizedBox(width: 3),
-                      ],
-                      Flexible(
-                        child: Text(
-                          track.dateLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: detailStyle,
-                        ),
+              if (singers.isNotEmpty)
+                Text(
+                  singers,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: detailStyle,
+                ),
+              if (saved ||
+                  date.isNotEmpty ||
+                  duration.isNotEmpty ||
+                  version.isNotEmpty) ...[
+                if (singers.isNotEmpty) const SizedBox(height: 1),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 1,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (saved || date.isNotEmpty)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (saved) ...[
+                            Icon(
+                              AppIcons.downloaded,
+                              size: 14,
+                              color: colors.primary,
+                              semanticLabel: '已下载',
+                            ),
+                            if (date.isNotEmpty) const SizedBox(width: 3),
+                          ],
+                          if (date.isNotEmpty)
+                            Flexible(
+                              child: Text(
+                                date,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: detailStyle,
+                              ),
+                            ),
+                        ],
                       ),
-                    ],
-                  ),
-                  Text(
-                    musicDuration(track.duration),
-                    maxLines: 1,
-                    style: detailStyle,
-                  ),
-                  if (track.isLive)
-                    Text('Live', maxLines: 1, style: detailStyle),
-                ],
-              ),
+                    if (duration.isNotEmpty)
+                      Text(duration, maxLines: 1, style: detailStyle),
+                    if (version.isNotEmpty)
+                      Text(version, maxLines: 1, style: detailStyle),
+                  ],
+                ),
+              ],
             ],
           )
         : Row(
@@ -340,29 +421,42 @@ class MusicSongTile extends ConsumerWidget {
                 ),
                 const SizedBox(width: 3),
               ],
-              Flexible(
-                child: Text(
-                  track.singers,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  // As wide as what is shown, with no gap before the day once
-                  // it is cut.
-                  textWidthBasis: TextWidthBasis.longestLine,
-                  style: detailStyle,
-                ),
-              ),
-              if (when.isNotEmpty)
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: math.max(80.0, (effectiveSpan - 164.0) * .75),
-                  ),
+              if (singers.isNotEmpty)
+                Flexible(
                   child: Text(
-                    ' · $when',
+                    singers,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    // As wide as what is shown, with no gap before the day once
+                    // it is cut.
+                    textWidthBasis: TextWidthBasis.longestLine,
                     style: detailStyle,
                   ),
                 ),
+              if (tail.isNotEmpty)
+                singers.isEmpty
+                    ? Flexible(
+                        child: Text(
+                          tail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: detailStyle,
+                        ),
+                      )
+                    : ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: math.max(
+                            80.0,
+                            (effectiveSpan - 164.0) * .75,
+                          ),
+                        ),
+                        child: Text(
+                          ' · $tail',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: detailStyle,
+                        ),
+                      ),
             ],
           );
 
@@ -371,8 +465,8 @@ class MusicSongTile extends ConsumerWidget {
       padding: const EdgeInsets.all(4),
       child: AppPressable(
         onTap: onPlay,
-        onLongPressAt: openMenu,
-        onSecondaryTapAt: openMenu,
+        onLongPressAt: (position) => unawaited(openMenu(position)),
+        onSecondaryTapAt: (position) => unawaited(openMenu(position)),
         radius: AppTokens.controlRadius,
         pressScale: 0.985,
         child: DecoratedBox(
@@ -415,16 +509,12 @@ class MusicSongTile extends ConsumerWidget {
                   const SizedBox(width: 16),
                   SizedBox(
                     width: dateColumnWidth,
-                    child: Text(
-                      track.dateLabel,
-                      maxLines: 1,
-                      style: columnStyle,
-                    ),
+                    child: Text(date, maxLines: 1, style: columnStyle),
                   ),
                   SizedBox(
                     width: durationColumnWidth,
                     child: Text(
-                      musicDuration(track.duration),
+                      duration,
                       maxLines: 1,
                       textAlign: TextAlign.end,
                       style: columnStyle,
@@ -440,8 +530,10 @@ class MusicSongTile extends ConsumerWidget {
                       tooltip: '歌曲操作',
                       onPressed: () {
                         final box = button.findRenderObject()! as RenderBox;
-                        openMenu(
-                          box.localToGlobal(box.size.bottomLeft(Offset.zero)),
+                        unawaited(
+                          openMenu(
+                            box.localToGlobal(box.size.bottomLeft(Offset.zero)),
+                          ),
                         );
                       },
                       icon: Icon(AppIcons.more, color: colors.onSurfaceVariant),
@@ -518,6 +610,9 @@ class _SongCover extends ConsumerWidget {
     if (!selected) {
       return MusicCoverButton(
         members: track.members,
+        cover: track.cover,
+        frame: track.frame,
+        trackId: track.id,
         label: '播放',
         onTap: onPlay,
       );
@@ -529,6 +624,9 @@ class _SongCover extends ConsumerWidget {
     final handler = ref.read(musicAudioHandlerProvider);
     return MusicCoverButton(
       members: track.members,
+      cover: track.cover,
+      frame: track.frame,
+      trackId: track.id,
       label: playing ? '暂停' : '继续播放',
       mark: playing ? AppIcons.pause : AppIcons.play,
       loading: loading,
@@ -537,38 +635,31 @@ class _SongCover extends ConsumerWidget {
   }
 }
 
-/// Captures every dependency up front so menu actions run safely after the
-/// menu closes, even if the originating song row has unmounted.
-List<AppMenuEntry> _songMenuItems(
-  BuildContext context,
-  WidgetRef ref,
-  MusicTrack track,
-) {
-  final moreMembers = ref.read(musicMoreMembersProvider);
-  // A song kept while 更多成员 was open: its day stays hidden with them,
+/// Builds song menu items from already-captured dependencies so actions run
+/// safely after the menu closes, even if the originating row has unmounted.
+List<AppMenuEntry> _songMenuItems({
+  required BuildContext context,
+  required ProviderContainer container,
+  required MusicTrack track,
+  required FmPerformance? current,
+  required bool canDownload,
+  required bool moreMembers,
+  required MusicAudioHandler handler,
+  required ExternalLinkService links,
+  required MusicDownloads downloads,
+  required StateController<DateTime> visibleMonth,
+  required StateController<DateTime?> selectedDay,
+  required NavigatorState rootNavigator,
+  required GoRouter? router,
+  required AppToastCallback toast,
+}) {
+  // A song kept while 更多成员 was open: its session stays hidden with them,
   // as the music page hides it.
   final hidden = track.hasMoreMembers && !moreMembers;
-  final handler = ref.read(musicAudioHandlerProvider);
-  final links = ref.read(externalLinkServiceProvider);
-  final downloads = ref.read(musicDownloadsProvider);
-  final visibleMonth = ref.read(visibleMonthProvider.notifier);
-  final selectedDay = ref.read(selectedCalendarDayProvider.notifier);
-  final rootNavigator = Navigator.of(context, rootNavigator: true);
-  final router = GoRouter.maybeOf(context);
-  final toast = captureAppToast(context);
-  final catalogTracks = ref.read(musicCatalogProvider).valueOrNull?.tracks;
-  final versions = ref.read(musicVersionsProvider(track.title));
-
-  // The songs of [track]'s day in catalogue order, as far as they show;
-  // a kept song the catalogue no longer lists still has itself.
-  List<MusicTrack> dayTracks() {
-    final day = [
-      for (final song in catalogTracks ?? <MusicTrack>[track])
-        if (song.date == track.date && (moreMembers || !song.hasMoreMembers))
-          song,
-    ];
-    return day.isEmpty ? [track] : day;
-  }
+  final workId = track.workId ?? current?.workId;
+  final sessionId = track.sessionId ?? current?.sessionId;
+  final replayLink = current?.replayLink;
+  final videoLink = current?.videoLink;
 
   BuildContext? liveContext() {
     if (context.mounted) return context;
@@ -588,6 +679,22 @@ List<AppMenuEntry> _songMenuItems(
       onSelected: () =>
           unawaited(_openMusicSearchWith(links, toast, track, replay: false)),
     ),
+    if (replayLink != null)
+      AppMenuItem(
+        icon: AppIcons.recordings,
+        label: '看录播',
+        onSelected: () => unawaited(
+          _openExternalLink(links, toast, replayLink, '暂时无法打开 B 站录播'),
+        ),
+      ),
+    if (videoLink != null)
+      AppMenuItem(
+        icon: AppIcons.watchExternal,
+        label: '看视频',
+        onSelected: () => unawaited(
+          _openExternalLink(links, toast, videoLink, '暂时无法打开 B 站视频'),
+        ),
+      ),
     AppMenuItem(
       icon: AppIcons.playNext,
       label: '下一首播放',
@@ -608,52 +715,51 @@ List<AppMenuEntry> _songMenuItems(
         }
       },
     ),
-    AppMenuItem(
-      icon: AppIcons.playDay,
-      label: '播放这天',
-      enabled: !hidden,
-      onSelected: hidden
-          ? null
-          : () {
-              final day = dayTracks();
-              unawaited(
-                handler.playTracks(day, start: math.max(0, day.indexOf(track))),
-              );
-            },
-    ),
-    AppMenuItem(
-      icon: AppIcons.copyList,
-      label: '复制这天的曲目',
-      enabled: !hidden,
-      onSelected: hidden
-          ? null
-          : () => unawaited(() async {
-              await Clipboard.setData(
-                ClipboardData(text: musicDayText(dayTracks())),
-              );
-              toast('已复制这天的曲目');
-            }()),
-    ),
-    if (versions.length >= 2)
+    if (workId != null)
       AppMenuItem(
-        icon: AppIcons.queue,
-        label: '播放所有版本 · ${versions.length} 首',
-        onSelected: () => unawaited(
-          handler.playTracks(
-            versions,
-            start: math.max(
-              0,
-              versions.indexWhere((song) => song.id == track.id),
-            ),
-          ),
-        ),
+        icon: AppIcons.music,
+        label: '查看作品',
+        onSelected: () {
+          rootNavigator.popUntil((route) => route is! PopupRoute);
+          unawaited(router?.push(musicWorkPath(workId)));
+        },
       ),
-    AppMenuItem(
-      icon: AppIcons.recordings,
-      label: '搜这天的录播',
-      onSelected: () =>
-          unawaited(_openMusicSearchWith(links, toast, track, replay: true)),
-    ),
+    if (sessionId != null) ...[
+      AppMenuItem(
+        icon: AppIcons.bilibiliChannel,
+        label: '这场直播',
+        onSelected: () {
+          rootNavigator.popUntil((route) => route is! PopupRoute);
+          unawaited(router?.push(musicSessionPath(sessionId)));
+        },
+      ),
+      AppMenuItem(
+        icon: AppIcons.playDay,
+        label: '播放这天',
+        enabled: !hidden,
+        onSelected: hidden
+            ? null
+            : () => unawaited(() async {
+                try {
+                  final session = await container.read(
+                    musicSessionProvider(sessionId).future,
+                  );
+                  final visible = musicVisible(
+                    [for (final p in session.performances) p.track],
+                    more: moreMembers,
+                  );
+                  final day = visible.isEmpty ? [track] : visible;
+                  final start = math.max(
+                    0,
+                    day.indexWhere((song) => song.id == track.id),
+                  );
+                  await handler.playTracks(day, start: start);
+                } on Object {
+                  toast('暂时无法读取这场歌回');
+                }
+              }()),
+      ),
+    ],
     if (track.date case final date?)
       AppMenuItem(
         icon: AppIcons.daySchedule,
@@ -672,7 +778,7 @@ List<AppMenuEntry> _songMenuItems(
         label: '取消下载 ${(progress * 100).round()}%',
         onSelected: () => downloads.cancel(track.id),
       )
-    else
+    else if (saved || canDownload)
       AppMenuItem(
         icon: saved ? AppIcons.delete : AppIcons.download,
         label: saved ? '删除下载' : '下载到本机',

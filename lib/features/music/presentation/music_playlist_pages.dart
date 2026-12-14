@@ -44,18 +44,24 @@ Future<String?> createMusicPlaylist(
   return id;
 }
 
-/// A playlist's cover: its first song's colours, or the plain one while
+/// A playlist's cover: its first song's cover, or the plain one while
 /// empty.
 class _PlaylistCover extends StatelessWidget {
   const _PlaylistCover({required this.playlist, required this.size});
   final MusicPlaylist playlist;
   final double size;
   @override
-  Widget build(BuildContext context) => MusicCover(
-    members: playlist.first?.members ?? const [],
-    size: size,
-    radius: AppTokens.smallRadius,
-  );
+  Widget build(BuildContext context) {
+    final first = playlist.first;
+    return MusicCover(
+      members: first?.members ?? const [],
+      cover: first?.cover,
+      frame: first?.frame,
+      trackId: first?.id,
+      size: size,
+      radius: AppTokens.smallRadius,
+    );
+  }
 }
 
 class _PlaylistRow extends StatelessWidget {
@@ -496,6 +502,9 @@ class _ArrangeRow extends StatelessWidget {
           children: [
             MusicCover(
               members: track.members,
+              cover: track.cover,
+              frame: track.frame,
+              trackId: track.id,
               size: 40,
               radius: AppTokens.smallRadius,
             ),
@@ -515,7 +524,10 @@ class _ArrangeRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 1),
                   Text(
-                    '${track.singers} · ${track.dateLabel}',
+                    [
+                      if (track.singers.isNotEmpty) track.singers,
+                      if (track.dateLabel.isNotEmpty) track.dateLabel,
+                    ].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(

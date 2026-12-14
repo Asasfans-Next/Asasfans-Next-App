@@ -1,3 +1,4 @@
+import 'package:asasfans_next/features/music/application/music_browse.dart';
 import 'package:asasfans_next/features/music/application/music_providers.dart';
 import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
 import 'dart:async';
@@ -409,6 +410,7 @@ List<Override> visualOverrides({
   novelRepositoryProvider.overrideWithValue(FixtureNovels()),
   calendarRepositoryProvider.overrideWithValue(FixtureCalendar()),
   musicCatalogProvider.overrideWith((ref) async => MusicCatalog(fixtureSongs)),
+  asfmApiProvider.overrideWithValue(FixtureAsfmApi()),
   ...extra,
 ];
 

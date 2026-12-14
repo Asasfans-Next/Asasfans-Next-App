@@ -1,8 +1,9 @@
 import 'package:asasfans_next/features/content/application/content_providers.dart';
 import 'package:asasfans_next/features/library/application/library_providers.dart';
 import 'package:asasfans_next/features/music/application/music_audio_handler.dart';
+import 'package:asasfans_next/features/music/application/music_browse.dart';
 import 'package:asasfans_next/features/music/application/music_providers.dart';
-import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
+import 'package:asasfans_next/features/music/data/asfm_api.dart';
 import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/features/music/presentation/music_page.dart';
@@ -23,7 +24,96 @@ MusicTrack _song(int n) => MusicTrack(
   members: const ['嘉然', '乃琳'],
   duration: const Duration(minutes: 5),
   status: 'Live',
+  workId: 'w_$n',
+  sessionId: '2026-10-15:BV1test123456',
+  versionType: 'live_clip',
 );
+
+FmPerformance _perf(MusicTrack t) => FmPerformance(
+  id: t.id,
+  workId: t.workId ?? 'w_${t.id}',
+  sessionId: t.sessionId,
+  title: t.title,
+  canonicalTitle: t.title,
+  chineseTitle: null,
+  originalArtist: null,
+  language: '国语',
+  genre: '流行',
+  isOriginal: false,
+  date: t.date,
+  members: t.members,
+  graduated: t.hasMoreMembers,
+  duration: t.duration,
+  status: t.status,
+  versionType: t.versionType ?? 'live_clip',
+  studio: false,
+  neteaseId: t.id,
+  studioNeteaseId: null,
+  biliBvid: null,
+  biliPage: 1,
+  biliStart: Duration.zero,
+  biliEnd: null,
+  videoBvid: null,
+  neteaseStart: Duration.zero,
+  neteaseEnd: null,
+  replayBvid: null,
+  replayTitle: null,
+  cover: t.cover,
+  frame: t.frame,
+  hasAudio: true,
+  hasLyrics: false,
+  audioHealth: 1,
+  trackOrder: 1,
+  versions: 1,
+  anchors: const [],
+);
+
+class _FakeAsfmApi extends AsfmApi {
+  _FakeAsfmApi(this.items) : super(Dio());
+  final List<FmPerformance> items;
+
+  @override
+  Future<FmPage<FmPerformance>> songs(
+    MusicSongQuery query, {
+    String? cursor,
+    int limit = 40,
+  }) async => FmPage(items, items.length, null);
+
+  @override
+  Future<FmFacets> facets({required bool graduated}) async =>
+      FmFacets(items.length, const [(year: 2026, count: 3)], const {});
+
+  @override
+  Future<FmPage<FmSession>> sessions(
+    MusicSessionQuery query, {
+    String? cursor,
+    int limit = 30,
+  }) async => FmPage([_session], 1, null);
+
+  @override
+  Future<FmSession> session(String idOrDate) async => _session;
+
+  @override
+  Future<FmLookup> lookup(Iterable<String> ids) async => FmLookup({
+    for (final item in items)
+      if (ids.contains(item.id)) item.id: item,
+  }, const {});
+
+  FmSession get _session => FmSession(
+    id: '2026-10-15:BV1test123456',
+    date: DateTime(2026, 10, 15),
+    title: '合唱歌回',
+    host: '嘉然',
+    members: const ['嘉然', '乃琳'],
+    replayUrl: null,
+    replayCover: null,
+    frame: null,
+    replayDuration: null,
+    eventTag: '普通直播',
+    songCount: items.length,
+    performances: items,
+  );
+}
 
 /// Records what was asked to play; never opens a player.
 class _Handler extends MusicAudioHandler {
@@ -42,8 +132,8 @@ Widget _app({double textScale = 2}) => ProviderScope(
   overrides: [
     ...offlineLibrary(),
     offlinePreferences(),
-    musicCatalogProvider.overrideWith(
-      (ref) async => MusicCatalog([_song(1), _song(2), _song(3)]),
+    asfmApiProvider.overrideWithValue(
+      _FakeAsfmApi([_perf(_song(1)), _perf(_song(2)), _perf(_song(3))]),
     ),
     musicAudioHandlerProvider.overrideWith((ref) => _Handler()),
     memberAvatarsProvider.overrideWithValue(const {}),

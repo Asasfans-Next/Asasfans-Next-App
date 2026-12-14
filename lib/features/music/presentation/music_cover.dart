@@ -2,18 +2,26 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/media_image_policy.dart';
 import '../../../shared/widgets/member_tone.dart';
+import '../application/music_browse.dart';
+import '../data/asfm_api.dart';
 
-/// A song's cover without pictures: a flat archival block at list sizes
-/// (single-singer wash or neutral surface with a bottom [MemberBar]), and an
-/// archival sleeve housing a grooved vinyl disc and segmented member-color
-/// record label at player size (`size >= 120`).
+/// A song's cover: its real cover or replay still cropped square from the
+/// centre when available, with the generated cover as placeholder and
+/// fallback (a flat archival block at list sizes, and an archival sleeve
+/// housing a grooved vinyl disc at player size, `size >= 120`).
+///
+/// When [cover] and [frame] are both absent and [trackId] is given (for a
+/// saved song from before the radio catalogue), [musicCurrentProvider] is
+/// asked for the current cover.
 class MusicCover extends StatelessWidget {
   const MusicCover({
     super.key,
@@ -21,6 +29,9 @@ class MusicCover extends StatelessWidget {
     required this.size,
     this.radius = AppTokens.smallRadius,
     this.glyph = true,
+    this.cover,
+    this.frame,
+    this.trackId,
   });
 
   final List<String> members;
@@ -30,17 +41,46 @@ class MusicCover extends StatelessWidget {
   /// The note on compact covers; left out when a state mark is drawn over it.
   final bool glyph;
 
+  /// The song's cover URL from the radio catalogue, if known.
+  final String? cover;
+
+  /// The song's replay still prefix from the radio catalogue, preferred over
+  /// [cover] when present.
+  final String? frame;
+
+  /// Saved song id used to look up a current cover when [cover] and [frame]
+  /// are both absent.
+  final String? trackId;
+
   /// From this size up the cover renders the archival vinyl sleeve and disc.
   static const _vinylThreshold = 120.0;
 
   @override
   Widget build(BuildContext context) {
+    if (cover == null && frame == null && trackId != null) {
+      return _LookupMusicCover(
+        trackId: trackId!,
+        members: members,
+        size: size,
+        radius: radius,
+        glyph: glyph,
+      );
+    }
+
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final brightness = theme.brightness;
     final isCircle = radius >= size / 2;
     final shape = isCircle ? AppShape.circle : AppShape.border(radius);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final imageUrl = musicImageUrl(
+      cover: cover,
+      frame: frame,
+      pixels: size * dpr,
+    );
 
+    final Widget fallback;
+    final Color borderColor;
     if (size >= _vinylThreshold) {
       final dark = brightness == Brightness.dark;
       final sleeveColor = dark
@@ -49,11 +89,9 @@ class MusicCover extends StatelessWidget {
       final labelColor = dark
           ? const Color(0xFF242329)
           : const Color(0xFFF6F3F1);
-      final sleeve = DecoratedBox(
-        decoration: ShapeDecoration(
-          color: sleeveColor,
-          shape: shape.copyWith(side: BorderSide(color: colors.outlineVariant)),
-        ),
+      borderColor = colors.outlineVariant;
+      fallback = ColoredBox(
+        color: sleeveColor,
         child: CustomPaint(
           painter: _VinylPainter(
             members: members,
@@ -62,53 +100,66 @@ class MusicCover extends StatelessWidget {
           ),
         ),
       );
-      return ExcludeSemantics(
-        child: SizedBox.square(
-          dimension: size,
-          child: isCircle
-              ? ClipOval(child: sleeve)
-              : AppShape.clip(radius, sleeve),
+    } else {
+      final singleTone = members.length == 1
+          ? MemberTone.of(members.single, brightness)
+          : null;
+      final fillColor = singleTone?.wash ?? colors.surfaceContainerHigh;
+      borderColor = imageUrl != null
+          ? colors.outlineVariant
+          : (singleTone != null
+                ? singleTone.color.withValues(alpha: .20)
+                : colors.outlineVariant);
+      final iconColor = singleTone != null
+          ? singleTone.text
+          : (members.isEmpty ? colors.primary : colors.onSurfaceVariant);
+      fallback = ColoredBox(
+        color: fillColor,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (glyph)
+              Center(
+                child: Icon(
+                  AppIcons.music,
+                  size: (size * .46).roundToDouble(),
+                  color: iconColor,
+                ),
+              ),
+            if (members.length > 1 && !isCircle)
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: MemberBar(
+                  members: members,
+                  fallback: colors.primary,
+                  thickness: 3,
+                  horizontal: true,
+                ),
+              ),
+          ],
         ),
       );
     }
 
-    final singleTone = members.length == 1
-        ? MemberTone.of(members.single, brightness)
-        : null;
-    final fillColor = singleTone?.wash ?? colors.surfaceContainerHigh;
-    final borderColor = singleTone != null
-        ? singleTone.color.withValues(alpha: .20)
-        : colors.outlineVariant;
-    final iconColor = singleTone != null
-        ? singleTone.text
-        : (members.isEmpty ? colors.primary : colors.onSurfaceVariant);
-
-    final inner = ColoredBox(
-      color: fillColor,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (glyph)
-            Center(
-              child: Icon(
-                AppIcons.music,
-                size: (size * .46).roundToDouble(),
-                color: iconColor,
-              ),
-            ),
-          if (members.length > 1 && !isCircle)
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: MemberBar(
-                members: members,
-                fallback: colors.primary,
-                thickness: 3,
-                horizontal: true,
-              ),
-            ),
-        ],
-      ),
-    );
+    final Widget content;
+    if (imageUrl != null) {
+      final bucket = MediaImagePolicy.decodeWidth(size, dpr);
+      content = Image(
+        image: CoverDecodeImage(
+          MediaImagePolicy.previewSource(imageUrl),
+          width: bucket,
+          height: bucket,
+        ),
+        fit: BoxFit.cover,
+        alignment: Alignment.center,
+        gaplessPlayback: true,
+        frameBuilder: (_, child, imageFrame, wasSynchronouslyLoaded) =>
+            wasSynchronouslyLoaded || imageFrame != null ? child : fallback,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    } else {
+      content = fallback;
+    }
 
     return ExcludeSemantics(
       child: SizedBox.square(
@@ -119,10 +170,46 @@ class MusicCover extends StatelessWidget {
             shape: shape.copyWith(side: BorderSide(color: borderColor)),
           ),
           child: isCircle
-              ? ClipOval(child: inner)
-              : AppShape.clip(radius, inner),
+              ? ClipOval(child: content)
+              : AppShape.clip(radius, content),
         ),
       ),
+    );
+  }
+}
+
+class _LookupMusicCover extends ConsumerWidget {
+  const _LookupMusicCover({
+    required this.trackId,
+    required this.members,
+    required this.size,
+    required this.radius,
+    required this.glyph,
+  });
+
+  final String trackId;
+  final List<String> members;
+  final double size;
+  final double radius;
+  final bool glyph;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final resolved = ref.watch(
+      musicCurrentProvider(trackId).select(
+        (value) => switch (value.valueOrNull) {
+          final song? => (cover: song.cover, frame: song.frame),
+          null => null,
+        },
+      ),
+    );
+    return MusicCover(
+      members: members,
+      size: size,
+      radius: radius,
+      glyph: glyph,
+      cover: resolved?.cover,
+      frame: resolved?.frame,
     );
   }
 }
@@ -225,12 +312,18 @@ class MusicCoverButton extends StatefulWidget {
     required this.onTap,
     this.mark,
     this.loading = false,
+    this.cover,
+    this.frame,
+    this.trackId,
   });
   final List<String> members;
   final String label;
   final VoidCallback? onTap;
   final IconData? mark;
   final bool loading;
+  final String? cover;
+  final String? frame;
+  final String? trackId;
 
   static const size = 40.0;
 
@@ -273,6 +366,9 @@ class _MusicCoverButtonState extends State<MusicCoverButton> {
                   size: size,
                   radius: AppTokens.smallRadius,
                   glyph: mark == null && !widget.loading,
+                  cover: widget.cover,
+                  frame: widget.frame,
+                  trackId: widget.trackId,
                 ),
                 if (widget.loading || mark != null)
                   DecoratedBox(

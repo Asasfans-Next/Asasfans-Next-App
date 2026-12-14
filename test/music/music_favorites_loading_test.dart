@@ -6,12 +6,13 @@ import 'package:asasfans_next/features/library/application/library_providers.dar
 import 'package:asasfans_next/features/library/data/sqlite_library_repository.dart';
 import 'package:asasfans_next/features/library/domain/library_models.dart';
 import 'package:asasfans_next/features/library/domain/library_page.dart';
-import 'package:asasfans_next/features/music/application/music_providers.dart';
-import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
+import 'package:asasfans_next/features/music/application/music_browse.dart';
+import 'package:asasfans_next/features/music/data/asfm_api.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/features/music/presentation/music_favorites_page.dart';
 import 'package:asasfans_next/features/music/presentation/music_playlist_pages.dart';
 import 'package:asasfans_next/shared/widgets/app_states.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,6 +45,13 @@ class _PendingMusicRepository extends SqliteLibraryRepository {
       pendingPlaylistTracks.future;
 }
 
+class _EmptyAsfmApi extends AsfmApi {
+  _EmptyAsfmApi() : super(Dio());
+  @override
+  Future<FmLookup> lookup(Iterable<String> ids) async =>
+      const FmLookup({}, {});
+}
+
 void main() {
   testWidgets(
     'MusicFavoritesPage, MusicPlaylistsPage, and MusicPlaylistPage show AppLoading.list() on initial load',
@@ -55,9 +63,7 @@ void main() {
       Widget wrap(Widget home) => ProviderScope(
         overrides: [
           ...offlineLibrary(),
-          musicCatalogProvider.overrideWith(
-            (ref) async => const MusicCatalog([]),
-          ),
+          asfmApiProvider.overrideWithValue(_EmptyAsfmApi()),
           libraryRepositoryProvider.overrideWith((ref) {
             final repo = _PendingMusicRepository(
               ref.watch(localDatabaseProvider),
