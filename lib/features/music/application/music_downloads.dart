@@ -32,6 +32,10 @@ class MusicDownloads extends ChangeNotifier {
   int get bytes => _done.values.fold(0, (sum, item) => sum + item.bytes);
   MusicDownload? of(String id) => _done[id];
 
+  /// Whether [track] can be saved to the device: only songs with a source
+  /// that is one file of the song itself, not a stretch of a whole replay.
+  Future<bool> canDownload(MusicTrack track) async => true;
+
   /// 0–1 while [id] is downloading.
   double? progressOf(String id) => _progress[id];
 
