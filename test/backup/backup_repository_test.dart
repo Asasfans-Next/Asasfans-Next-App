@@ -12,10 +12,12 @@ import 'package:asasfans_next/features/calendar/domain/calendar_event.dart';
 import 'package:asasfans_next/features/library/data/sqlite_library_repository.dart';
 import 'package:asasfans_next/features/library/domain/library_models.dart';
 import 'package:asasfans_next/features/library/domain/library_page.dart';
+import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/features/preferences/data/sqlite_preferences_repository.dart';
 import 'package:asasfans_next/features/preferences/domain/app_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/backup_fixture.dart';
 import '../helpers/sqlite_fixture.dart';
 
 const content = ContentSnapshot(
@@ -91,6 +93,77 @@ void main() {
       ),
     ], write: true);
   }
+
+  test(
+    'v10 restores radio favorites and playlist songs by stored id',
+    () async {
+      const track = MusicTrack(
+        id: 'sweep:BV1na1gzcEj4:p1:8160900',
+        date: null,
+        title: '沦陷讯号',
+        members: [],
+        duration: Duration.zero,
+        status: '',
+        workId: 'w_1',
+        sessionId: 's',
+        versionType: 'live_replay',
+        cover: 'https://i1.hdslb.com/bfs/archive/a.jpg',
+        frame: 'f-1',
+        graduated: true,
+      );
+      await library.setMusicFavorite(track, true);
+      final id = await library.createMusicPlaylist('现场', [track]);
+      final bytes = await backup.export();
+      expect(object(bytes)['version'], 10);
+      await library.setMusicFavorite(track, false);
+      await library.deleteMusicPlaylist(id);
+      await backup.merge(await backup.inspect(bytes));
+      for (final saved in [
+        (await library.musicFavorites()).single,
+        (await library.musicPlaylistTracks(id)).single,
+      ]) {
+        expect(
+          (saved.id, saved.date, saved.members.length, saved.duration),
+          (track.id, null, 0, Duration.zero),
+        );
+        expect(
+          (
+            saved.workId,
+            saved.sessionId,
+            saved.versionType,
+            saved.cover,
+            saved.frame,
+            saved.graduated,
+          ),
+          ('w_1', 's', 'live_replay', track.cover, 'f-1', true),
+        );
+      }
+    },
+  );
+
+  test('v1 through v9 remain readable with legacy song snapshots', () async {
+    await library.setMusicFavorite(
+      MusicTrack(
+        id: '0123',
+        date: at,
+        title: '歌',
+        members: const ['嘉然'],
+        duration: const Duration(minutes: 1),
+        status: 'Live',
+      ),
+      true,
+    );
+    final root = object(await backup.export());
+    final rows = (root['data'] as Map)['music_favorites'] as List;
+    ((rows.single as Map)['snapshot'] as Map)['v'] = 1;
+    for (var version = 1; version <= 9; version++) {
+      final file = BackupCodec.decode(downgradeBackup(encode(root), version));
+      expect(
+        file.tables['music_favorites']!.map((row) => row['song_id']),
+        version >= 8 ? ['0123'] : isEmpty,
+      );
+    }
+  });
 
   test(
     'roundtrip preserves assets and relationships, not caches or internal cursor identity',

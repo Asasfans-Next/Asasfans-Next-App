@@ -325,6 +325,15 @@ void main() {
       status: 'Live',
     );
 
+    const undated = MusicTrack(
+      id: '42',
+      date: null,
+      title: '发行版',
+      members: ['嘉然'],
+      duration: Duration.zero,
+      status: '',
+    );
+
     /// One device of account a, syncing through [api].
     Future<(SqliteLibraryRepository, CollectionSyncController)> device(
       FakeMainApi api, {
@@ -421,17 +430,82 @@ void main() {
       ]);
     });
 
+    test('a new playlist version appends local songs once in order', () async {
+      final api = FakeMainApi();
+      final (phone, sync) = await device(api);
+      final clip = song('bili:BV113eGeXEwT');
+      final id = await phone.createMusicPlaylist('现场', [
+        clip,
+        song('1'),
+        undated,
+        song('2'),
+      ]);
+      await sync.sync();
+      expect(api.cloudPlaylists[id]!.tracks.map((t) => t.id), ['1', '2']);
+      await api.putPlaylist('token', id, '新版', [
+        cloudSong(song('2'))!,
+        cloudSong(song('3'))!,
+      ]);
+      await sync.sync();
+      expect(sync.error, isNull);
+      expect((await phone.musicPlaylistTracks(id)).map((t) => t.id), [
+        '2',
+        '3',
+        clip.id,
+        undated.id,
+      ]);
+      await sync.sync();
+      expect(sync.error, isNull);
+      expect(api.cloudPlaylists[id]!.version, 2);
+    });
+
+    test(
+      'six-field replies preserve radio snapshots for the same id',
+      () async {
+        final api = FakeMainApi();
+        final (phone, sync) = await device(api);
+        final rich = MusicTrack(
+          id: '7',
+          date: DateTime(2026, 9, 17),
+          title: '现场',
+          members: const ['嘉然'],
+          duration: Duration.zero,
+          status: '',
+          workId: 'w_7',
+          frame: 'f-7',
+        );
+        await phone.setMusicFavorite(rich, true);
+        final id = await phone.createMusicPlaylist('歌单', [rich]);
+        await sync.sync();
+        await api.putPlaylist('token', id, '改名', [cloudSong(song('7'))!]);
+        await sync.sync();
+        expect(sync.error, isNull);
+        expect((await phone.musicPlaylists()).single.name, '改名');
+        for (final track in [
+          (await phone.musicFavorites()).single,
+          (await phone.musicPlaylistTracks(id)).single,
+        ]) {
+          expect((track.id, track.workId, track.frame), ('7', 'w_7', 'f-7'));
+        }
+      },
+    );
+
     test('a guest brings songs and playlists into the account once', () async {
       final db = MemoryLocalDatabase();
       final guest = SqliteLibraryRepository(db, backgroundDecoding: false);
       addTearDown(guest.close);
       await guest.setMusicFavorite(song('1'), true);
-      final id = await guest.createMusicPlaylist('游客歌单', [song('2')]);
+      await guest.setMusicFavorite(undated, true);
+      final id = await guest.createMusicPlaylist('游客歌单', [song('2'), undated]);
       final api = FakeMainApi();
       final (account, sync) = await device(api, importLocal: true, on: db);
-      expect(await account.musicFavoriteIds(), {'1'});
-      expect((await account.musicPlaylistTracks(id)).single.id, '2');
       await sync.sync();
+      expect(sync.error, isNull);
+      expect(await account.musicFavoriteIds(), {'1', undated.id});
+      expect((await account.musicPlaylistTracks(id)).map((t) => t.id), [
+        '2',
+        undated.id,
+      ]);
       expect(api.cloudSongs.keys, ['1']);
       expect(api.cloudPlaylists[id]?.name, '游客歌单');
       // The guest's own copy stays for when nobody is signed in.
@@ -441,8 +515,10 @@ void main() {
 
     test('a song that cannot be synced stays on the device', () async {
       final api = FakeMainApi();
-      final (phone, sync) = await device(api);
+      final db = MemoryLocalDatabase();
+      final (phone, sync) = await device(api, on: db);
       await phone.setMusicFavorite(song('0123'), true);
+      await phone.setMusicFavorite(undated, true);
       await phone.setMusicFavorite(
         MusicTrack(
           id: '7',
@@ -456,8 +532,11 @@ void main() {
       );
       await sync.sync();
       expect(sync.error, isNull);
+      expect(await phone.musicFavoriteIds(), {'0123', undated.id, '7'});
       expect(api.cloudSongs.keys, ['7']);
       expect(api.cloudSongs['7']!.track.title, hasLength(200));
+      await phone.setMusicFavorite(undated, false);
+      expect(await CloudMusic(db, 'a').pending('song'), isEmpty);
     });
   });
 }
