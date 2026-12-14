@@ -543,6 +543,10 @@ class MusicNowPlaying extends StatelessWidget {
     // Always on a player's glass: the surface's ink, not the page's.
     final ink =
         DefaultTextStyle.of(context).style.color ?? theme.colorScheme.onSurface;
+    final subtitle = [
+      if (track.singers.isNotEmpty) track.singers,
+      if (track.dateLabel.isNotEmpty) track.dateLabel,
+    ].join(' · ');
     return Row(
       children: [
         if (hero)
@@ -571,14 +575,15 @@ class MusicNowPlaying extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              Text(
-                '${track.singers} · ${track.dateLabel}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: ink.withValues(alpha: .7),
+              if (subtitle.isNotEmpty)
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: ink.withValues(alpha: .7),
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -785,7 +790,10 @@ class MusicDockPlayer extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: Tooltip(
-                        message: '${track.title} · ${track.singers}',
+                        message: [
+                          track.title,
+                          if (track.singers.isNotEmpty) track.singers,
+                        ].join(' · '),
                         child: AppPressable(
                           onTap: () => unawaited(context.push('/music/player')),
                           radius: AppTokens.smallRadius,
@@ -809,15 +817,16 @@ class MusicDockPlayer extends ConsumerWidget {
                                       style: theme.textTheme.labelLarge
                                           ?.copyWith(color: ink),
                                     ),
-                                    Text(
-                                      track.singers,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.labelSmall
-                                          ?.copyWith(
-                                            color: ink.withValues(alpha: .68),
-                                          ),
-                                    ),
+                                    if (track.singers.isNotEmpty)
+                                      Text(
+                                        track.singers,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: ink.withValues(alpha: .68),
+                                            ),
+                                      ),
                                   ],
                                 ),
                               ),
@@ -854,7 +863,10 @@ class MusicDockPlayer extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Tooltip(
-            message: '${track.title} · ${track.singers}',
+            message: [
+              track.title,
+              if (track.singers.isNotEmpty) track.singers,
+            ].join(' · '),
             child: AppPressable(
               onTap: () => unawaited(context.push('/music/player')),
               radius: AppTokens.smallRadius,
