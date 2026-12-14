@@ -345,7 +345,7 @@ class _MusicProgressState extends State<MusicProgress> {
   }
 }
 
-/// The player’s round play button uses the brand colour in both themes.
+/// The player's round play button uses the brand colour in both themes.
 class MusicPlayButton extends ConsumerWidget {
   const MusicPlayButton({super.key, required this.handler, this.size = 30});
   final MusicAudioHandler handler;
