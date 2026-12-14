@@ -77,6 +77,16 @@ const designSystemAllowlist = <GuardAllowEntry>[
     reason: 'Parses song duration milliseconds from the studio CSV catalogue.',
   ),
   GuardAllowEntry(
+    file: 'lib/features/music/data/asfm_api.dart',
+    pattern: 'Duration(milliseconds:',
+    reason: 'Reads millisecond and second fields of radio API responses.',
+  ),
+  GuardAllowEntry(
+    file: 'lib/features/music/domain/music_track.dart',
+    pattern: 'Duration(milliseconds:',
+    reason: 'Reads LRC time tags into lyric line positions.',
+  ),
+  GuardAllowEntry(
     file: 'lib/features/music/data/music_queue_store.dart',
     pattern: 'Duration(milliseconds:',
     reason: 'Restores saved playback position milliseconds from local JSON.',

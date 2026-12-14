@@ -240,7 +240,7 @@ final musicLyricsProvider = FutureProvider.autoDispose<MusicLyrics?>((
 });
 
 /// Looks saved songs up in the radio's catalogue, gathering the ids asked
-/// for in one frame into one request.
+/// for while one frame builds into one request.
 class MusicLookup {
   MusicLookup(this._api);
   final AsfmApi _api;
@@ -251,7 +251,7 @@ class MusicLookup {
   Future<FmPerformance?> current(String id) {
     if (_api.seen(id) case final seen?) return Future.value(seen);
     final waiting = _waiting.putIfAbsent(id, Completer.new);
-    _timer ??= Timer(const Duration(milliseconds: 16), _send);
+    _timer ??= Timer(Duration.zero, _send);
     return waiting.future;
   }
 
