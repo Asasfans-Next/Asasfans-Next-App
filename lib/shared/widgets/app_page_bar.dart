@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../app/theme/app_theme.dart';
 import '../theme/app_icons.dart';
 import 'app_controls.dart';
 import 'app_menu.dart';
@@ -43,7 +44,7 @@ class AppPageBar extends StatefulWidget implements PreferredSizeWidget {
     this.collapseOnScroll,
     this.showTitleOnlyWhenScrolled = false,
     this.scrollTitleThreshold = 36.0,
-  });
+  }) : _isRoot = false;
 
   /// Pinned bar for shell root pages (Today, Music, Calendar, Mine):
   /// stays reachable at all scroll offsets (`collapseOnScroll: false`)
@@ -60,7 +61,8 @@ class AppPageBar extends StatefulWidget implements PreferredSizeWidget {
   }) : titleIsControl = false,
        actionsBelow = false,
        collapseOnScroll = false,
-       showTitleOnlyWhenScrolled = true;
+       showTitleOnlyWhenScrolled = true,
+       _isRoot = true;
 
   final Widget title;
   final List<Widget>? actions;
@@ -76,6 +78,7 @@ class AppPageBar extends StatefulWidget implements PreferredSizeWidget {
   final bool? collapseOnScroll;
   final bool showTitleOnlyWhenScrolled;
   final double scrollTitleThreshold;
+  final bool _isRoot;
 
   static const rowHeight = 58.0;
   static const controlHeight = 48.0;
@@ -372,7 +375,11 @@ class _AppPageBarState extends State<AppPageBar> {
         child: DefaultTextStyle.merge(
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 17.0, fontWeight: FontWeight.w600),
+          style: TextStyle(
+            fontFamily: widget._isRoot ? AppTheme.titleFamily : null,
+            fontSize: 17.0,
+            fontWeight: FontWeight.w600,
+          ),
           child: widget.title,
         ),
       ),

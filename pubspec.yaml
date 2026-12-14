@@ -51,5 +51,11 @@ flutter:
     - assets/brand/asasfans.png
     - assets/brand/asasfans_mark.png
     - assets/stickers/
+    - assets/fonts/DouyinSans-OFL.txt
     - LICENSE
     - third_party/LoveIwara-LICENSE
+  fonts:
+    - family: AsasfansTitle
+      fonts:
+        - asset: assets/fonts/asasfans_title.ttf
+          weight: 700

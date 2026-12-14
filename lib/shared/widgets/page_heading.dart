@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../app/theme/app_theme.dart';
 import '../theme/app_icons.dart';
 import 'app_controls.dart';
 import 'glass/app_glass_scope.dart';
@@ -30,6 +31,9 @@ class RootHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final titleStyle = theme.textTheme.headlineSmall?.copyWith(
+      fontFamily: AppTheme.titleFamily,
+    );
     final subtitle = this.subtitle;
     final subtitleStyle = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
@@ -57,8 +61,8 @@ class RootHeading extends StatelessWidget {
                     part,
                     // The first part is the title; the rest qualify it.
                     style: index == 0
-                        ? theme.textTheme.headlineSmall
-                        : theme.textTheme.headlineSmall?.copyWith(
+                        ? titleStyle
+                        : titleStyle?.copyWith(
                             fontWeight: FontWeight.w600,
                             color: theme.colorScheme.onSurfaceVariant,
                           ),

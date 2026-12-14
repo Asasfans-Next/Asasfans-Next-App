@@ -9,6 +9,7 @@ import 'dart:ui' as ui;
 import 'package:asasfans_next/app/asasfans_app.dart';
 import 'package:asasfans_next/app/providers.dart';
 import 'package:asasfans_next/app/router/app_router.dart';
+import 'package:asasfans_next/app/theme/app_theme.dart';
 import 'package:asasfans_next/core/platform/external_link_service.dart';
 import 'package:asasfans_next/core/time/local_date_provider.dart';
 import 'package:asasfans_next/features/calendar/application/calendar_providers.dart';
@@ -99,8 +100,13 @@ abstract final class Visual {
         'packages/material_symbols_icons/MaterialSymbolsRounded',
       )..addFont(Future.value(symbols))).load();
     } catch (_) {}
+    final titleFont = await rootBundle.load('assets/fonts/asasfans_title.ttf');
+    await (FontLoader(
+      AppTheme.titleFamily,
+    )..addFont(Future.value(titleFont))).load();
     return '${cjk.path} as Roboto/serif/monospace (Latin too)'
-        '${icons == null ? '; no icon font' : '; MaterialIcons + MaterialSymbolsRounded'}';
+        '${icons == null ? '; no icon font' : '; MaterialIcons + MaterialSymbolsRounded'}'
+        '; ${AppTheme.titleFamily}';
   }
 
   /// flutter_tester lives in `bin/cache/artifacts/engine/<host>/`.
