@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:path/path.dart' as path;
 
+import '../../library/data/library_codec.dart';
 import '../domain/music_track.dart';
 import 'music_stream_repository.dart';
 
@@ -16,7 +17,9 @@ class MusicDownload {
     required this.gain,
     required this.bytes,
     required this.savedAt,
+    this.source = const MusicSource(MusicSourceKind.netease),
   });
+  final MusicSource source;
   final MusicTrack track;
   final String path;
   final double gain;
@@ -34,7 +37,10 @@ class MusicDownloadStore {
   final Future<Directory> Function() _resolve;
   Directory? _directory;
 
-  static final _safeId = RegExp(r'^[0-9A-Za-z_-]{1,64}$');
+  static String _stem(String id) {
+    if (RegExp(r'^\d+$').hasMatch(id)) return id;
+    return 'x${utf8.encode(id).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()}';
+  }
 
   Future<Directory> _dir() async {
     final directory = _directory ??= await _resolve();
@@ -59,17 +65,29 @@ class MusicDownloadStore {
         final file = File(path.join(directory.path, value['file'] as String));
         if (!await file.exists()) continue;
         download = MusicDownload(
-          track: MusicTrack(
-            id: value['id'] as String,
-            date: switch (value['date']) {
-              final String date => DateTime.parse(date),
+          source: MusicSource(
+            MusicSourceKind.values.byName(
+              value['kind'] as String? ?? 'netease',
+            ),
+            start: Duration(microseconds: value['startUs'] as int? ?? 0),
+            end: switch (value['endUs']) {
+              final int us => Duration(microseconds: us),
               _ => null,
             },
-            title: value['title'] as String,
-            members: [for (final m in value['members'] as List) '$m'],
-            duration: Duration(seconds: value['seconds'] as int),
-            status: value['status'] as String,
           ),
+          track: value['song'] != null
+              ? LibraryCodec.decodeSong(jsonEncode(value['song']))
+              : MusicTrack(
+                  id: value['id'] as String,
+                  date: switch (value['date']) {
+                    final String date => DateTime.parse(date),
+                    _ => null,
+                  },
+                  title: value['title'] as String,
+                  members: [for (final m in value['members'] as List) '$m'],
+                  duration: Duration(seconds: value['seconds'] as int),
+                  status: value['status'] as String,
+                ),
           path: file.path,
           gain: (value['gain'] as num).toDouble(),
           bytes: await file.length(),
@@ -102,13 +120,12 @@ class MusicDownloadStore {
     CancelToken? cancel,
     void Function(int received, int total)? onProgress,
   }) async {
-    if (!_safeId.hasMatch(track.id)) {
-      throw ArgumentError.value(track.id, 'track.id');
-    }
+    final stem = _stem(track.id);
+    final song = jsonDecode(LibraryCodec.encodeSong(track));
     final directory = await _dir();
-    final name = '${track.id}.${stream.type}';
+    final name = '$stem.${stream.type}';
     final part = File(path.join(directory.path, '$name.part'));
-    final meta = File(path.join(directory.path, '${track.id}.json.part'));
+    final meta = File(path.join(directory.path, '$stem.json.part'));
     try {
       await _dio.download(
         stream.uri.toString(),
@@ -120,22 +137,21 @@ class MusicDownloadStore {
       final saved = DateTime.now();
       await meta.writeAsString(
         jsonEncode({
-          'id': track.id,
+          'song': song,
           'file': name,
-          'date': track.date?.toIso8601String(),
-          'title': track.title,
-          'members': track.members,
-          'seconds': track.duration.inSeconds,
-          'status': track.status,
+          'kind': stream.source.kind.name,
+          'startUs': stream.source.start.inMicroseconds,
+          'endUs': ?stream.source.end?.inMicroseconds,
           'gain': stream.gain,
           'saved': saved.millisecondsSinceEpoch,
         }),
         flush: true,
       );
-      await meta.rename(path.join(directory.path, '${track.id}.json'));
+      await meta.rename(path.join(directory.path, '$stem.json'));
       return MusicDownload(
         track: track,
         path: audio.path,
+        source: stream.source,
         gain: stream.gain,
         bytes: await audio.length(),
         savedAt: saved,
@@ -151,7 +167,9 @@ class MusicDownloadStore {
   /// Unlists the song, then frees its audio when the platform allows.
   Future<void> delete(MusicDownload download) async {
     final directory = await _dir();
-    await File(path.join(directory.path, '${download.track.id}.json')).delete();
+    await File(
+      path.join(directory.path, '${_stem(download.track.id)}.json'),
+    ).delete();
     try {
       await File(download.path).delete();
     } on FileSystemException {

@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:asasfans_next/features/music/application/music_audio_handler.dart';
+import 'package:asasfans_next/features/music/application/music_downloads.dart';
+import 'package:asasfans_next/features/music/data/asfm_api.dart';
+import 'package:asasfans_next/features/music/data/music_download_store.dart';
 import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
 import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
@@ -49,13 +52,21 @@ class _StreamsFixture extends MusicStreamRepository {
   }
 
   final resolved = <String>[];
+  List<MusicSource>? choices;
+  final lookedUp = <String>[];
+  @override
+  Future<List<MusicSource>> sources(String id) async {
+    lookedUp.add(id);
+    return choices ?? [MusicSource(MusicSourceKind.netease, neteaseId: id)];
+  }
 
   /// Holds each request until completed; [reached] says one is waiting.
   Completer<void>? gate;
   Completer<void>? reached;
 
   @override
-  Future<MusicStream?> resolve(String id) async {
+  Future<MusicStream?> resolveSource(MusicSource source) async {
+    final id = source.neteaseId ?? source.kind.name;
     resolved.add(id);
     reached?.complete();
     reached = null;
@@ -81,6 +92,8 @@ void main() {
     }
 
     var events = '';
+    var failNext = false;
+    final loads = <Map<Object?, Object?>>[];
     final cache = await Directory.systemTemp.createTemp('asasfans-queue-');
     addTearDown(() => cache.delete(recursive: true));
     mock('plugins.flutter.io/path_provider', (_) async => cache.path);
@@ -126,6 +139,11 @@ void main() {
         mock('com.ryanheise.just_audio.data.$id', (_) async => null);
         mock('com.ryanheise.just_audio.methods.$id', (call) async {
           if (call.method == 'load') {
+            loads.add(call.arguments as Map<Object?, Object?>);
+            if (failNext) {
+              failNext = false;
+              throw PlatformException(code: '1', message: 'unavailable');
+            }
             await emit(3); // ready
             return {'duration': 180000000};
           }
@@ -135,7 +153,8 @@ void main() {
       return <String, Object?>{};
     });
     final streams = _StreamsFixture();
-    final handler = MusicAudioHandler(streams);
+    final saved = <String, MusicDownload>{};
+    final handler = MusicAudioHandler(streams, offline: (id) => saved[id]);
     final songs = List.generate(
       8,
       (i) => MusicTrack(
@@ -160,7 +179,7 @@ void main() {
     );
     await handler.skipToNext();
     expect(handler.index, order[1]);
-    expect(streams.prefetched, order.skip(1).take(3).map((i) => songs[i].id));
+    expect(streams.prefetched, order.skip(2).take(2).map((i) => songs[i].id));
     await handler.skipToPrevious();
     expect(handler.index, 3);
 
@@ -230,6 +249,56 @@ void main() {
     expect(handler.current, fullCurrent);
     expect(handler.playOrder, fullOrder);
     expect(handler.message, '队列已满（最多 200 首）');
+    // AudioService is initialized once per process. Exercise a failed
+    // native load and a manual switch on the same player.
+    await handler.setShuffleMode(AudioServiceShuffleMode.none);
+    streams.choices = const [
+      MusicSource(MusicSourceKind.studio, neteaseId: '11'),
+      MusicSource(
+        MusicSourceKind.netease,
+        neteaseId: '12',
+        start: Duration(seconds: 7),
+        end: Duration(seconds: 47),
+      ),
+    ];
+    failNext = true;
+    loads.clear();
+    await handler.playTracks(songs);
+    expect(handler.index, 0);
+    expect(loads, hasLength(2));
+    expect(handler.source, MusicSourceKind.netease);
+    expect(handler.lyricsTiming, (
+      source: 'netease',
+      start: const Duration(seconds: 7),
+    ));
+    expect(handler.duration, const Duration(seconds: 40));
+    expect(loads.last['audioSource'].toString(), contains('clipping'));
+    await handler.pause();
+    await handler.seek(const Duration(seconds: 9));
+    await handler.useSource(MusicSourceKind.studio);
+    expect(handler.source, MusicSourceKind.studio);
+    expect(handler.playing, isFalse);
+    expect(loads.last['initialPosition'], 9000000);
+    for (final song in songs) {
+      saved[song.id] = MusicDownload(
+        track: song,
+        path: '/audio/${song.id}.m4a',
+        gain: 0,
+        bytes: 4,
+        savedAt: DateTime(2026),
+        source: const MusicSource(
+          MusicSourceKind.bilibili,
+          start: Duration(seconds: 5),
+          end: Duration(seconds: 25),
+        ),
+      );
+    }
+    streams.lookedUp.clear();
+    await handler.playTracks(songs);
+    expect(streams.lookedUp, isEmpty);
+    expect(handler.source, MusicSourceKind.bilibili);
+    expect(handler.duration, const Duration(seconds: 20));
+    expect(loads.last['audioSource'].toString(), contains('file:'));
     await handler.stop();
     handler.dispose();
     streams.dio.close();
@@ -265,6 +334,83 @@ void main() {
     handler.dispose();
     streams.dio.close();
   });
+
+  test(
+    'radio sources use healthy audio and single-range replay groups',
+    () async {
+      Map<String, Object?> anchor(
+        String kind,
+        String bv, {
+        int start = 3,
+        int page = 1,
+      }) => {
+        'targetKind': kind,
+        'targetBvid': bv,
+        'targetPage': page,
+        'sourceStartMs': start * 1000,
+        'sourceEndMs': (start + 60) * 1000,
+        'targetStartMs': 100000,
+        'targetEndMs': 160000,
+        'alternateSourceRange': page == 1,
+        'sourceKind': 'netease',
+      };
+      final adapter = _Adapter([
+        for (final mask in [15, 8])
+          ResponseBody.fromString(
+            jsonEncode({
+              'id': 'current$mask',
+              'workId': 'w',
+              'title': '歌',
+              'versionType': 'live_replay',
+              'audioHealthMask': mask,
+              'studioNeteaseSongId': '11',
+              'neteaseSongId': '12',
+              'biliBvid': 'clip',
+              'biliPage': 3,
+              'replayAnchors': [
+                anchor('fan_archive_replay', 'fan'),
+                anchor('official_replay', 'split'),
+                anchor('official_replay', 'split', start: 63),
+                anchor('erchuang_replay', 'single'),
+                anchor('erchuang_replay', 'single', page: 2),
+              ],
+            }),
+            200,
+            headers: {
+              'content-type': ['application/json'],
+            },
+          ),
+      ]);
+      final dio = Dio()..httpClientAdapter = adapter;
+      addTearDown(dio.close);
+      final api = AsfmApi(dio, root: Uri.parse('https://fm.test/'));
+      final streams = MusicStreamRepository(
+        dio,
+        api: api,
+        lookup: (id) => api.song(id),
+      );
+      final choices = await streams.sources('123');
+      expect(choices.map((s) => s.kind), [
+        ...MusicSourceKind.values,
+        MusicSourceKind.replay,
+      ]);
+      expect(choices[2].uri, api.biliAudio('clip', 3));
+      expect(choices[3].uri, api.biliAudio('single', 2));
+      expect(choices[3].lyricsTiming, (
+        source: 'netease',
+        start: const Duration(seconds: 3),
+      ));
+      final downloads = MusicDownloads(
+        MusicDownloadStore(dio, () => throw StateError('unused')),
+        streams,
+      );
+      addTearDown(downloads.dispose);
+      expect(await downloads.canDownload(api.seen('current15')!.track), isTrue);
+      final replay = await api.song('replay');
+      expect(await downloads.canDownload(replay.track), isFalse);
+      expect(await streams.resolve(replay.id), isNull);
+    },
+  );
 
   test('CSV preserves quoted values and admits only audio rows', () {
     final tracks = parseMusicCsv('\uFEFF$_csv');
@@ -346,7 +492,9 @@ void main() {
       addTearDown(dio.close);
       final repository = MusicStreamRepository(dio);
       await repository.prefetch(['123', '124']);
-      final stream = await repository.resolve('123');
+      final stream = await repository.resolveSource(
+        const MusicSource(MusicSourceKind.netease, neteaseId: '123'),
+      );
       expect(stream!.uri.scheme, 'https');
       expect(stream.gain, -6);
       expect(
