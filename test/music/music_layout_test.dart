@@ -2,15 +2,20 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:asasfans_next/app/providers.dart';
+import 'package:asasfans_next/core/platform/external_link_service.dart';
 import 'package:asasfans_next/features/content/application/content_providers.dart';
 import 'package:asasfans_next/features/library/application/library_providers.dart';
 import 'package:asasfans_next/features/music/application/music_audio_handler.dart';
+import 'package:asasfans_next/features/music/application/music_browse.dart';
 import 'package:asasfans_next/features/music/application/music_providers.dart';
+import 'package:asasfans_next/features/music/data/asfm_api.dart';
 import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
 import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
 import 'package:asasfans_next/features/music/data/music_download_store.dart';
 import 'package:asasfans_next/features/music/application/music_downloads.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
+import 'package:asasfans_next/features/music/presentation/music_browse_views.dart';
 import 'package:asasfans_next/features/music/presentation/music_downloads_page.dart';
 import 'package:asasfans_next/features/music/presentation/music_favorites_page.dart';
 import 'package:asasfans_next/features/music/presentation/music_page.dart';
@@ -26,6 +31,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import '../helpers/library_fixture.dart';
 import '../helpers/preferences_fixture.dart';
@@ -47,7 +53,189 @@ final _track = MusicTrack(
   members: const ['嘉然', '乃琳', '贝拉', '心宜', '思诺'],
   duration: const Duration(minutes: 5),
   status: 'Live',
+  workId: 'w_123',
+  sessionId: '2026-10-15:BV1test123456',
+  versionType: 'live_clip',
 );
+
+FmPerformance _perfFromTrack(
+  MusicTrack track, {
+  String? replayBvid,
+  String? videoBvid,
+  bool hasLyrics = true,
+  bool studio = false,
+}) => FmPerformance(
+  id: track.id,
+  workId: track.workId ?? 'w_${track.id}',
+  sessionId:
+      track.sessionId ??
+      (track.date == null
+          ? null
+          : '${track.date!.year}-${track.date!.month.toString().padLeft(2, '0')}-${track.date!.day.toString().padLeft(2, '0')}:BV1test123456'),
+  title: track.title,
+  canonicalTitle: track.title,
+  chineseTitle: null,
+  originalArtist: null,
+  language: '国语',
+  genre: '流行',
+  isOriginal: false,
+  date: track.date,
+  members: track.members,
+  graduated: track.hasMoreMembers,
+  duration: track.duration,
+  status: track.status,
+  versionType: track.versionType ?? 'live_clip',
+  studio: studio || track.versionType == 'studio_remix',
+  neteaseId: track.id,
+  studioNeteaseId: null,
+  biliBvid: videoBvid,
+  biliPage: 1,
+  biliStart: Duration.zero,
+  biliEnd: null,
+  videoBvid: videoBvid,
+  neteaseStart: Duration.zero,
+  neteaseEnd: null,
+  replayBvid: replayBvid,
+  replayTitle: null,
+  cover: track.cover,
+  frame: track.frame,
+  hasAudio: true,
+  hasLyrics: hasLyrics,
+  audioHealth: 1,
+  trackOrder: 1,
+  versions: 1,
+  anchors: const [],
+);
+
+class _FakeAsfmApi extends AsfmApi {
+  _FakeAsfmApi({
+    List<FmPerformance> Function()? performances,
+    this.pendingSongs,
+  }) : _performances = performances ?? (() => [_perfFromTrack(_track)]),
+       super(Dio());
+
+  final List<FmPerformance> Function() _performances;
+  final Future<FmPage<FmPerformance>>? pendingSongs;
+  final List<MusicSongQuery> songQueries = [];
+
+  List<FmPerformance> get _all => _performances();
+
+  List<FmSession> _sessions() {
+    final grouped = <String, List<FmPerformance>>{};
+    for (final item in _all) {
+      if (item.sessionId case final sid? when item.date != null) {
+        grouped.putIfAbsent(sid, () => []).add(item);
+      }
+    }
+    return [
+      for (final MapEntry(key: sid, value: list) in grouped.entries)
+        FmSession(
+          id: sid,
+          date: list.first.date!,
+          title: '歌回',
+          host: list.first.members.firstOrNull,
+          members: [
+            ...{for (final item in list) ...item.members},
+          ],
+          replayUrl: null,
+          replayCover: null,
+          frame: null,
+          replayDuration: null,
+          eventTag: '普通直播',
+          songCount: list.length,
+          performances: list,
+        ),
+    ]..sort((a, b) => b.date.compareTo(a.date));
+  }
+
+  @override
+  Future<FmPage<FmPerformance>> songs(
+    MusicSongQuery query, {
+    String? cursor,
+    int limit = 40,
+  }) async {
+    songQueries.add(query);
+    if (pendingSongs != null) return pendingSongs!;
+    final members = query.members.isEmpty
+        ? const <String>[]
+        : query.members.split(',');
+    final q = query.q.trim().toLowerCase();
+    final filtered = [
+      for (final item in _all)
+        if ((query.graduated || !item.graduated) &&
+            (q.isEmpty || item.title.toLowerCase().contains(q)) &&
+            members.every(item.members.contains) &&
+            (query.year == null || item.date?.year == query.year) &&
+            (query.versionType == null ||
+                item.versionType == query.versionType) &&
+            (!query.lyricsOnly || item.hasLyrics) &&
+            (!query.studioOnly || item.studio))
+          item,
+    ];
+    if (query.sort == 'oldest') {
+      filtered.sort(
+        (a, b) => (a.date ?? DateTime(9999)).compareTo(b.date ?? DateTime(9999)),
+      );
+    } else if (query.sort == 'newest') {
+      filtered.sort(
+        (a, b) => (b.date ?? DateTime(0)).compareTo(a.date ?? DateTime(0)),
+      );
+    }
+    return FmPage(filtered, filtered.length, null);
+  }
+
+  @override
+  Future<FmFacets> facets({required bool graduated}) async {
+    final visible = [
+      for (final item in _all)
+        if (graduated || !item.graduated) item,
+    ];
+    final byYear = <int, int>{};
+    for (final item in visible) {
+      if (item.date case final date?) {
+        byYear[date.year] = (byYear[date.year] ?? 0) + 1;
+      }
+    }
+    final years = [
+      for (final entry in byYear.entries) (year: entry.key, count: entry.value),
+    ]..sort((a, b) => a.year.compareTo(b.year));
+    return FmFacets(visible.length, years, const {});
+  }
+
+  @override
+  Future<FmPage<FmSession>> sessions(
+    MusicSessionQuery query, {
+    String? cursor,
+    int limit = 30,
+  }) async {
+    final list = _sessions().take(limit).toList();
+    return FmPage(list, list.length, null);
+  }
+
+  @override
+  Future<FmSession> session(String idOrDate) async => _sessions().firstWhere(
+    (s) => s.id == idOrDate,
+    orElse: () => _sessions().first,
+  );
+
+  @override
+  Future<FmLookup> lookup(Iterable<String> ids) async {
+    final wanted = ids.toSet();
+    return FmLookup({
+      for (final item in _all)
+        if (wanted.contains(item.id)) item.id: item,
+    }, const {});
+  }
+}
+
+class _RecordingLinks implements ExternalLinkService {
+  final opened = <Uri>[];
+  @override
+  Future<bool> open(Uri uri) async {
+    opened.add(uri);
+    return true;
+  }
+}
 
 /// Metadata only: never initializes AudioPlayer, AudioService or a network call.
 class _QueueFixture extends MusicAudioHandler {
@@ -126,6 +314,7 @@ class _ServedStreams extends MusicStreamRepository {
 Widget _app(
   Widget home, {
   List<MusicTrack>? tracks,
+  AsfmApi? api,
   double textScale = 2,
   List<Override> overrides = const [],
 }) => ProviderScope(
@@ -136,6 +325,14 @@ Widget _app(
     offlinePreferences(),
     musicCatalogProvider.overrideWith(
       (ref) async => MusicCatalog(tracks ?? [_track]),
+    ),
+    asfmApiProvider.overrideWithValue(
+      api ??
+          _FakeAsfmApi(
+            performances: () => [
+              for (final t in tracks ?? [_track]) _perfFromTrack(t),
+            ],
+          ),
     ),
     musicAudioHandlerProvider.overrideWith((ref) => _QueueFixture()),
     memberAvatarsProvider.overrideWithValue(const {}),
@@ -189,6 +386,12 @@ void main() {
     );
     unawaited(downloads.load());
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text(_track.title),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.longPress(find.text(_track.title));
     await tester.pumpAndSettle();
     await tester.tap(find.text('下载到本机'));
@@ -205,32 +408,40 @@ void main() {
     expect(downloads.of(_track.id), isNull);
   });
 
-  testWidgets('the song menu plays every version after it has closed', (
+  testWidgets('the song menu exposes radio links and hides 播放所有版本', (
     tester,
   ) async {
-    final earlier = MusicTrack(
-      id: '124',
-      date: DateTime(2025, 10, 15),
-      title: _track.title,
-      members: const ['嘉然'],
-      duration: const Duration(minutes: 4),
-      status: 'Live',
+    final links = _RecordingLinks();
+    final perf = _perfFromTrack(
+      _track,
+      replayBvid: 'BV1replay1234',
+      videoBvid: 'BV1video12345',
     );
     await tester.pumpWidget(
-      _app(const MusicPage(), tracks: [earlier, _track], textScale: 1),
+      _app(
+        const MusicPage(),
+        api: _FakeAsfmApi(performances: () => [perf]),
+        textScale: 1,
+        overrides: [externalLinkServiceProvider.overrideWithValue(links)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text(_track.title),
+      200,
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
     await tester.longPress(find.text(_track.title).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('播放所有版本 · 2 首'));
+    expect(find.text('播放所有版本'), findsNothing);
+    expect(find.text('查看作品'), findsOneWidget);
+    expect(find.text('这场直播'), findsOneWidget);
+    expect(find.text('看录播'), findsOneWidget);
+    expect(find.text('看视频'), findsOneWidget);
+    await tester.tap(find.text('看录播'));
     await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    final handler =
-        ProviderScope.containerOf(
-              tester.element(find.byType(MusicPage)),
-            ).read(musicAudioHandlerProvider)
-            as _QueueFixture;
-    expect(handler.played.map((song) => song.id), ['123', '124']);
+    expect(links.opened, [biliVideoLink('BV1replay1234')]);
   });
 
   testWidgets('music page, favorites and player fit 360 wide at 2x text', (
@@ -584,29 +795,7 @@ void main() {
     final handler = container.read(musicAudioHandlerProvider) as _QueueFixture;
     expect(handler.played.map((song) => song.id), ['嘉然独唱', '双人合唱']);
 
-    // The same day as text, without the songs kept out of sight.
-    String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
-    await tester.longPress(tile);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('复制这天的曲目'));
-    await tester.pumpAndSettle();
-    expect(copied, '2026年10月15日 歌回 · 2 首\n1. 嘉然独唱 · 嘉然\n2. 双人合唱 · 嘉然、贝拉');
-    expect(find.text('已复制这天的曲目'), findsOneWidget);
+    // The session's performances honour 更多成员, and 随机播放 takes from the query.
     await tester.tap(find.text('随机播放'));
     await tester.pumpAndSettle();
     expect(handler.played.map((song) => song.id), ['嘉然独唱', '双人合唱']);
@@ -619,9 +808,11 @@ void main() {
     }
     expect(find.text('向晚独唱'), findsOneWidget);
     expect(find.text('珈乐合唱'), findsOneWidget);
+    expect(find.byTooltip('向晚'), findsNothing);
+    expect(find.byTooltip('珈乐'), findsNothing);
     expect(AppTheme.memberColors['向晚'], const Color(0xFF5B9BD5));
     expect(AppTheme.memberColors['珈乐'], const Color(0xFF9B72CF));
-    await tester.tap(find.text('收起'));
+    await tester.tap(find.text('更多成员'));
     await tester.pumpAndSettle();
     expect(find.text('向晚独唱'), findsNothing);
   });
@@ -762,6 +953,9 @@ void main() {
       date: DateTime(2026, 10, 15),
       duration: const Duration(minutes: 3),
       status: 'Live',
+      workId: 'w_hidden',
+      sessionId: '2026-10-15:BV1test123456',
+      graduated: true,
     );
     await tester.pumpWidget(
       _app(
@@ -776,14 +970,12 @@ void main() {
     await tester.longPress(find.byType(MusicSongTile));
     await tester.pumpAndSettle();
     final menu = tester.widget<AppMenuSurface>(find.byType(AppMenuSurface));
-    for (final label in ['播放这天', '复制这天的曲目']) {
-      expect(find.text(label), findsOneWidget);
-      final item = menu.items.whereType<AppMenuItem>().singleWhere(
-        (entry) => entry.label == label,
-      );
-      expect(item.enabled, isFalse);
-      expect(item.onSelected, isNull);
-    }
+    expect(find.text('播放这天'), findsOneWidget);
+    final item = menu.items.whereType<AppMenuItem>().singleWhere(
+      (entry) => entry.label == '播放这天',
+    );
+    expect(item.enabled, isFalse);
+    expect(item.onSelected, isNull);
   });
 
   testWidgets(
@@ -823,6 +1015,9 @@ void main() {
       );
 
       var currentTracks = [songA, songAEarlier, songB];
+      final api = _FakeAsfmApi(
+        performances: () => [for (final t in currentTracks) _perfFromTrack(t)],
+      );
       Future<void> pumpMenuAndUnmountRow(
         WidgetTester tester, {
         required Size size,
@@ -835,15 +1030,7 @@ void main() {
         addTearDown(tester.view.reset);
 
         await tester.pumpWidget(
-          _app(
-            const MusicPage(),
-            textScale: 1,
-            overrides: [
-              musicCatalogProvider.overrideWith(
-                (ref) async => MusicCatalog(currentTracks),
-              ),
-            ],
-          ),
+          _app(const MusicPage(), api: api, textScale: 1),
         );
         await tester.pumpAndSettle();
 
@@ -860,7 +1047,7 @@ void main() {
         final container = ProviderScope.containerOf(
           tester.element(find.byType(MusicPage)),
         );
-        container.invalidate(musicCatalogProvider);
+        container.invalidate(musicSongListProvider(musicSongQuery));
         await tester.pumpAndSettle();
 
         expect(find.text('原行歌曲A'), findsNothing);
@@ -912,23 +1099,9 @@ void main() {
                 tester.element(find.byType(MusicPage)),
               ).read(musicAudioHandlerProvider)
               as _QueueFixture;
-      expect(handler.played.map((t) => t.id), ['201', '203']);
+      expect(handler.played.map((t) => t.id), ['204']);
 
-      // 4. 播放所有版本 after row unmounts.
-      await pumpMenuAndUnmountRow(
-        tester,
-        size: const Size(900, 800),
-        useMoreButton: true,
-        actionLabel: '播放所有版本 · 2 首',
-      );
-      handler =
-          ProviderScope.containerOf(
-                tester.element(find.byType(MusicPage)),
-              ).read(musicAudioHandlerProvider)
-              as _QueueFixture;
-      expect(handler.played.map((t) => t.id), ['201', '202']);
-
-      // 5. 加入歌单 picker opens cleanly from overlay context after row unmounts.
+      // 4. 加入歌单 picker opens cleanly from overlay context after row unmounts.
       await pumpMenuAndUnmountRow(
         tester,
         size: const Size(390, 844),
@@ -1004,7 +1177,8 @@ void main() {
         semantics.dispose();
       }
 
-      // Standard phone width keeps single-line subtitle.
+      // Standard phone width keeps single-line subtitle; plain live omits version
+      // tag, non-live versions append their label, and undated songs omit dates.
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       await tester.pumpWidget(
@@ -1017,14 +1191,47 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text(_track.singers), findsOneWidget);
-      expect(find.text(' · ${_track.dateLabel} · Live'), findsOneWidget);
+      expect(find.text(' · ${_track.dateLabel}'), findsOneWidget);
       expect(
         tester.getCenter(find.text(_track.singers)).dy,
-        closeTo(
-          tester.getCenter(find.text(' · ${_track.dateLabel} · Live')).dy,
-          2,
+        closeTo(tester.getCenter(find.text(' · ${_track.dateLabel}')).dy, 2),
+      );
+
+      final studioTrack = MusicTrack(
+        id: '125',
+        date: DateTime(2026, 10, 15),
+        title: '精修曲目',
+        members: const ['嘉然'],
+        duration: const Duration(minutes: 4),
+        status: '完整',
+        versionType: 'studio_remix',
+      );
+      final undatedTrack = MusicTrack(
+        id: '126',
+        date: null,
+        title: '无日期原曲',
+        members: const ['乃琳'],
+        duration: const Duration(minutes: 3),
+        status: '完整',
+        versionType: 'original_recording',
+      );
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: Column(
+              children: [
+                MusicSongTile(track: studioTrack, onPlay: () {}),
+                MusicSongTile(track: undatedTrack, onPlay: () {}),
+              ],
+            ),
+          ),
+          tracks: [studioTrack, undatedTrack],
+          textScale: 1,
         ),
       );
+      await tester.pumpAndSettle();
+      expect(find.text(' · 2026.10.15 · 精修'), findsOneWidget);
+      expect(find.text(' · 原曲'), findsOneWidget);
     },
   );
 
@@ -1074,7 +1281,7 @@ void main() {
 
       expect(find.byType(AppPageBar), findsOneWidget);
       expect(find.byType(AppSearchField), findsOneWidget);
-      expect(find.text('录音棚'), findsOneWidget);
+      expect(find.text('电台'), findsOneWidget);
 
       // Before scroll: bar title hidden, RootHeading visible.
       Opacity barTitleOpacity() => tester.widget<Opacity>(
@@ -1088,35 +1295,33 @@ void main() {
       );
       expect(barTitleOpacity().opacity, 0.0);
 
-      // Scroll down: bar title fades in and 录音棚 remains reachable.
+      // Scroll down: bar title fades in and 电台 remains reachable.
       await tester.drag(
         find.byType(CustomScrollView).first,
         const Offset(0, -160),
       );
       await tester.pumpAndSettle();
       expect(barTitleOpacity().opacity, 1.0);
-      expect(find.text('录音棚'), findsOneWidget);
+      expect(find.text('电台'), findsOneWidget);
 
-      // Sort via AppMenu: 最新在前 -> 最早在前 -> 唱得最多.
-      await tester.tap(find.text('最新在前'));
+      // Sort via AppMenu: 最新 -> 最早 -> 最热 -> 最新.
+      await tester.tap(find.text('最新'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('最早在前'));
+      await tester.tap(find.text('最早'));
       await tester.pumpAndSettle();
       expect(
         tester.getTopLeft(find.text('晴天')).dy,
         lessThan(tester.getTopLeft(find.text('垫底曲目 0')).dy),
       );
 
-      await tester.tap(find.text('最早在前'));
+      await tester.tap(find.text('最早'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('唱得最多'));
+      await tester.tap(find.text('最热'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('次演唱'), findsOneWidget);
 
-      // Switch back to 最新在前 and test AppSearchField filtering + clear.
-      await tester.tap(find.text('唱得最多'));
+      await tester.tap(find.text('最热'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('最新在前'));
+      await tester.tap(find.text('最新'));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(AppSearchField), '晴天');
@@ -1134,14 +1339,12 @@ void main() {
   testWidgets('music subpages show AppLoading.list() on initial load', (
     tester,
   ) async {
-    final pendingCatalog = Completer<MusicCatalog>();
+    final pendingSongs = Completer<FmPage<FmPerformance>>();
     await tester.pumpWidget(
       _app(
         const MusicPage(),
         textScale: 1,
-        overrides: [
-          musicCatalogProvider.overrideWith((ref) => pendingCatalog.future),
-        ],
+        api: _FakeAsfmApi(pendingSongs: pendingSongs.future),
       ),
     );
     await tester.pump();
@@ -1363,6 +1566,139 @@ void main() {
       }
     },
   );
+
+  testWidgets('电台 action opens asfmWebPage through external link service', (
+    tester,
+  ) async {
+    final links = _RecordingLinks();
+    await tester.pumpWidget(
+      _app(
+        const MusicPage(),
+        textScale: 1,
+        overrides: [externalLinkServiceProvider.overrideWithValue(links)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('电台'));
+    await tester.pumpAndSettle();
+    expect(links.opened, [asfmWebPage]);
+  });
+
+  testWidgets('member choices and 更多成员 toggle build the expected query', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final api = _FakeAsfmApi();
+    String? pushedMember;
+    final router = GoRouter(
+      initialLocation: '/music',
+      routes: [
+        GoRoute(path: '/music', builder: (_, _) => const MusicPage()),
+        GoRoute(
+          path: '/music/members/:name',
+          builder: (_, state) {
+            pushedMember = state.pathParameters['name'];
+            return const Scaffold(body: Text('member-profile'));
+          },
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...offlineLibrary(),
+          offlinePreferences(),
+          asfmApiProvider.overrideWithValue(api),
+          musicAudioHandlerProvider.overrideWith((ref) => _QueueFixture()),
+          memberAvatarsProvider.overrideWithValue(const {}),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(api.songQueries.last.members, '');
+    expect(api.songQueries.last.graduated, isFalse);
+
+    // Choose 思诺 alone: 成员资料 appears and pushes musicMemberPath('思诺').
+    await tester.tap(find.byTooltip('思诺'));
+    await tester.pumpAndSettle();
+    expect(api.songQueries.last.members, '思诺');
+    expect(find.text('成员资料'), findsOneWidget);
+
+    // Choose 嘉然 too: joined in asfmMembers order ('嘉然,思诺'), 成员资料 hides.
+    await tester.tap(find.byTooltip('嘉然'));
+    await tester.pumpAndSettle();
+    expect(api.songQueries.last.members, '嘉然,思诺');
+    expect(find.text('成员资料'), findsNothing);
+
+    // Toggle 更多成员 on and off.
+    await tester.tap(find.text('更多成员'));
+    await tester.pumpAndSettle();
+    if (find.text('我已了解，继续').evaluate().isNotEmpty) {
+      await tester.tap(find.text('我已了解，继续'));
+      await tester.pumpAndSettle();
+    }
+    expect(api.songQueries.last.graduated, isTrue);
+
+    await tester.tap(find.text('更多成员'));
+    await tester.pumpAndSettle();
+    expect(api.songQueries.last.graduated, isFalse);
+
+    // Leave only 思诺 chosen and tap 成员资料.
+    await tester.tap(find.byTooltip('嘉然'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('成员资料'));
+    await tester.pumpAndSettle();
+    expect(musicMemberPath(pushedMember!), musicMemberPath('思诺'));
+  });
+
+  testWidgets('MusicCover falls back to generated art when image is absent or fails', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        const Scaffold(
+          body: Column(
+            children: [
+              // Placeholder NetEase URL resolves to null -> generated fallback.
+              MusicCover(
+                members: ['嘉然'],
+                size: 40,
+                cover: 'https://p1.music.126.net/x/109951165350051624.jpg',
+              ),
+              // Failing remote URL -> errorBuilder shows generated fallback.
+              MusicCover(
+                members: ['贝拉', '乃琳'],
+                size: 40,
+                cover: 'https://cover.invalid/missing.jpg',
+              ),
+              MusicCover(
+                members: ['心宜'],
+                size: 180,
+                cover: 'https://cover.invalid/missing-large.jpg',
+              ),
+            ],
+          ),
+        ),
+        textScale: 1,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    // Both 40px covers fall back to the generated music note cover.
+    expect(find.byIcon(AppIcons.music), findsNWidgets(2));
+    // Large 180px cover falls back to the vinyl sleeve custom painter.
+    expect(
+      find.descendant(
+        of: find.byType(MusicCover).last,
+        matching: find.byType(CustomPaint),
+      ),
+      findsOneWidget,
+    );
+  });
 }
 
 class _FailingRecentReadStore extends MusicRecentStore {

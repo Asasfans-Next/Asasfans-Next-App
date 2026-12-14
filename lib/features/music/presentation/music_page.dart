@@ -10,63 +10,42 @@ import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_fields.dart';
 import '../../../shared/widgets/app_menu.dart';
-import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_bar.dart';
+import '../../../shared/widgets/app_panel.dart';
 import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/auto_fill_viewport.dart';
 import '../../../shared/widgets/member_tone.dart';
-import '../../../shared/widgets/keyword_marks.dart';
 import '../../content/presentation/content_images.dart';
 import '../../library/application/library_providers.dart';
+import '../application/music_audio_handler.dart';
+import '../application/music_browse.dart';
 import '../application/music_providers.dart';
-import '../data/music_catalog_repository.dart';
+import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
+import 'music_browse_views.dart';
 import 'music_stage.dart';
 import 'music_widgets.dart';
 
-/// What the catalogue is narrowed to: singers together, a year, a title.
-class MusicQuery {
-  const MusicQuery({
-    this.keyword = '',
-    this.members = const {},
-    this.year,
-    this.oldest = false,
-    this.ranked = false,
-  });
-  final String keyword;
-  final Set<String> members;
-  final int? year;
-  final bool oldest;
+enum _MusicTab {
+  songs('歌曲'),
+  sessions('场次'),
+  works('作品'),
+  catalog('精选');
 
-  /// Songs merged by title, the most often sung first.
-  final bool ranked;
-
-  MusicQuery copyWith({
-    String? keyword,
-    Set<String>? members,
-    int? year,
-    bool clearYear = false,
-    bool? oldest,
-    bool? ranked,
-  }) => MusicQuery(
-    keyword: keyword ?? this.keyword,
-    members: members ?? this.members,
-    year: clearYear ? null : year ?? this.year,
-    oldest: oldest ?? this.oldest,
-    ranked: ranked ?? this.ranked,
-  );
-
-  bool matches(MusicTrack track) =>
-      (keyword.isEmpty ||
-          track.title.toLowerCase().contains(keyword.toLowerCase())) &&
-      members.every(track.members.contains) &&
-      (year == null || track.date?.year == year);
+  const _MusicTab(this.label);
+  final String label;
 }
 
-/// Members as the dynamics filter lists them. Those who have left wait
-/// behind 更多成员, including their songs.
-const _members = ['嘉然', '贝拉', '乃琳', '心宜', '思诺'];
-const _moreMembers = ['向晚', '珈乐'];
+const _songSorts = [('newest', '最新'), ('oldest', '最早'), ('hot', '最热')];
+const _sessionSorts = [('newest', '最新'), ('oldest', '最早'), ('songs', '歌最多')];
+const _workSorts = [('count', '唱得最多'), ('latest', '最近唱过'), ('title', '曲名')];
+
+typedef _SongFilters = ({
+  String? versionType,
+  bool lyricsOnly,
+  bool studioOnly,
+});
 
 class MusicPage extends ConsumerStatefulWidget {
   const MusicPage({super.key});
@@ -75,28 +54,49 @@ class MusicPage extends ConsumerStatefulWidget {
 }
 
 class _MusicPageState extends ConsumerState<MusicPage> {
-  var _query = const MusicQuery();
-  bool get _moreOpen => ref.read(musicMoreMembersProvider);
-  bool? _shownMore;
+  final _scrollController = ScrollController();
+  final _searchController = TextEditingController();
+  Timer? _searchDebounce;
 
-  /// Filtering 5,000 songs is cheap, but not on every rebuild.
-  MusicCatalog? _catalog;
-  MusicQuery? _shownQuery;
-  List<MusicTrack> _shown = const [];
-  List<MusicTitle> _titles = const [];
-  MusicTally? _tally;
+  var _tab = _MusicTab.songs;
+  var _q = '';
+  var _members = const <String>{};
+  int? _year;
+  var _songSort = 'newest';
+  var _sessionSort = 'newest';
+  var _workSort = 'count';
+  String? _versionType;
+  var _lyricsOnly = false;
+  var _studioOnly = false;
+  var _shuffling = false;
 
-  /// The newest day anyone shown sang, for the page's head.
-  MusicSession? _latest;
+  String get _membersParam => [
+    for (final name in asfmMembers)
+      if (_members.contains(name)) name,
+  ].join(',');
 
-  void _apply(MusicQuery query) {
-    if (mounted) setState(() => _query = query);
-  }
+  int get _songFilterCount =>
+      (_versionType != null ? 1 : 0) +
+      (_lyricsOnly ? 1 : 0) +
+      (_studioOnly ? 1 : 0);
 
   /// A title left by a global search's 查看全部, taken up once.
   void _takeKeyword(String? keyword) {
     if (keyword == null) return;
-    _query = MusicQuery(keyword: keyword);
+    _searchDebounce?.cancel();
+    final trimmed = keyword.trim();
+    _tab = _MusicTab.songs;
+    _q = trimmed;
+    _searchController.value = TextEditingValue(
+      text: trimmed,
+      selection: TextSelection.collapsed(offset: trimmed.length),
+    );
+    _members = const {};
+    _year = null;
+    _songSort = 'newest';
+    _versionType = null;
+    _lyricsOnly = false;
+    _studioOnly = false;
     Future.microtask(
       () => ref.read(musicKeywordRequestProvider.notifier).state = null,
     );
@@ -108,44 +108,79 @@ class _MusicPageState extends ConsumerState<MusicPage> {
     _takeKeyword(ref.read(musicKeywordRequestProvider));
   }
 
-  void _filter(MusicCatalog catalog) {
-    if (identical(catalog, _catalog) &&
-        identical(_query, _shownQuery) &&
-        _shownMore == _moreOpen) {
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String raw) {
+    final next = raw.trim();
+    _searchDebounce?.cancel();
+    if (next == _q) return;
+    if (next.isEmpty) {
+      setState(() => _q = '');
       return;
     }
-    _catalog = catalog;
-    _shownQuery = _query;
-    _shownMore = _moreOpen;
-    // Newest day first; within a day, the catalogue's own order.
-    _shown = [
-      for (final session in musicSessions(
-        catalog.tracks.where(
-          (track) =>
-              (_moreOpen || !track.hasMoreMembers) && _query.matches(track),
-        ),
-        oldest: _query.oldest,
-      ))
-        ...session.tracks,
-    ];
-    _latest = musicSessions(
-      catalog.tracks.where((track) => _moreOpen || !track.hasMoreMembers),
-    ).firstOrNull;
-    _titles = _query.ranked ? musicTitles(_shown) : const [];
-    _tally = _query.ranked ? musicTally(_shown) : null;
+    _searchDebounce = Timer(AppTokens.emphasisMotion, () {
+      if (mounted && _q != next) setState(() => _q = next);
+    });
+  }
+
+  void _applySearchNow(String raw) {
+    _searchDebounce?.cancel();
+    final next = raw.trim();
+    if (mounted && _q != next) setState(() => _q = next);
   }
 
   Future<void> _toggleMore() async {
-    if (!_moreOpen && !await confirmMoreMembers(context)) return;
+    final open = ref.read(musicMoreMembersProvider);
+    if (!open && !await confirmMoreMembers(context)) return;
     if (!mounted) return;
-    setState(() {
-      ref.read(musicMoreMembersProvider.notifier).state = !_moreOpen;
-      if (!_moreOpen) {
-        _query = _query.copyWith(
-          members: _query.members.difference(_moreMembers.toSet()),
-        );
-      }
-    });
+    ref.read(musicMoreMembersProvider.notifier).state = !open;
+  }
+
+  Future<void> _openFilterPanel(BuildContext anchorContext) async {
+    final wide = MediaQuery.sizeOf(context).width >= AppTokens.expanded;
+    final current = (
+      versionType: _versionType,
+      lyricsOnly: _lyricsOnly,
+      studioOnly: _studioOnly,
+    );
+    final result = await showAppSheet<_SongFilters>(
+      context,
+      anchorContext: anchorContext,
+      detents: wide ? const [.48] : const [.48, .85],
+      builder: (sheetContext) => _MusicFilterPanel(
+        filters: current,
+        onApply: (filters) => Navigator.pop(sheetContext, filters),
+        onClose: () => Navigator.pop(sheetContext),
+      ),
+    );
+    if (result != null && mounted && result != current) {
+      setState(() {
+        _versionType = result.versionType;
+        _lyricsOnly = result.lyricsOnly;
+        _studioOnly = result.studioOnly;
+      });
+    }
+  }
+
+  Future<void> _shuffleSongs(MusicSongQuery query) async {
+    if (_shuffling) return;
+    setState(() => _shuffling = true);
+    try {
+      final list = ref.read(musicSongListProvider(query));
+      final tracks = await list.take(MusicAudioHandler.maxQueue);
+      if (tracks.isEmpty) return;
+      await ref
+          .read(musicAudioHandlerProvider)
+          .playTracks(tracks, shuffle: true);
+    } finally {
+      if (mounted) setState(() => _shuffling = false);
+    }
   }
 
   @override
@@ -154,8 +189,8 @@ class _MusicPageState extends ConsumerState<MusicPage> {
       musicKeywordRequestProvider,
       (_, keyword) => setState(() => _takeKeyword(keyword)),
     );
-    final catalog = ref.watch(musicCatalogProvider);
-    ref.watch(musicMoreMembersProvider);
+    final more = ref.watch(musicMoreMembersProvider);
+    final latestSession = ref.watch(musicLatestSessionProvider);
     final currentId = ref.watch(
       musicAudioHandlerProvider.select((h) => h.current?.id),
     );
@@ -167,7 +202,42 @@ class _MusicPageState extends ConsumerState<MusicPage> {
     final recent = ref.watch(
       musicRecentProvider.select((r) => r.loaded ? r.plays.length : null),
     );
+
+    final songQuery = (
+      q: _q,
+      members: _membersParam,
+      year: _year,
+      sort: _songSort,
+      graduated: more,
+      versionType: _versionType,
+      language: null,
+      genre: null,
+      lyricsOnly: _lyricsOnly,
+      studioOnly: _studioOnly,
+    );
+    final sessionQuery = (
+      q: _q,
+      members: _membersParam,
+      year: _year,
+      sort: _sessionSort,
+    );
+    final workQuery = (q: _q, members: _membersParam, sort: _workSort);
+
+    final songs = _tab == _MusicTab.songs
+        ? ref.watch(musicSongListProvider(songQuery))
+        : null;
+    final facets = (_tab == _MusicTab.songs || _tab == _MusicTab.sessions)
+        ? ref.watch(musicFacetsProvider(more)).valueOrNull
+        : null;
+    final years = [
+      for (final entry in facets?.byYear ?? const <({int year, int count})>[])
+        if (entry.year > 0) entry.year,
+    ]..sort((a, b) => b.compareTo(a));
+
     final theme = Theme.of(context);
+    final handler = ref.read(musicAudioHandlerProvider);
+    final bottomPad = MediaQuery.paddingOf(context).bottom + 24;
+
     return Scaffold(
       // The shell's backdrop shows through the main pages.
       backgroundColor: Colors.transparent,
@@ -180,12 +250,20 @@ class _MusicPageState extends ConsumerState<MusicPage> {
         builder: (context, constraints) {
           final gutter = AppTokens.gutter(constraints.maxWidth);
           final narrow = constraints.maxWidth < AppTokens.compact;
-          final value = catalog.valueOrNull;
-          if (value != null) _filter(value);
+          final textScale = MediaQuery.textScalerOf(context).scale(1);
           // Beside a sidebar the stage is a banner; without one it runs edge
           // to edge and the library's cards rise over it.
           final banner = MediaQuery.sizeOf(context).width >= AppTokens.expanded;
           final stage = MusicStage.extent(context, banner: banner);
+
+          final showBrowseFilters = _tab != _MusicTab.catalog;
+          final searchHint = switch (_tab) {
+            _MusicTab.songs => '搜索歌名',
+            _MusicTab.sessions => '搜索场次',
+            _MusicTab.works => '搜索作品',
+            _MusicTab.catalog => '',
+          };
+
           final header = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -196,7 +274,10 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                     left: banner ? gutter : 0,
                     right: banner ? gutter : 0,
                     height: stage,
-                    child: MusicStage(session: _latest, banner: banner),
+                    child: MusicStage(
+                      session: latestSession.valueOrNull,
+                      banner: banner,
+                    ),
                   ),
                   Padding(
                     padding: EdgeInsets.fromLTRB(
@@ -246,417 +327,479 @@ class _MusicPageState extends ConsumerState<MusicPage> {
               ),
               Padding(
                 padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 0),
-                // As wide as the list under it: one right edge for the page.
-                child: AppSearchField(
-                  value: _query.keyword,
-                  hintText: '搜索歌名',
-                  onChanged: (keyword) {
-                    if (keyword.trim().isEmpty && _query.keyword.isNotEmpty) {
-                      _apply(_query.copyWith(keyword: ''));
-                    }
-                  },
-                  onSubmitted: (keyword) =>
-                      _apply(_query.copyWith(keyword: keyword)),
-                  onClear: () => _apply(_query.copyWith(keyword: '')),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: 420 * textScale.clamp(1.0, 1.5),
+                    ),
+                    child: AppSegments<_MusicTab>(
+                      values: _MusicTab.values,
+                      labelOf: (tab) => tab.label,
+                      selected: _tab,
+                      onChanged: (tab) => setState(() => _tab = tab),
+                    ),
+                  ),
                 ),
               ),
+              if (showBrowseFilters)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
+                  // As wide as the list under it: one right edge for the page.
+                  child: AppSearchField(
+                    controller: _searchController,
+                    hintText: searchHint,
+                    onChanged: _onSearchChanged,
+                    onSubmitted: _applySearchNow,
+                    onClear: () => _applySearchNow(''),
+                  ),
+                ),
             ],
           );
-          bool sang(String member) =>
-              value?.tracks.any((t) => t.members.contains(member)) ?? true;
-          final hidden = _moreMembers.where(sang).toList();
-          Widget member(String name) => MemberChoiceButton(
-            label: name,
-            members: [name],
-            selected: _query.members.contains(name),
-            onPressed: () => _apply(
-              _query.copyWith(
-                members: _query.members.contains(name)
-                    ? ({..._query.members}..remove(name))
-                    : {..._query.members, name},
-              ),
-            ),
-          );
-          final members = SingleChildScrollView(
+
+          final membersRow = SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
             child: Row(
               spacing: 8,
               children: [
-                for (final name in _members.where(sang)) member(name),
-                if (_moreOpen)
-                  for (final name in hidden) member(name),
-                if (hidden.isNotEmpty)
-                  AppButton(
-                    tonal: true,
-                    onPressed: _toggleMore,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_moreOpen ? '收起' : '更多成员'),
-                        const SizedBox(width: 2),
-                        AnimatedRotation(
-                          turns: _moreOpen ? .5 : 0,
-                          duration: appMotion(context, AppTokens.controlMotion),
-                          child: const Icon(AppIcons.expand, size: 18),
-                        ),
-                      ],
-                    ),
+                for (final name in asfmMembers)
+                  MemberChoiceButton(
+                    label: name,
+                    members: [name],
+                    selected: _members.contains(name),
+                    onPressed: () => setState(() {
+                      _members = _members.contains(name)
+                          ? ({..._members}..remove(name))
+                          : {..._members, name};
+                    }),
+                  ),
+                if (_tab == _MusicTab.songs)
+                  AppChoice(
+                    label: const Text('更多成员'),
+                    selected: more,
+                    onSelected: (_) => unawaited(_toggleMore()),
                   ),
               ],
             ),
           );
-          final years = _years(value);
+
+          final memberProfile = _members.length == 1
+              ? AppButton.withIcon(
+                  tonal: true,
+                  onPressed: () =>
+                      unawaited(context.push(musicMemberPath(_members.single))),
+                  icon: const Icon(AppIcons.user),
+                  label: const Text('成员资料'),
+                )
+              : null;
+
           final yearMenu = AppMenu(
             items: [
               for (final year in [null, ...years])
                 AppMenuItem(
                   label: year == null ? '全部年份' : '$year 年',
-                  selected: year == _query.year,
-                  onSelected: () => _apply(
-                    year == null
-                        ? _query.copyWith(clearYear: true)
-                        : _query.copyWith(year: year),
-                  ),
+                  selected: year == _year,
+                  onSelected: () => setState(() => _year = year),
                 ),
             ],
             builder: (context, toggle, open) => AppButton.withIcon(
               tonal: true,
-              selected: open || _query.year != null,
+              selected: open || _year != null,
               onPressed: years.isEmpty ? null : toggle,
               icon: const Icon(AppIcons.year),
-              label: Text(_query.year == null ? '全部年份' : '${_query.year} 年'),
+              label: Text(_year == null ? '全部年份' : '$_year 年'),
             ),
           );
-          final sortLabel = _query.ranked
-              ? '唱得最多'
-              : (_query.oldest ? '最早在前' : '最新在前');
-          final sortIcon = _query.ranked
-              ? AppIcons.ranking
-              : AppIcons.sortOrder;
-          final sortMenu = AppMenu(
-            items: [
-              AppMenuItem(
-                icon: AppIcons.sortOrder,
-                label: '最新在前',
-                selected: !_query.ranked && !_query.oldest,
-                onSelected: () =>
-                    _apply(_query.copyWith(oldest: false, ranked: false)),
-              ),
-              AppMenuItem(
-                icon: AppIcons.sortOrder,
-                label: '最早在前',
-                selected: !_query.ranked && _query.oldest,
-                onSelected: () =>
-                    _apply(_query.copyWith(oldest: true, ranked: false)),
-              ),
-              AppMenuItem(
-                icon: AppIcons.ranking,
-                label: '唱得最多',
-                selected: _query.ranked,
-                onSelected: () => _apply(_query.copyWith(ranked: true)),
-              ),
-            ],
-            builder: (context, toggle, open) => AppButton.withIcon(
-              tonal: true,
-              selected: open || _query.ranked || _query.oldest,
-              onPressed: toggle,
-              icon: Icon(sortIcon),
-              label: Text(sortLabel),
-            ),
-          );
-          final shuffle = AppButton.withIcon(
-            primary: true,
-            onPressed: _shown.isEmpty
-                ? null
-                : () => ref
-                      .read(musicAudioHandlerProvider)
-                      .playTracks(_shown, shuffle: true),
-            icon: const Icon(AppIcons.shuffle),
-            label: const Text('随机播放'),
-          );
-          final title = Text.rich(
-            TextSpan(
-              text: _query.keyword.isEmpty ? '歌曲' : '搜索结果',
-              style: theme.textTheme.titleLarge,
-              children: [
-                if (value != null)
-                  TextSpan(
-                    text: _query.ranked
-                        ? '  ${_titles.length} 首歌'
-                        : '  ${_shown.length} 首',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      fontFeatures: AppTheme.tabular,
-                    ),
+
+          Widget sortMenu({
+            required List<(String, String)> options,
+            required String selected,
+            required ValueChanged<String> onSelected,
+          }) {
+            final defaultKey = options.first.$1;
+            final label = options
+                .firstWhere(
+                  (entry) => entry.$1 == selected,
+                  orElse: () => options.first,
+                )
+                .$2;
+            return AppMenu(
+              items: [
+                for (final (key, text) in options)
+                  AppMenuItem(
+                    icon: AppIcons.sortOrder,
+                    label: text,
+                    selected: key == selected,
+                    onSelected: () => onSelected(key),
                   ),
               ],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          );
-          // Wide: the title on the left, the pills on the right, the
-          // primary last. Narrow: the pills under the title, the primary
-          // first, scrolling sideways rather than wrapping.
-          final sectionHeader = narrow
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(gutter, 24, gutter, 8),
-                      child: title,
-                    ),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
-                      child: Row(
-                        spacing: 8,
-                        children: [shuffle, yearMenu, sortMenu],
-                      ),
-                    ),
-                  ],
+              builder: (context, toggle, open) => AppButton.withIcon(
+                tonal: true,
+                selected: open || selected != defaultKey,
+                onPressed: toggle,
+                icon: const Icon(AppIcons.sortOrder),
+                label: Text(label),
+              ),
+            );
+          }
+
+          Widget controlsBar(List<Widget> controls) => narrow
+              ? SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 12),
+                  child: Row(spacing: 8, children: controls),
                 )
               : Padding(
-                  padding: EdgeInsets.fromLTRB(gutter, 24, gutter, 12),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 16,
-                    runSpacing: 8,
-                    children: [
-                      title,
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [yearMenu, sortMenu, shuffle],
-                      ),
-                    ],
-                  ),
+                  padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 12),
+                  child: Wrap(spacing: 8, runSpacing: 8, children: controls),
                 );
-          final Widget? placeholder = switch (catalog) {
-            AsyncValue(hasValue: true) when _shown.isEmpty => Center(
-              child: Text(_query.keyword.isEmpty ? '没有符合条件的歌' : '没有找到这首歌'),
-            ),
-            AsyncValue(hasValue: true) => null,
-            AsyncValue(hasError: true) => Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+
+          final Widget? sectionHeader;
+          if (_tab == _MusicTab.songs && songs != null) {
+            final songSortMenu = sortMenu(
+              options: _songSorts,
+              selected: _songSort,
+              onSelected: (value) => setState(() => _songSort = value),
+            );
+            final filterCount = _songFilterCount;
+            final filterButton = Builder(
+              builder: (buttonContext) => AppButton.withIcon(
+                tonal: true,
+                selected: filterCount > 0,
+                onPressed: () => unawaited(_openFilterPanel(buttonContext)),
+                icon: Badge(
+                  isLabelVisible: filterCount > 0,
+                  label: Text('$filterCount'),
+                  child: const Icon(AppIcons.filter),
+                ),
+                label: const Text('筛选'),
+              ),
+            );
+            final shuffle = AppButton.withIcon(
+              primary: true,
+              onPressed: songs.items.isEmpty || _shuffling
+                  ? null
+                  : () => unawaited(_shuffleSongs(songQuery)),
+              icon: _shuffling
+                  ? const AppLoading.inline(size: 16)
+                  : const Icon(AppIcons.shuffle),
+              label: const Text('随机播放'),
+            );
+            final countReady = songs.items.isNotEmpty || songs.done;
+            final title = Text.rich(
+              TextSpan(
+                text: _q.isEmpty ? '歌曲' : '搜索结果',
+                style: theme.textTheme.titleLarge,
                 children: [
-                  const Text('暂时无法读取歌单'),
-                  const SizedBox(height: 12),
-                  AppButton(
-                    primary: true,
-                    onPressed: () => ref.invalidate(musicCatalogProvider),
-                    child: const Text('重试'),
-                  ),
+                  if (countReady)
+                    TextSpan(
+                      text: '  ${songs.total} 首',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontFeatures: AppTheme.tabular,
+                      ),
+                    ),
                 ],
               ),
-            ),
-            _ => Padding(
-              padding: EdgeInsets.fromLTRB(
-                gutter,
-                0,
-                gutter,
-                MediaQuery.paddingOf(context).bottom + 24,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            );
+            final titleGroup = Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [title, ?memberProfile],
+            );
+            // Wide: the title on the left, the pills on the right, the
+            // primary last. Narrow: the pills under the title, the primary
+            // first, scrolling sideways rather than wrapping.
+            sectionHeader = narrow
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(gutter, 20, gutter, 8),
+                        child: titleGroup,
+                      ),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            shuffle,
+                            yearMenu,
+                            songSortMenu,
+                            filterButton,
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                : Padding(
+                    padding: EdgeInsets.fromLTRB(gutter, 20, gutter, 12),
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 16,
+                      runSpacing: 8,
+                      children: [
+                        titleGroup,
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            yearMenu,
+                            songSortMenu,
+                            filterButton,
+                            shuffle,
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+          } else if (_tab == _MusicTab.sessions) {
+            sectionHeader = controlsBar([
+              yearMenu,
+              sortMenu(
+                options: _sessionSorts,
+                selected: _sessionSort,
+                onSelected: (value) => setState(() => _sessionSort = value),
               ),
-              child: const Align(
-                alignment: Alignment.topCenter,
-                child: AppLoading.list(),
+              ?memberProfile,
+            ]);
+          } else if (_tab == _MusicTab.works) {
+            sectionHeader = controlsBar([
+              sortMenu(
+                options: _workSorts,
+                selected: _workSort,
+                onSelected: (value) => setState(() => _workSort = value),
               ),
-            ),
-          };
-          final handler = ref.read(musicAudioHandlerProvider);
-          return RefreshIndicator(
-            edgeOffset: MediaQuery.paddingOf(context).top,
-            onRefresh: () async {
-              ref.invalidate(musicCatalogProvider);
-              await ref.read(musicCatalogProvider.future);
-            },
-            child: CustomScrollView(
-              key: const PageStorageKey('music-catalog'),
-              slivers: [
-                SliverToBoxAdapter(child: header),
-                SliverToBoxAdapter(child: members),
-                SliverToBoxAdapter(child: sectionHeader),
-                if (value?.warning case final warning?)
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 8),
-                    sliver: SliverToBoxAdapter(
-                      child: Text(warning, style: theme.textTheme.bodySmall),
+              ?memberProfile,
+            ]);
+          } else {
+            sectionHeader = const SizedBox(height: 16);
+          }
+
+          final Widget? songsPlaceholder;
+          if (_tab == _MusicTab.songs && songs != null && songs.items.isEmpty) {
+            if (songs.loading) {
+              songsPlaceholder = Padding(
+                padding: EdgeInsets.fromLTRB(gutter, 0, gutter, bottomPad),
+                child: const Align(
+                  alignment: Alignment.topCenter,
+                  child: AppLoading.list(),
+                ),
+              );
+            } else if (songs.failure != null) {
+              songsPlaceholder = Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(songs.failure!.message),
+                    const SizedBox(height: 12),
+                    AppButton(
+                      primary: true,
+                      onPressed: () => unawaited(songs.retry()),
+                      child: const Text('重试'),
                     ),
-                  ),
-                if (placeholder == null && _tally != null)
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
-                    sliver: SliverToBoxAdapter(
-                      child: _TallyCard(tally: _tally!, songs: _titles.length),
-                    ),
-                  ),
-                if (placeholder != null)
-                  SliverFillRemaining(hasScrollBody: false, child: placeholder)
-                else
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      gutter,
-                      0,
-                      gutter,
-                      MediaQuery.paddingOf(context).bottom + 24,
-                    ),
-                    // One card for the whole list, a hairline between rows.
-                    sliver: DecoratedSliver(
-                      decoration: AppCard.decorationOf(context, lift: false),
-                      sliver: _query.ranked
-                          ? SliverList.builder(
-                              itemCount: _titles.length,
-                              itemBuilder: (context, index) => musicSongDivided(
-                                index,
-                                _TitleTile(
-                                  rank: index + 1,
-                                  keyword: _query.keyword,
-                                  title: _titles[index],
-                                  playing: _titles[index].versions.any(
-                                    (track) => track.id == currentId,
-                                  ),
-                                  onPlay: () => unawaited(
-                                    handler.playTracks(_titles[index].versions),
-                                  ),
-                                ),
-                              ),
-                            )
-                          : SliverList.builder(
-                              itemCount: _shown.length,
-                              itemBuilder: (context, index) => musicSongDivided(
-                                index,
-                                MusicSongTile(
-                                  track: _shown[index],
-                                  keyword: _query.keyword,
-                                  selected: _shown[index].id == currentId,
-                                  // On through the list as it is shown.
-                                  onPlay: () => unawaited(
-                                    handler.playTracks(_shown, start: index),
-                                  ),
+                  ],
+                ),
+              );
+            } else {
+              songsPlaceholder = Center(
+                child: Text(_q.isEmpty ? '没有符合条件的歌' : '没有找到这首歌'),
+              );
+            }
+          } else {
+            songsPlaceholder = null;
+          }
+
+          return AutoFillViewport(
+            controller: _scrollController,
+            resetKey: (_tab, _tab == _MusicTab.songs ? songQuery : null),
+            canLoadMore:
+                _tab == _MusicTab.songs &&
+                songs != null &&
+                !songs.loading &&
+                !songs.done &&
+                songs.failure == null &&
+                songs.items.isNotEmpty,
+            onLoadMore: () => unawaited(songs?.loadMore()),
+            child: RefreshIndicator(
+              edgeOffset: MediaQuery.paddingOf(context).top,
+              onRefresh: () async {
+                ref.invalidate(musicLatestSessionProvider);
+                ref.invalidate(musicFacetsProvider(more));
+                switch (_tab) {
+                  case _MusicTab.songs:
+                    ref.invalidate(musicSongListProvider(songQuery));
+                  case _MusicTab.sessions:
+                    ref.invalidate(musicSessionListProvider(sessionQuery));
+                  case _MusicTab.works:
+                    ref.invalidate(musicWorkListProvider(workQuery));
+                  case _MusicTab.catalog:
+                    ref.invalidate(musicCatalogPlaylistsProvider);
+                }
+                try {
+                  await ref.read(musicLatestSessionProvider.future);
+                } on Object {
+                  // The refreshed providers report their own state.
+                }
+              },
+              child: CustomScrollView(
+                key: const PageStorageKey('music-catalog'),
+                controller: _scrollController,
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverToBoxAdapter(child: header),
+                  if (showBrowseFilters) SliverToBoxAdapter(child: membersRow),
+                  SliverToBoxAdapter(child: sectionHeader),
+                  if (_tab == _MusicTab.songs && songs != null) ...[
+                    if (songsPlaceholder != null)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: songsPlaceholder,
+                      )
+                    else ...[
+                      SliverPadding(
+                        padding: EdgeInsets.symmetric(horizontal: gutter),
+                        // One card for the whole list, a hairline between rows.
+                        sliver: DecoratedSliver(
+                          decoration: AppCard.decorationOf(
+                            context,
+                            lift: false,
+                          ),
+                          sliver: SliverList.builder(
+                            itemCount: songs.items.length,
+                            itemBuilder: (context, index) => musicSongDivided(
+                              index,
+                              MusicSongTile(
+                                track: songs.items[index],
+                                keyword: _q,
+                                selected: songs.items[index].id == currentId,
+                                // On through the loaded list as it is shown.
+                                onPlay: () => unawaited(
+                                  handler.playTracks(songs.items, start: index),
                                 ),
                               ),
                             ),
-                    ),
-                  ),
-              ],
+                          ),
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.only(bottom: bottomPad),
+                          child: songs.failure != null
+                              ? AppError(
+                                  compact: true,
+                                  icon: AppIcons.warning,
+                                  message: songs.failure!.message,
+                                  onRetry: () => unawaited(songs.retry()),
+                                )
+                              : songs.loading
+                              ? const Padding(
+                                  padding: EdgeInsets.all(20),
+                                  child: Center(
+                                    child: AppLoading.inline(size: 22),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ),
+                    ],
+                  ] else if (_tab == _MusicTab.sessions) ...[
+                    MusicSessionsSliver(query: sessionQuery),
+                    SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
+                  ] else if (_tab == _MusicTab.works) ...[
+                    MusicWorksSliver(query: workQuery),
+                    SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
+                  ] else ...[
+                    const MusicCatalogSliver(),
+                    SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
+                  ],
+                ],
+              ),
             ),
           );
         },
       ),
     );
   }
-
-  List<int> _years(MusicCatalog? catalog) => [
-    ...<int>{
-      for (final track in catalog?.tracks ?? const <MusicTrack>[])
-        if (track.date case final date? when _moreOpen || !track.hasMoreMembers)
-          date.year,
-    },
-  ]..sort((a, b) => b.compareTo(a));
 }
 
-/// What the songs under the current filters add up to, over the ranking:
-/// how often they were sung, how many songs and days, and each singer's
-/// share of them.
-class _TallyCard extends StatelessWidget {
-  const _TallyCard({required this.tally, required this.songs});
-  final MusicTally tally;
-  final int songs;
+class _MusicFilterPanel extends StatefulWidget {
+  const _MusicFilterPanel({
+    required this.filters,
+    required this.onApply,
+    required this.onClose,
+  });
+
+  final _SongFilters filters;
+  final ValueChanged<_SongFilters> onApply;
+  final VoidCallback onClose;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: colors.onSurfaceVariant,
-    );
-    Widget figure(int value, String unit) => Text.rich(
-      TextSpan(
-        text: '$value',
-        style: theme.textTheme.titleLarge?.copyWith(
-          fontWeight: FontWeight.w800,
-          fontFeatures: AppTheme.tabular,
-        ),
-        children: [TextSpan(text: ' $unit', style: muted)],
-      ),
-    );
-    final members = tally.members;
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            spacing: 24,
-            runSpacing: 4,
-            children: [
-              figure(tally.performances, '次演唱'),
-              figure(songs, '首歌'),
-              figure(tally.days, '天'),
-            ],
-          ),
-          if (members.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            // Each singer's part of every performance; a duet counts for
-            // both, so the parts add up to more than the whole.
-            AppShape.clip(
-              AppTokens.pillRadius,
-              SizedBox(
-                height: 8,
-                child: Row(
-                  spacing: 2,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (name, count) in members)
-                      Expanded(
-                        flex: count,
-                        child: ColoredBox(
-                          color: MemberTone.of(name, theme.brightness).color,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 14,
-              runSpacing: 6,
-              children: [
-                for (final (name, count) in members)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: MemberTone.of(name, theme.brightness).color,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const SizedBox.square(dimension: 8),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '$name $count',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontFeatures: AppTheme.tabular,
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  State<_MusicFilterPanel> createState() => _MusicFilterPanelState();
 }
 
-/// The three places songs are kept on this device, as cards under the
-/// title, in the shape the Mine page gives its shortcuts: a tinted badge,
-/// the name and how many. Three abreast while they fit, under short names
+class _MusicFilterPanelState extends State<_MusicFilterPanel> {
+  late String? _versionType = widget.filters.versionType;
+  late bool _lyricsOnly = widget.filters.lyricsOnly;
+  late bool _studioOnly = widget.filters.studioOnly;
+
+  @override
+  Widget build(BuildContext context) => AppFilterPanel(
+    title: '筛选歌曲',
+    onReset: () => setState(() {
+      _versionType = null;
+      _lyricsOnly = false;
+      _studioOnly = false;
+    }),
+    onApply: () => widget.onApply((
+      versionType: _versionType,
+      lyricsOnly: _lyricsOnly,
+      studioOnly: _studioOnly,
+    )),
+    onClose: widget.onClose,
+    sections: [
+      AppFilterSection(
+        title: '版本',
+        child: AppChoiceWrap<String?>(
+          values: [null, ...musicVersionLabels.keys],
+          labelOf: (value) =>
+              value == null ? '全部版本' : musicVersionLabels[value]!,
+          selected: _versionType,
+          onChanged: (value) => setState(() => _versionType = value),
+        ),
+      ),
+      AppFilterSection(
+        title: '条件',
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            AppChoice(
+              label: const Text('只看有歌词'),
+              selected: _lyricsOnly,
+              onSelected: (value) => setState(() => _lyricsOnly = value),
+            ),
+            AppChoice(
+              label: const Text('只看精修'),
+              selected: _studioOnly,
+              onSelected: (value) => setState(() => _studioOnly = value),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// The places songs are kept on this device, as cards under the stage,
+/// in the shape the Mine page gives its shortcuts: a tinted badge,
+/// the name and how many. Four abreast while they fit, two rows of two
 /// on a phone; large text stacks them.
 class _LibraryShortcuts extends StatelessWidget {
   const _LibraryShortcuts({required this.entries});
@@ -748,110 +891,6 @@ class _LibraryShortcuts extends StatelessWidget {
           ],
         );
       },
-    );
-  }
-}
-
-/// A song merged across the days it was sung, as a row of the list card:
-/// its place, its cover (which plays every version, newest first), how
-/// often and when last. A tap lists those days.
-class _TitleTile extends StatelessWidget {
-  const _TitleTile({
-    required this.rank,
-    required this.title,
-    required this.playing,
-    required this.onPlay,
-    this.keyword,
-  });
-  final int rank;
-  final MusicTitle title;
-  final bool playing;
-  final VoidCallback onPlay;
-  final String? keyword;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.all(4),
-      child: AppPressable(
-        onTap: () => showMusicVersions(context, title.title, title.versions),
-        radius: AppTokens.controlRadius,
-        pressScale: 0.985,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: playing
-                ? colors.primaryContainer.withValues(alpha: .55)
-                : null,
-            borderRadius: BorderRadius.circular(AppTokens.controlRadius),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(0, 4, 8, 4),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 36,
-                  child: Text(
-                    '$rank',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: rank <= 3
-                          ? colors.primary
-                          : colors.onSurfaceVariant,
-                      fontFeatures: AppTheme.tabular,
-                    ),
-                  ),
-                ),
-                MusicCoverButton(
-                  members: title.members,
-                  label: '播放所有版本',
-                  mark: playing ? AppIcons.nowPlaying : null,
-                  onTap: onPlay,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text.rich(
-                        keywordMarks(
-                          title.title,
-                          keyword,
-                          TextStyle(color: colors.primary),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          height: 1.35,
-                          fontWeight: FontWeight.w600,
-                          color: playing ? colors.primary : null,
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        '唱过 ${title.versions.length} 次 · 最近 ${title.latest.dateLabel}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          fontFeatures: AppTheme.tabular,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(
-                  AppIcons.disclosure,
-                  size: 20,
-                  color: colors.onSurfaceVariant,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

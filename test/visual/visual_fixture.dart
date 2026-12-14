@@ -1,4 +1,6 @@
+import 'package:asasfans_next/features/music/data/asfm_api.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
+import 'package:dio/dio.dart';
 import 'package:asasfans_next/core/domain/content_identity.dart';
 import 'package:asasfans_next/core/network/api_failure.dart';
 import 'package:asasfans_next/features/calendar/domain/calendar_event.dart';
@@ -607,6 +609,172 @@ class FixtureCalendar implements CalendarRepository {
       fetchedAt: fixtureNow.subtract(Duration(hours: stale ? 30 : 0)),
       isStale: stale,
     );
+  }
+}
+
+/// Offline radio catalogue backed by [fixtureSongs].
+class FixtureAsfmApi extends AsfmApi {
+  FixtureAsfmApi({List<FmPerformance>? performances, this.fail = false})
+    : _performances = performances ?? _defaultPerformances(),
+      super(Dio());
+
+  final List<FmPerformance> _performances;
+  final bool fail;
+
+  static List<FmPerformance> _defaultPerformances() => [
+    for (final (index, track) in fixtureSongs.indexed)
+      FmPerformance(
+        id: track.id,
+        workId: 'w_${track.title.hashCode}',
+        sessionId: track.date == null
+            ? null
+            : '${track.date!.year}-${track.date!.month.toString().padLeft(2, '0')}-${track.date!.day.toString().padLeft(2, '0')}:BV1fixture00',
+        title: track.title,
+        canonicalTitle: track.title,
+        chineseTitle: null,
+        originalArtist: null,
+        language: '国语',
+        genre: '流行',
+        isOriginal: false,
+        date: track.date,
+        members: track.members,
+        graduated: track.hasMoreMembers,
+        duration: track.duration,
+        status: track.status,
+        versionType: index == 1 ? 'studio_remix' : 'live_clip',
+        studio: index == 1,
+        neteaseId: track.id,
+        studioNeteaseId: null,
+        biliBvid: null,
+        biliPage: 1,
+        biliStart: Duration.zero,
+        biliEnd: null,
+        videoBvid: null,
+        neteaseStart: Duration.zero,
+        neteaseEnd: null,
+        replayBvid: 'BV1fixture00',
+        replayTitle: null,
+        cover: track.cover,
+        frame: track.frame,
+        hasAudio: true,
+        hasLyrics: true,
+        audioHealth: 1,
+        trackOrder: index + 1,
+        versions: 1,
+        anchors: const [],
+      ),
+  ];
+
+  List<FmSession> _buildSessions() {
+    final grouped = <String, List<FmPerformance>>{};
+    for (final item in _performances) {
+      if (item.sessionId case final sid? when item.date != null) {
+        grouped.putIfAbsent(sid, () => []).add(item);
+      }
+    }
+    return [
+      for (final MapEntry(key: sid, value: list) in grouped.entries)
+        FmSession(
+          id: sid,
+          date: list.first.date!,
+          title: '${list.first.members.join('、')} 歌回',
+          host: list.first.members.firstOrNull,
+          members: [
+            ...{for (final item in list) ...item.members},
+          ],
+          replayUrl: null,
+          replayCover: null,
+          frame: null,
+          replayDuration: const Duration(hours: 2),
+          eventTag: '普通直播',
+          songCount: list.length,
+          performances: list,
+        ),
+    ]..sort((a, b) => b.date.compareTo(a.date));
+  }
+
+  @override
+  Future<FmPage<FmPerformance>> songs(
+    MusicSongQuery query, {
+    String? cursor,
+    int limit = 40,
+  }) async {
+    if (fail) throw const ApiFailure(ApiFailureKind.offline);
+    final members = query.members.isEmpty
+        ? const <String>[]
+        : query.members.split(',');
+    final q = query.q.trim().toLowerCase();
+    final filtered = [
+      for (final item in _performances)
+        if ((query.graduated || !item.graduated) &&
+            (q.isEmpty || item.title.toLowerCase().contains(q)) &&
+            members.every(item.members.contains) &&
+            (query.year == null || item.date?.year == query.year) &&
+            (query.versionType == null ||
+                item.versionType == query.versionType) &&
+            (!query.lyricsOnly || item.hasLyrics) &&
+            (!query.studioOnly || item.studio))
+          item,
+    ];
+    if (query.sort == 'oldest') {
+      filtered.sort(
+        (a, b) => (a.date ?? DateTime(9999)).compareTo(b.date ?? DateTime(9999)),
+      );
+    }
+    return FmPage(filtered, filtered.length, null);
+  }
+
+  @override
+  Future<FmFacets> facets({required bool graduated}) async {
+    if (fail) throw const ApiFailure(ApiFailureKind.offline);
+    final visible = [
+      for (final item in _performances)
+        if (graduated || !item.graduated) item,
+    ];
+    final byYear = <int, int>{};
+    final byMember = <String, int>{};
+    for (final item in visible) {
+      if (item.date case final date?) {
+        byYear[date.year] = (byYear[date.year] ?? 0) + 1;
+      }
+      for (final member in item.members) {
+        byMember[member] = (byMember[member] ?? 0) + 1;
+      }
+    }
+    final years = [
+      for (final entry in byYear.entries) (year: entry.key, count: entry.value),
+    ]..sort((a, b) => a.year.compareTo(b.year));
+    return FmFacets(visible.length, years, byMember);
+  }
+
+  @override
+  Future<FmPage<FmSession>> sessions(
+    MusicSessionQuery query, {
+    String? cursor,
+    int limit = 30,
+  }) async {
+    if (fail) throw const ApiFailure(ApiFailureKind.offline);
+    final list = _buildSessions().take(limit).toList();
+    return FmPage(list, list.length, null);
+  }
+
+  @override
+  Future<FmSession> session(String idOrDate) async {
+    if (fail) throw const ApiFailure(ApiFailureKind.offline);
+    return _buildSessions().firstWhere(
+      (session) => session.id == idOrDate,
+      orElse: () => _buildSessions().first,
+    );
+  }
+
+  @override
+  Future<FmLookup> lookup(Iterable<String> ids) async {
+    if (fail) throw const ApiFailure(ApiFailureKind.offline);
+    final wanted = ids.toSet();
+    return FmLookup({
+      for (final item in _performances)
+        if (wanted.contains(item.id)) item.id: item,
+    }, const {});
   }
 }
 
