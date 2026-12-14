@@ -573,7 +573,7 @@ void main() {
       const backdrops = [
         Colors.black,
         Colors.white,
-        AppTheme.dianaPink,
+        AppTheme.brand,
         AppTokens.pageLight,
         AppTokens.pageDark,
       ];
@@ -651,7 +651,7 @@ void main() {
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => behindTaps++,
-                  child: const ColoredBox(color: AppTheme.dianaPink),
+                  child: const ColoredBox(color: AppTheme.brand),
                 ),
                 Positioned(
                   top: 0,

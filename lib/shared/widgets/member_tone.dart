@@ -13,7 +13,7 @@ class MemberTone {
   const MemberTone._(this.color, this.wash, this.text);
 
   factory MemberTone.of(String member, Brightness brightness) {
-    final color = AppTheme.memberColors[member] ?? AppTheme.dianaPink;
+    final color = AppTheme.memberColors[member] ?? AppTheme.brand;
     final dark = brightness == Brightness.dark;
     return MemberTone._(
       color,
@@ -44,7 +44,7 @@ class MemberDots extends StatelessWidget {
         for (final member in members)
           DecoratedBox(
             decoration: BoxDecoration(
-              color: AppTheme.memberColors[member] ?? AppTheme.dianaPink,
+              color: AppTheme.memberColors[member] ?? AppTheme.brand,
               shape: BoxShape.circle,
             ),
             child: SizedBox.square(dimension: size),

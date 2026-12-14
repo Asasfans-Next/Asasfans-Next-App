@@ -188,7 +188,7 @@ class _VinylPainter extends CustomPainter {
 
     if (members.length <= 1) {
       ringPaint.color = members.isEmpty
-          ? AppTheme.dianaPink
+          ? AppTheme.brand
           : MemberTone.of(members.single, brightness).color;
       canvas.drawArc(ringRect, -math.pi / 2, math.pi * 2, false, ringPaint);
     } else {
@@ -197,7 +197,7 @@ class _VinylPainter extends CustomPainter {
       final sweep = math.max(0.01, (math.pi * 2 - gap * count) / count);
       for (var i = 0; i < count; i++) {
         ringPaint.color =
-            AppTheme.memberColors[members[i]] ?? AppTheme.dianaPink;
+            AppTheme.memberColors[members[i]] ?? AppTheme.brand;
         final start = -math.pi / 2 + gap / 2 + i * (sweep + gap);
         canvas.drawArc(ringRect, start, sweep, false, ringPaint);
       }

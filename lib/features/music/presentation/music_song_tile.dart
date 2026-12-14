@@ -198,7 +198,7 @@ class MusicFavoriteButton extends ConsumerWidget {
           : null,
       icon: Icon(
         kept ? AppIcons.favoriteOn : AppIcons.favorite,
-        color: kept ? AppTheme.dianaPink : null,
+        color: kept ? AppTheme.brand : null,
       ),
     );
   }

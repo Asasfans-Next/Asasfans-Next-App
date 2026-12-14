@@ -345,15 +345,13 @@ class _MusicProgressState extends State<MusicProgress> {
   }
 }
 
-/// The round play button music apps lead their controls with, in the
-/// primary colour: the one solid control of a player.
+/// The player’s round play button uses the brand colour in both themes.
 class MusicPlayButton extends ConsumerWidget {
   const MusicPlayButton({super.key, required this.handler, this.size = 30});
   final MusicAudioHandler handler;
   final double size;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = Theme.of(context).colorScheme;
     final (playing, loading) = ref.watch(
       musicAudioHandlerProvider.select((h) => (h.playing, h.loading)),
     );
@@ -365,7 +363,7 @@ class MusicPlayButton extends ConsumerWidget {
           minimumSize: Size.zero,
           shape: const CircleBorder(),
           backgroundColor: Colors.transparent,
-          foregroundColor: colors.onPrimary,
+          foregroundColor: Colors.white,
           disabledBackgroundColor: Colors.transparent,
         ),
         onPressed: loading ? null : (playing ? handler.pause : handler.play),
@@ -374,11 +372,11 @@ class MusicPlayButton extends ConsumerWidget {
           height: size,
           decoration: ShapeDecoration(
             shape: const CircleBorder(),
-            color: colors.primary.withValues(alpha: loading ? .6 : 1),
+            color: AppTheme.brand.withValues(alpha: loading ? .6 : 1),
           ),
           child: Center(
             child: loading
-                ? AppLoading.inline(size: size * .4, color: colors.onPrimary)
+                ? AppLoading.inline(size: size * .4, color: Colors.white)
                 : Icon(
                     playing ? AppIcons.pause : AppIcons.play,
                     size: size * .58,

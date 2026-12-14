@@ -192,8 +192,8 @@ class _AppToastHostState extends State<AppToastHost>
     final brightness = colors.brightness;
     final foreground = AppGlassSurface.foregroundColor(brightness);
     final actionColor = brightness == Brightness.dark
-        ? AppTheme.dianaPink
-        : AppTheme.deepRose;
+        ? AppTheme.accentDark
+        : AppTheme.accent;
     final actionFill = brightness == Brightness.dark
         ? AppTokens.selectedDark.withValues(alpha: .72)
         : AppTokens.selectedLight.withValues(alpha: .78);

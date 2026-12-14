@@ -138,18 +138,18 @@ class AppGlassButton extends StatelessWidget {
   final Widget? leading;
   final String? tooltip;
 
-  /// Deep-rose tinted primary floating CTA (at most one per screen).
+  /// Accent-tinted primary floating CTA (at most one per screen).
   final bool primary;
   final bool selected;
   final bool iconOnly;
   final double size;
 
-  /// Primary floating CTA foreground: white over deep rose guarantees >= 5.1:1
-  /// in liquid mode (even over pure white) and 7.2:1 in solid fallback.
+  /// White on the solid accent has about 6.4:1 contrast, or about 5.4:1
+  /// with the glass fill at .86 opacity over white.
   static const Color primaryForeground = Colors.white;
 
   static Color primaryFill({required bool liquid}) =>
-      liquid ? AppTheme.deepRose.withValues(alpha: .86) : AppTheme.deepRose;
+      liquid ? AppTheme.accent.withValues(alpha: .86) : AppTheme.accent;
 
   static Color selectedFill(Brightness brightness, {required bool liquid}) {
     final base = brightness == Brightness.dark
@@ -162,8 +162,8 @@ class AppGlassButton extends StatelessWidget {
     Brightness brightness, {
     required bool liquid,
   }) => brightness == Brightness.dark
-      ? const Color(0xFFF6C7D6)
-      : (liquid ? AppTheme.ink : AppTheme.deepRose);
+      ? AppTheme.onSelectedDark
+      : AppTheme.onSelectedLight;
 
   @override
   Widget build(BuildContext context) => _AppGlassButtonBody(
@@ -403,13 +403,13 @@ class _AppGlassButtonBodyState extends State<_AppGlassButtonBody> {
           enabled ? fill : fill.withValues(alpha: .50),
         );
         solidColor = enabled
-            ? AppTheme.deepRose
-            : AppTheme.deepRose.withValues(alpha: .48);
+            ? AppTheme.accent
+            : AppTheme.accent.withValues(alpha: .48);
         solidBorderColor = highContrast
             ? colors.onSurface
             : (brightness == Brightness.dark
-                  ? const Color(0xFFB46380)
-                  : const Color(0xFF6E2E45));
+                  ? AppTheme.brand
+                  : AppTheme.onSelectedLight);
       } else if (widget.selected) {
         final fill = AppGlassButton.selectedFill(brightness, liquid: true);
         glassSettings = AppGlassStyle.tintedSettings(
@@ -421,7 +421,7 @@ class _AppGlassButtonBodyState extends State<_AppGlassButtonBody> {
             : colors.primaryContainer.withValues(alpha: .55);
         solidBorderColor = highContrast
             ? colors.primary
-            : AppTheme.dianaPink.withValues(
+            : AppTheme.brand.withValues(
                 alpha: brightness == Brightness.dark ? .55 : .85,
               );
       } else {
