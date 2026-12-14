@@ -8,6 +8,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -229,6 +230,30 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
                         child: child,
                       ),
                     );
+                Widget columns(List<Widget> children) => SliverLayoutBuilder(
+                  builder: (context, sliver) {
+                    // Express the visible vertical interval in row coordinates.
+                    final bottom =
+                        sliver.scrollOffset +
+                        sliver.remainingPaintExtent -
+                        gap.top;
+                    return box(
+                      AppEntrance(
+                        order: 1,
+                        child: _TodayRow(
+                          visible: (
+                            top:
+                                bottom -
+                                sliver.viewportMainAxisExtent +
+                                insets.top,
+                            bottom: bottom - insets.bottom,
+                          ),
+                          children: children,
+                        ),
+                      ),
+                    );
+                  },
+                );
                 final mainSections = [
                   for (final section in settings.homeOrder)
                     if (section != HomeSection.calendar &&
@@ -334,72 +359,58 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
                       SliverToBoxAdapter(child: staleBanner),
                     ],
                     if (twoColumn)
-                      box(
-                        AppEntrance(
-                          order: 1,
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                      columns([
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    for (final (index, section)
-                                        in mainSections.indexed) ...[
-                                      if (index > 0)
-                                        const SizedBox(
-                                          height: AppTokens.sectionGap - 8,
-                                        ),
-                                      switch (section) {
-                                        HomeSection.history =>
-                                          const OnThisDaySection(
-                                            inset: EdgeInsets.zero,
-                                            showStaleNotice: false,
-                                          ),
-                                        HomeSection.clips =>
-                                          const _ClipsSection(),
-                                        HomeSection.fanart => _WorksSection(
-                                          opening: opening?.identity,
-                                        ),
-                                        HomeSection.calendar ||
-                                        HomeSection.music =>
-                                          const SizedBox.shrink(),
-                                      },
-                                    ],
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 24),
-                              SizedBox(
-                                width: 372,
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    if (calendar) ...[
-                                      _ScheduleSection(
-                                        day: day,
-                                        onCalendar: _calendar,
-                                      ),
-                                      const ContinueBrowsingRow(),
-                                    ],
-                                    if (music) ...[
-                                      if (calendar)
-                                        const SizedBox(
-                                          height: AppTokens.sectionGap - 8,
-                                        ),
-                                      const _MusicSection(),
-                                      if (!calendar)
-                                        const ContinueBrowsingRow(),
-                                    ],
-                                  ],
-                                ),
-                              ),
+                              for (final (index, section)
+                                  in mainSections.indexed) ...[
+                                if (index > 0)
+                                  const SizedBox(
+                                    height: AppTokens.sectionGap - 8,
+                                  ),
+                                switch (section) {
+                                  HomeSection.history => const OnThisDaySection(
+                                    inset: EdgeInsets.zero,
+                                    showStaleNotice: false,
+                                  ),
+                                  HomeSection.clips => const _ClipsSection(),
+                                  HomeSection.fanart => _WorksSection(
+                                    opening: opening?.identity,
+                                  ),
+                                  HomeSection.calendar ||
+                                  HomeSection.music => const SizedBox.shrink(),
+                                },
+                              ],
                             ],
                           ),
                         ),
-                      )
+                        const SizedBox(width: 24),
+                        SizedBox(
+                          width: 372,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (calendar) ...[
+                                _ScheduleSection(
+                                  day: day,
+                                  onCalendar: _calendar,
+                                ),
+                                const ContinueBrowsingRow(),
+                              ],
+                              if (music) ...[
+                                if (calendar)
+                                  const SizedBox(
+                                    height: AppTokens.sectionGap - 8,
+                                  ),
+                                const _MusicSection(),
+                                if (!calendar) const ContinueBrowsingRow(),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ])
                     else ...[
                       if (!raised) box(topSummary, spaced: calendar),
                       // The rest in the order chosen in settings.
@@ -439,6 +450,53 @@ class _TodayPageState extends ConsumerState<TodayPage> with ResumeWhenVisible {
           );
         },
       ),
+    );
+  }
+}
+
+class _TodayRow extends Row {
+  const _TodayRow({required this.visible, required super.children})
+    : super(crossAxisAlignment: CrossAxisAlignment.start);
+
+  final ({double top, double bottom}) visible;
+
+  @override
+  _RenderTodayRow createRenderObject(BuildContext context) =>
+      _RenderTodayRow(visible, getEffectiveTextDirection(context));
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderTodayRow renderObject) {
+    super.updateRenderObject(context, renderObject);
+    renderObject.visible = visible;
+  }
+}
+
+class _RenderTodayRow extends RenderFlex {
+  _RenderTodayRow(this._visible, TextDirection? direction)
+    : super(
+        textDirection: direction,
+        crossAxisAlignment: CrossAxisAlignment.start,
+      );
+
+  ({double top, double bottom}) _visible;
+
+  set visible(({double top, double bottom}) value) {
+    if (_visible == value) return;
+    _visible = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final side = lastChild!;
+    final data = side.parentData! as FlexParentData;
+    // A tall column scrolls until its bottom fits. Both anchors stop at the row end.
+    final height = side.size.height;
+    final anchor = math.min(_visible.top, _visible.bottom - height);
+    data.offset = Offset(
+      data.offset.dx,
+      anchor.clamp(0.0, size.height - height),
     );
   }
 }
