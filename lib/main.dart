@@ -22,6 +22,9 @@ void main() {
     yield LicenseEntryWithLineBreaks([
       'LoveIwara glass integration',
     ], await rootBundle.loadString('third_party/LoveIwara-LICENSE'));
+    yield LicenseEntryWithLineBreaks([
+      'Asasfans Title (Douyin Sans)',
+    ], await rootBundle.loadString('assets/fonts/DouyinSans-OFL.txt'));
   });
   runApp(
     ProviderScope(
