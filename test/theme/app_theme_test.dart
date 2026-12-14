@@ -18,7 +18,7 @@ void main() {
         c.surfaceContainerHigh,
         dark ? AppTokens.controlDark : AppTokens.controlLight,
       );
-      expect(c.primary, dark ? AppTheme.dianaPink : AppTheme.deepRose);
+      expect(c.primary, dark ? AppTheme.accentDark : AppTheme.accent);
       expect(theme.inputDecorationTheme.fillColor, c.surfaceContainerHigh);
       for (final background in [
         c.surface,

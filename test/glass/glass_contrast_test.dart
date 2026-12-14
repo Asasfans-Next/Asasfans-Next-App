@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:asasfans_next/app/theme/app_theme.dart';
 import 'package:asasfans_next/shared/widgets/glass/app_glass_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,7 +15,7 @@ void main() {
       for (final backdrop in [
         Colors.black,
         Colors.white,
-        const Color(0xFFE799B0),
+        AppTheme.brand,
       ]) {
         final composite = Color.alphaBlend(veil, backdrop);
         final a = foreground.computeLuminance(),

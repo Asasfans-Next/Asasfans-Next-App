@@ -4,7 +4,7 @@ export 'app_shape.dart';
 
 abstract final class AppTokens {
   // A warm, nearly neutral page; white content cards sit on it with a
-  // hairline and a soft shadow. Pink is kept for selection and emphasis, so
+  // hairline and a soft shadow. Magenta is kept for selection and emphasis, so
   // it is never washed across whole surfaces.
   static const pageLight = Color(0xFFF7F5F6);
   static const pageDark = Color(0xFF111113);
@@ -21,8 +21,10 @@ abstract final class AppTokens {
   static const secondaryDark = Color(0xFFA8A3B0);
   static const dividerLight = Color(0xFFECE6EA);
   static const dividerDark = Color(0xFF2C2C32);
-  static const selectedLight = Color(0xFFF5C7D6);
-  static const selectedDark = Color(0xFF4A2938);
+
+  // Backgrounds for selected controls in light and dark themes.
+  static const selectedLight = Color(0xFFFFC2D3);
+  static const selectedDark = Color(0xFF8E0049);
 
   // Breakpoints (relational usage: `width < AppTokens.compact`,
   // `width >= AppTokens.medium`, `width >= AppTokens.expanded`,

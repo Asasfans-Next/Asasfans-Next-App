@@ -4,10 +4,6 @@ import 'package:flutter/material.dart';
 import 'app_tokens.dart';
 
 abstract final class AppTheme {
-  static const dianaPink = Color(0xFFE799B0);
-  static const deepRose = Color(0xFF8A3E59);
-  static const ink = Color(0xFF451E2C);
-
   /// The logo's magenta, the same in light and dark: icon-only solid keys
   /// (play), switches, progress, badges and the kept heart. White on it is
   /// about 4.5:1, so text-bearing buttons use [accent] instead.
@@ -105,21 +101,23 @@ abstract final class AppTheme {
     final outline = dark ? const Color(0xFF8A8692) : const Color(0xFF88838D);
     final colors =
         ColorScheme.fromSeed(
-          seedColor: dianaPink,
+          seedColor: brand,
           brightness: brightness,
         ).copyWith(
-          primary: dark ? dianaPink : deepRose,
-          onPrimary: dark ? ink : Colors.white,
+          primary: dark ? accentDark : accent,
+          onPrimary: dark ? onAccentDark : Colors.white,
           primaryContainer: dark
               ? AppTokens.selectedDark
               : AppTokens.selectedLight,
-          onPrimaryContainer: dark ? const Color(0xFFF6C7D6) : deepRose,
-          // Diana pink is the selection and fill colour; ink keeps its text
-          // readable. Small accent text stays on [primary] (deep rose in light).
-          secondary: dianaPink,
-          onSecondary: ink,
-          secondaryContainer: dianaPink,
-          onSecondaryContainer: ink,
+          onPrimaryContainer: dark ? onSelectedDark : onSelectedLight,
+          // Solid controls use the brand colour. Both containers share the
+          // selected background and foreground for the current brightness.
+          secondary: brand,
+          onSecondary: Colors.white,
+          secondaryContainer: dark
+              ? AppTokens.selectedDark
+              : AppTokens.selectedLight,
+          onSecondaryContainer: dark ? onSelectedDark : onSelectedLight,
           tertiary: dark ? const Color(0xFFB9A6F2) : const Color(0xFF6A4FB3),
           tertiaryContainer: dark
               ? const Color(0xFF2E2840)
@@ -366,7 +364,7 @@ abstract final class AppTheme {
           (states) =>
               states.contains(WidgetState.selected) &&
                   !states.contains(WidgetState.disabled)
-              ? dianaPink
+              ? brand
               : null,
         ),
         trackOutlineColor: WidgetStateProperty.resolveWith(
@@ -375,13 +373,13 @@ abstract final class AppTheme {
         ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: dianaPink,
-        linearTrackColor: dianaPink.withValues(alpha: .22),
+        color: brand,
+        linearTrackColor: brand.withValues(alpha: .22),
         circularTrackColor: Colors.transparent,
       ),
       badgeTheme: const BadgeThemeData(
-        backgroundColor: dianaPink,
-        textColor: ink,
+        backgroundColor: brand,
+        textColor: Colors.white,
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: content,
@@ -424,7 +422,7 @@ abstract final class AppTheme {
         contentTextStyle: text.bodyMedium?.copyWith(
           color: colors.onInverseSurface,
         ),
-        actionTextColor: dark ? deepRose : dianaPink,
+        actionTextColor: dark ? accent : accentDark,
         shape: AppShape.border(AppTokens.controlRadius),
       ),
       scrollbarTheme: ScrollbarThemeData(

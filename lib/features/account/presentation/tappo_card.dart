@@ -175,7 +175,7 @@ class _Progress extends StatelessWidget {
           '大隐藏保底',
           save.legendaryPity,
           save.legendaryHard,
-          AppTheme.dianaPink,
+          AppTheme.brand,
         ),
         meter(
           '皮肤保底',

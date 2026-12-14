@@ -313,7 +313,7 @@ class _AppGlassNavigationState extends State<AppGlassNavigation> {
           backgroundQuality: AppGlassStyle.qualityOf(context),
           selectedIconColor: colors.primary,
           unselectedIconColor: colors.onSurfaceVariant,
-          indicatorColor: AppTheme.dianaPink.withValues(alpha: .38),
+          indicatorColor: AppTheme.brand.withValues(alpha: .24),
           maskingQuality: MaskingQuality.high,
         ),
       );

@@ -23,7 +23,7 @@ bool _canAnimate(BuildContext context) =>
 /// Ordinary page actions. Every control is a pill, or a circle when it is
 /// only an icon; containers (cards, menus, panels) keep rounded corners, so
 /// what can be pressed reads apart from what holds content. Four kinds:
-/// [primary] (solid deep rose, at most one per area), [selected] (a choice
+/// [primary] (solid accent, at most one per area), [selected] (a choice
 /// that is on: pink tint), [tonal] (a choice that is off, or a secondary
 /// action: grey tint) and plain (text or icon on the surface beneath).
 ///
@@ -74,8 +74,7 @@ class AppButton extends StatefulWidget {
   final Widget child;
   final bool selected;
 
-  /// The one action an area leads with: solid deep rose (Diana pink in
-  /// dark mode).
+  /// The main action in an area uses a solid accent fill.
   final bool primary;
   final String? tooltip;
   final bool iconOnly;
@@ -869,7 +868,7 @@ class _AppSwitchState extends State<AppSwitch> with TickerProviderStateMixin {
         final thumbStart = _inset + maxTravel * rawPos;
 
         final offTrack = colors.surfaceContainerHighest;
-        final onTrack = AppTheme.dianaPink;
+        final onTrack = AppTheme.brand;
         final trackColor = Color.lerp(offTrack, onTrack, clampedPos)!;
         final borderColor = highContrast
             ? colors.outline
