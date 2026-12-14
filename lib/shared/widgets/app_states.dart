@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import '../../app/theme/app_tokens.dart';
 import '../../core/network/api_failure.dart';
 import '../theme/app_icons.dart';
 import 'app_controls.dart';
+import 'app_motion.dart';
 import 'glass/app_glass_scope.dart';
 import 'member_tone.dart';
 import 'retry_button.dart';
@@ -16,7 +18,9 @@ enum AppLoadingVariant { spinner, list, cards, masonry, section, box, inline }
 /// `const AppLoading()` renders a centered spinner, `.inline()` renders a
 /// compact spinner for busy buttons, and `.list()`, `.cards()`, `.masonry()`,
 /// `.section()`, and `.box()` render shimmer skeleton blocks (falling back to a
-/// static surface tone when animations are disabled).
+/// static surface tone when animations are disabled). Page-level variants stay
+/// transparent for [AppTokens.loadingDelay] before fading in; `.inline()` shows
+/// immediately.
 class AppLoading extends StatelessWidget {
   const AppLoading({
     super.key,
@@ -100,7 +104,9 @@ class AppLoading extends StatelessWidget {
   Widget build(BuildContext context) {
     switch (variant) {
       case AppLoadingVariant.spinner:
-        return Center(child: CircularProgressIndicator(color: color));
+        return _DelayedFadeIn(
+          child: Center(child: CircularProgressIndicator(color: color)),
+        );
       case AppLoadingVariant.inline:
         final dim = width ?? height ?? 18;
         return SizedBox(
@@ -118,36 +124,41 @@ class AppLoading extends StatelessWidget {
       case AppLoadingVariant.section:
       case AppLoadingVariant.box:
         final animate = _canAnimate(context);
-        return Semantics(
-          label: '正在加载',
-          excludeSemantics: true,
-          child: RepeatingAnimationBuilder<double>(
-            animatable: _shimmerTween,
-            duration: _shimmerDuration,
-            paused: !animate,
-            builder: (context, sweep, _) {
-              final phase = animate ? sweep : null;
-              return switch (variant) {
-                AppLoadingVariant.list => _buildListSkeleton(context, phase),
-                AppLoadingVariant.cards => _buildCardsSkeleton(context, phase),
-                AppLoadingVariant.masonry => _buildMasonrySkeleton(
-                  context,
-                  phase,
-                ),
-                AppLoadingVariant.section => _buildSectionSkeleton(
-                  context,
-                  phase,
-                ),
-                AppLoadingVariant.box => _SkeletonBone(
-                  width: width ?? double.infinity,
-                  height: height ?? 48,
-                  radius: radius ?? AppTokens.controlRadius,
-                  phase: phase,
-                ),
-                AppLoadingVariant.spinner ||
-                AppLoadingVariant.inline => const SizedBox.shrink(),
-              };
-            },
+        return _DelayedFadeIn(
+          child: Semantics(
+            label: '正在加载',
+            excludeSemantics: true,
+            child: RepeatingAnimationBuilder<double>(
+              animatable: _shimmerTween,
+              duration: _shimmerDuration,
+              paused: !animate,
+              builder: (context, sweep, _) {
+                final phase = animate ? sweep : null;
+                return switch (variant) {
+                  AppLoadingVariant.list => _buildListSkeleton(context, phase),
+                  AppLoadingVariant.cards => _buildCardsSkeleton(
+                    context,
+                    phase,
+                  ),
+                  AppLoadingVariant.masonry => _buildMasonrySkeleton(
+                    context,
+                    phase,
+                  ),
+                  AppLoadingVariant.section => _buildSectionSkeleton(
+                    context,
+                    phase,
+                  ),
+                  AppLoadingVariant.box => _SkeletonBone(
+                    width: width ?? double.infinity,
+                    height: height ?? 48,
+                    radius: radius ?? AppTokens.controlRadius,
+                    phase: phase,
+                  ),
+                  AppLoadingVariant.spinner ||
+                  AppLoadingVariant.inline => const SizedBox.shrink(),
+                };
+              },
+            ),
           ),
         );
     }
@@ -426,6 +437,69 @@ class AppLoading extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Keeps page-level loading placeholders transparent for
+/// [AppTokens.loadingDelay] while preserving their layout box, then fades them
+/// in over [AppTokens.controlMotion] (or reveals them immediately when
+/// animations are disabled).
+class _DelayedFadeIn extends StatefulWidget {
+  const _DelayedFadeIn({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_DelayedFadeIn> createState() => _DelayedFadeInState();
+}
+
+class _DelayedFadeInState extends State<_DelayedFadeIn>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final CurvedAnimation _opacity;
+  Timer? _timer;
+  var _instantReveal = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: AppTokens.controlMotion,
+    );
+    _opacity = CurvedAnimation(parent: _controller, curve: AppCurves.standard);
+    _timer = Timer(AppTokens.loadingDelay, _reveal);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _instantReveal =
+        appMotion(context, AppTokens.controlMotion) == Duration.zero;
+    if (_instantReveal && _controller.isAnimating) {
+      _controller.value = 1;
+    }
+  }
+
+  void _reveal() {
+    if (!mounted) return;
+    if (_instantReveal) {
+      _controller.value = 1;
+    } else {
+      unawaited(_controller.forward());
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _opacity.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FadeTransition(opacity: _opacity, child: widget.child);
 }
 
 class _SkeletonBone extends StatelessWidget {

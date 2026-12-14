@@ -1,4 +1,5 @@
 import 'package:asasfans_next/app/theme/app_theme.dart';
+import 'package:asasfans_next/app/theme/app_tokens.dart';
 import 'package:asasfans_next/core/network/api_failure.dart';
 import 'package:asasfans_next/shared/theme/app_icons.dart';
 import 'package:asasfans_next/shared/widgets/app_fields.dart';
@@ -505,6 +506,86 @@ void main() {
             .whereType<ShapeDecoration>()
             .where((d) => d.gradient != null);
         expect(inactiveGradients, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'AppLoading delays page-level placeholders, preserves layout, honors disableAnimations, and shows inline immediately',
+      (tester) async {
+        double loadingOpacity() => tester
+            .widget<FadeTransition>(
+              find.descendant(
+                of: find.byType(AppLoading),
+                matching: find.byType(FadeTransition),
+              ),
+            )
+            .opacity
+            .value;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: const Scaffold(body: AppLoading.list(itemCount: 3)),
+          ),
+        );
+        final initialSize = tester.getSize(find.byType(AppLoading));
+        expect(initialSize.height, greaterThan(0));
+
+        // Still transparent at 100 ms while preserving the layout box.
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(loadingOpacity(), 0.0);
+        expect(tester.getSize(find.byType(AppLoading)), initialSize);
+
+        // Crosses the 200 ms delay and finishes fading in by 500 ms.
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(loadingOpacity(), 1.0);
+        expect(tester.getSize(find.byType(AppLoading)), initialSize);
+
+        // With system animations disabled, stays hidden before the delay and
+        // becomes opaque immediately at AppTokens.loadingDelay without fading.
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: const MediaQuery(
+              data: MediaQueryData(disableAnimations: true),
+              child: Scaffold(body: AppLoading.list(itemCount: 3)),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(loadingOpacity(), 0.0);
+        await tester.pump(
+          AppTokens.loadingDelay - const Duration(milliseconds: 100),
+        );
+        expect(loadingOpacity(), 1.0);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+
+        // Default spinner also delays, and disposing early cancels its timer;
+        // inline shows immediately without a delayed fade wrapper.
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: const Scaffold(body: AppLoading()),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(loadingOpacity(), 0.0);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: const Scaffold(body: AppLoading.inline()),
+          ),
+        );
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AppLoading),
+            matching: find.byType(FadeTransition),
+          ),
+          findsNothing,
+        );
       },
     );
 
