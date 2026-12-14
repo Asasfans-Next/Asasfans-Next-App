@@ -163,7 +163,9 @@ class AppGlassButton extends StatelessWidget {
     required bool liquid,
   }) => brightness == Brightness.dark
       ? AppTheme.onSelectedDark
-      : AppTheme.onSelectedLight;
+      // The darkest accent keeps contrast at or above 4.5:1 on light
+      // glass at .84 opacity over dark backdrops.
+      : (liquid ? AppTheme.onAccentDark : AppTheme.onSelectedLight);
 
   @override
   Widget build(BuildContext context) => _AppGlassButtonBody(
