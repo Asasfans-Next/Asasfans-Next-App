@@ -1,0 +1,209 @@
+import 'package:asasfans_next/app/asasfans_app.dart';
+import 'package:asasfans_next/app/router/app_router.dart';
+import 'package:asasfans_next/features/music/application/music_audio_handler.dart';
+import 'package:asasfans_next/features/music/application/music_browse.dart';
+import 'package:asasfans_next/features/music/application/music_providers.dart';
+import 'package:asasfans_next/features/music/data/asfm_api.dart';
+import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
+import 'package:asasfans_next/features/music/domain/music_track.dart';
+import 'package:asasfans_next/features/music/presentation/music_browse_views.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/today_fixture.dart';
+
+class _Queue extends MusicAudioHandler {
+  _Queue() : super(MusicStreamRepository(Dio()));
+  List<MusicTrack> played = [];
+  @override
+  Future<void> playTracks(
+    List<MusicTrack> values, {
+    int start = 0,
+    bool? shuffle,
+  }) async {
+    played = values;
+  }
+}
+
+const _session = '2026-11-28:BV1na1gzcEj4';
+const _work = '作品:海芋恋';
+const _catalog = '典藏:精选';
+
+Map<String, Object?> _song(String id, String? date, {bool graduated = false}) =>
+    {
+      'id': id,
+      'workId': _work,
+      'date': date,
+      'title': '海芋恋',
+      'members': ['嘉然'],
+      'versionType': 'live_replay',
+      'hasGraduatedMember': graduated,
+    };
+
+AsfmApi _api() {
+  final dio = Dio()
+    ..interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          final data = switch (options.uri.pathSegments) {
+            ['works'] when options.uri.queryParameters['cursor'] == 'next' => {
+              'items': [
+                {'id': 'last', 'canonicalTitle': '最后一首'},
+              ],
+              'total': 31,
+            },
+            ['works'] => {
+              'items': [
+                for (var i = 1; i <= 30; i++)
+                  {'id': '$i', 'canonicalTitle': '作品 $i'},
+              ],
+              'total': 31,
+              'nextCursor': 'next',
+            },
+            ['works', _work] => {
+              'id': _work,
+              'canonicalTitle': '海芋恋',
+              'originalArtist': '萧敬腾',
+              'performanceCount': 4,
+              'performances': [
+                _song('1', null),
+                _song('2', '2024-10-10'),
+                _song('3', '2026-06-23'),
+                _song('4', '2022-01-01', graduated: true),
+              ],
+            },
+            ['sessions', _session] => {
+              'id': _session,
+              'date': '2026-11-28',
+              'title': '心之轨迹',
+              'replaySources': [
+                {
+                  'bvid': 'BV1na1gzcEj4',
+                  'tier': 'official',
+                  'title': '生日会完整版',
+                  'uploaderName': '心宜',
+                },
+                {
+                  'bvid': 'BV1na1gzcEj5',
+                  'tier': 'fan_archive',
+                  'title': '生日会录屏',
+                },
+              ],
+            },
+            ['members', '嘉然'] => {
+              'name': '嘉然',
+              'englishName': 'Diana',
+              'byYear': [
+                {'year': 2026, 'count': 158},
+              ],
+            },
+            ['playlists', _catalog] => {'id': _catalog, 'title': '六年经典必听'},
+            _ => null,
+          };
+          handler.resolve(
+            Response<Object?>(
+              requestOptions: options,
+              data: data,
+              statusCode: 200,
+            ),
+          );
+        },
+      ),
+    );
+  return AsfmApi(dio, root: Uri.parse('https://fixture.invalid/'));
+}
+
+Future<ProviderContainer> _open(WidgetTester tester, String path) async {
+  tester.view
+    ..physicalSize = const Size(390, 844)
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        ...offlineTodayOverrides(),
+        asfmApiProvider.overrideWithValue(_api()),
+        musicAudioHandlerProvider.overrideWith((_) => _Queue()),
+      ],
+      child: const AsasfansApp(),
+    ),
+  );
+  final container = ProviderScope.containerOf(
+    tester.element(find.byType(AsasfansApp)),
+  );
+  container.read(appRouterProvider).go(path);
+  await tester.pumpAndSettle();
+  return container;
+}
+
+void main() {
+  testWidgets('works append the next page as the list reaches its end', (
+    tester,
+  ) async {
+    const query = (q: '', members: '', sort: 'count');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [asfmApiProvider.overrideWithValue(_api())],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: CustomScrollView(slivers: [MusicWorksSliver(query: query)]),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final page = ProviderScope.containerOf(
+      tester.element(find.byType(MusicWorksSliver)),
+    ).read(musicWorkListProvider(query));
+    expect(page.items, hasLength(30));
+    await tester.scrollUntilVisible(find.text('最后一首'), 400);
+    await tester.pumpAndSettle();
+    expect(page.items, hasLength(31));
+    expect(page.done, isTrue);
+  });
+
+  testWidgets('work queues visible versions by year with undated songs last', (
+    tester,
+  ) async {
+    final container = await _open(tester, musicWorkPath(_work));
+    expect(find.text('原唱 萧敬腾'), findsOneWidget);
+    expect(find.text('未注明日期'), findsOneWidget);
+    final queue = container.read(musicAudioHandlerProvider) as _Queue;
+    await tester.tap(find.text('播放全部'));
+    expect(queue.played.map((song) => song.id), ['3', '2', '1']);
+    container.read(musicMoreMembersProvider.notifier).state = true;
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('播放全部'));
+    expect(queue.played.map((song) => song.id), ['3', '2', '4', '1']);
+  });
+
+  testWidgets('session id with colon opens both replay sources', (
+    tester,
+  ) async {
+    await _open(tester, musicSessionPath(_session));
+    for (final label in [
+      '心之轨迹',
+      '录播来源',
+      '生日会完整版',
+      '官方 · 心宜',
+      '生日会录屏',
+      '粉丝录播',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('看录播'), findsNothing);
+  });
+
+  testWidgets('member route decodes the name', (tester) async {
+    await _open(tester, musicMemberPath('嘉然'));
+    expect(find.text('Diana'), findsOneWidget);
+    expect(find.text('158'), findsOneWidget);
+  });
+
+  testWidgets('catalog route decodes the playlist id', (tester) async {
+    await _open(tester, musicCatalogPath(_catalog));
+    expect(find.text('六年经典必听'), findsOneWidget);
+  });
+}

@@ -7,10 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/calendar/presentation/calendar_page.dart';
+import '../../features/music/presentation/music_catalog_pages.dart';
 import '../../features/music/presentation/music_downloads_page.dart';
 import '../../features/music/presentation/music_favorites_page.dart';
+import '../../features/music/presentation/music_member_page.dart';
 import '../../features/music/presentation/music_page.dart';
 import '../../features/music/presentation/music_playlist_pages.dart';
+import '../../features/music/presentation/music_session_page.dart';
+import '../../features/music/presentation/music_work_page.dart';
 import '../../features/music/presentation/music_player_page.dart';
 import '../../features/music/presentation/music_player_route.dart';
 import '../../features/operations/presentation/collection_page.dart';
@@ -127,6 +131,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 path: '/music',
                 builder: (context, state) => const MusicPage(),
                 routes: [
+                  GoRoute(
+                    path: 'catalog/:id',
+                    builder: (_, state) =>
+                        MusicCatalogPage(id: state.pathParameters['id']!),
+                  ),
+                  GoRoute(
+                    path: 'members/:name',
+                    builder: (_, state) =>
+                        MusicMemberPage(name: state.pathParameters['name']!),
+                  ),
+                  GoRoute(
+                    path: 'sessions/:id',
+                    builder: (_, state) =>
+                        MusicSessionPage(id: state.pathParameters['id']!),
+                  ),
+                  GoRoute(
+                    path: 'works/:id',
+                    builder: (_, state) =>
+                        MusicWorkPage(id: state.pathParameters['id']!),
+                  ),
                   GoRoute(
                     path: 'favorites',
                     builder: (_, _) => const MusicFavoritesPage(),
