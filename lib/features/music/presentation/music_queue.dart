@@ -84,6 +84,10 @@ class _MusicQueueState extends State<MusicQueue> {
       itemBuilder: (context, at) {
         final index = order[at];
         final track = handler.tracks[index];
+        final subtitle = [
+          if (track.singers.isNotEmpty) track.singers,
+          if (track.dateLabel.isNotEmpty) track.dateLabel,
+        ].join(' · ');
         void remove() => unawaited(handler.removeTrack(index));
         // Rounds the chosen row's fill and the swiped row's tray alike.
         return Material(
@@ -115,11 +119,13 @@ class _MusicQueueState extends State<MusicQueue> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              subtitle: Text(
-                '${track.singers} · ${track.dateLabel}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              subtitle: subtitle.isEmpty
+                  ? null
+                  : Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
