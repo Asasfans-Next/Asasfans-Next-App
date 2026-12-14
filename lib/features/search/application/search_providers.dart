@@ -10,7 +10,9 @@ import '../../library/domain/library_models.dart';
 import '../../content/application/content_providers.dart';
 import '../../content/domain/dynamic_repository.dart';
 import '../../content/domain/fanart_repository.dart';
+import '../../music/application/music_browse.dart';
 import '../../music/application/music_providers.dart';
+import '../../music/data/asfm_api.dart';
 import '../../music/domain/music_track.dart';
 import '../../novels/application/novel_providers.dart';
 import '../../novels/domain/novel_repository.dart';
@@ -54,27 +56,26 @@ final searchNovelsProvider = FutureProvider.autoDispose
           );
     });
 
-/// Songs whose title holds the keyword, from the catalogue already on the
-/// device, newest day first; songs of members who have left only once 更多成员
-/// is open.
-final searchSongsProvider = Provider.autoDispose
-    .family<AsyncValue<List<MusicTrack>>, String>((ref, keyword) {
-      final more = ref.watch(musicMoreMembersProvider);
-      final needle = keyword.toLowerCase();
-      return ref
-          .watch(musicCatalogProvider)
-          .whenData(
-            (catalog) => [
-              for (final session in musicSessions(
-                catalog.tracks.where(
-                  (track) =>
-                      (more || !track.hasMoreMembers) &&
-                      track.title.toLowerCase().contains(needle),
-                ),
-              ))
-                ...session.tracks,
-            ],
-          );
+final searchSongsProvider = FutureProvider.autoDispose
+    .family<FmPage<MusicTrack>, String>((ref, keyword) async {
+      final api = ref.watch(asfmApiProvider);
+      final page = await api.songs((
+        q: keyword,
+        graduated: ref.watch(musicMoreMembersProvider),
+        members: musicSongQuery.members,
+        year: musicSongQuery.year,
+        sort: musicSongQuery.sort,
+        versionType: musicSongQuery.versionType,
+        language: musicSongQuery.language,
+        genre: musicSongQuery.genre,
+        lyricsOnly: musicSongQuery.lyricsOnly,
+        studioOnly: musicSongQuery.studioOnly,
+      ), limit: 5);
+      return FmPage(
+        [for (final item in page.items) item.track],
+        page.total,
+        page.nextCursor,
+      );
     });
 
 /// Calendar events kept on the device whose title holds the keyword,

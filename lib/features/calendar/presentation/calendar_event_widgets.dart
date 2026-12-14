@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
@@ -25,7 +26,10 @@ import '../domain/calendar_agenda.dart';
 import '../domain/calendar_event.dart';
 import '../domain/event_classifier.dart';
 import '../../library/presentation/calendar_follow_button.dart';
+import '../../music/application/music_browse.dart';
 import '../../music/application/music_providers.dart';
+import '../../music/data/asfm_api.dart';
+import '../../music/presentation/music_browse_views.dart';
 import '../../music/domain/music_track.dart';
 import '../../music/presentation/music_widgets.dart';
 
@@ -923,9 +927,55 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
   }
 }
 
-/// The songs sung in a stream, as the song catalogue dates and credits
-/// them, with a button that plays them all. Shows nothing until the
-/// catalogue is read, and nothing when it has no songs for the stream.
+/// Sessions in radio order, with the visible queue shared by both views.
+({List<FmSession> sessions, List<MusicTrack> songs}) calendarMusic(
+  WidgetRef ref,
+  DateTime beijingDay, {
+  List<String>? members,
+}) {
+  final date = beijingDay.toIso8601String().substring(0, 10);
+  final day = ref.watch(musicDaySessionsProvider(date)).valueOrNull;
+  final more = ref.watch(musicMoreMembersProvider);
+  final sessions = <FmSession>[];
+  final songs = <MusicTrack>[];
+  for (final session in day ?? const <FmSession>[]) {
+    if (members != null &&
+        !members.contains('A-SOUL') &&
+        !session.members.any(members.contains)) {
+      continue;
+    }
+    final visible = musicVisible(
+      session.performances.map((item) => item.track),
+      more: more,
+    );
+    if (visible.isEmpty) continue;
+    sessions.add(session);
+    songs.addAll(visible);
+  }
+  return (sessions: sessions, songs: songs);
+}
+
+class CalendarSessionRow extends StatelessWidget {
+  const CalendarSessionRow(this.session, {this.inSheet = false, super.key});
+  final FmSession session;
+  final bool inSheet;
+
+  @override
+  Widget build(BuildContext context) => AppRow(
+    title: Text(
+      session.title.isEmpty ? '查看场次' : session.title,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+    ),
+    showChevron: true,
+    onTap: () {
+      final router = GoRouter.of(context);
+      if (inSheet) Navigator.of(context).pop();
+      router.push(musicSessionPath(session.id));
+    },
+  );
+}
+
 class _StreamSongs extends ConsumerWidget {
   const _StreamSongs({required this.event, required this.members});
   final CalendarEvent event;
@@ -933,13 +983,11 @@ class _StreamSongs extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final catalog = ref.watch(musicCatalogProvider).valueOrNull;
-    if (catalog == null || members.isEmpty) return const SizedBox.shrink();
-    final songs = musicOfStream(
-      catalog.tracks,
-      start: event.start,
+    if (members.isEmpty) return const SizedBox.shrink();
+    final (:sessions, :songs) = calendarMusic(
+      ref,
+      event.start.toUtc().add(const Duration(hours: 8)),
       members: members,
-      moreMembers: ref.watch(musicMoreMembersProvider),
     );
     if (songs.isEmpty) return const SizedBox.shrink();
     final currentId = ref.watch(
@@ -980,7 +1028,8 @@ class _StreamSongs extends ConsumerWidget {
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        for (final session in sessions)
+          CalendarSessionRow(session, inSheet: true),
         musicSongGroup([
           for (final (index, song) in songs.indexed)
             MusicSongTile(

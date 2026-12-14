@@ -1,4 +1,8 @@
 import '../helpers/library_fixture.dart';
+import '../helpers/today_fixture.dart';
+import 'package:asasfans_next/features/music/application/music_browse.dart';
+import 'package:asasfans_next/features/music/application/music_providers.dart';
+import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/app/providers.dart';
 import 'package:asasfans_next/core/network/api_failure.dart';
 import 'package:asasfans_next/core/platform/external_link_service.dart';
@@ -76,6 +80,7 @@ Widget _app(CalendarRepository repository, {DateTime? month, _Links? links}) =>
     ProviderScope(
       overrides: [
         ...offlineLibrary(),
+        asfmApiProvider.overrideWithValue(FixtureRadio()),
         if (links != null) externalLinkServiceProvider.overrideWithValue(links),
         currentTimeProvider.overrideWithValue(
           () => DateTime(2026, 9, 21, 12).toUtc(),
@@ -98,6 +103,70 @@ void main() {
     view.devicePixelRatio = 1;
     addTearDown(view.reset);
   });
+
+  for (final member in ['嘉然', 'A-SOUL']) {
+    testWidgets('matches $member by Beijing day and session cast', (
+      tester,
+    ) async {
+      MusicTrack song(String id, String name) => MusicTrack(
+        id: id,
+        date: DateTime(2026, 9, 21),
+        title: '歌曲$id',
+        members: [name],
+        duration: const Duration(minutes: 3),
+        status: '完整',
+      );
+      final radio = FixtureRadio(
+        load: () async => [
+          fixtureSession('a', [
+            song('1', '嘉然'),
+            song('2', '心宜'),
+            song('3', '向晚'),
+          ]),
+          fixtureSession('b', [song('4', '贝拉')]),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ...offlineLibrary(),
+            asfmApiProvider.overrideWithValue(radio),
+            currentTimeProvider.overrideWithValue(
+              () => DateTime.utc(2026, 9, 22),
+            ),
+            calendarRepositoryProvider.overrideWithValue(_StubRepository()),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: CalendarEventDetail(
+                event: _event(
+                  uid: '1',
+                  title: '$member直播',
+                  start: DateTime.utc(2026, 9, 20, 17),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(radio.dates, ['2026-09-21']);
+      expect(find.text('场次 a'), findsOneWidget);
+      expect(find.text('歌曲1'), findsOneWidget);
+      expect(find.text('歌曲2'), findsOneWidget);
+      expect(find.text('歌曲3'), findsNothing);
+      expect(
+        find.text('歌曲4'),
+        member == 'A-SOUL' ? findsOneWidget : findsNothing,
+      );
+      ProviderScope.containerOf(
+        tester.element(find.byType(CalendarEventDetail)),
+        listen: false,
+      ).read(musicMoreMembersProvider.notifier).state = true;
+      await tester.pumpAndSettle();
+      expect(find.text('歌曲3'), findsOneWidget);
+    });
+  }
 
   testWidgets('shows the visible month and its day grid', (tester) async {
     await tester.pumpWidget(_app(_StubRepository(), month: september));
@@ -242,6 +311,7 @@ void main() {
       ProviderScope(
         overrides: [
           ...offlineLibrary(),
+          asfmApiProvider.overrideWithValue(FixtureRadio()),
           currentTimeProvider.overrideWithValue(
             () => DateTime(2026, 9, 21, 12).toUtc(),
           ),

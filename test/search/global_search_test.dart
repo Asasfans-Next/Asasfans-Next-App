@@ -6,12 +6,15 @@ import 'package:asasfans_next/features/calendar/application/calendar_follow_sele
 import 'package:asasfans_next/core/domain/content_identity.dart';
 import 'package:asasfans_next/features/library/application/library_providers.dart';
 import 'package:asasfans_next/features/library/domain/library_models.dart';
-import 'package:asasfans_next/features/music/application/music_providers.dart';
-import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
+import 'package:asasfans_next/features/music/application/music_browse.dart';
+import 'package:asasfans_next/features/music/data/asfm_api.dart';
+import 'package:asasfans_next/features/music/presentation/music_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:asasfans_next/features/search/application/search_providers.dart';
+import '../helpers/today_fixture.dart';
 import '../visual/visual_fixture.dart';
 import '../visual/visual_harness.dart';
 
@@ -28,12 +31,36 @@ class _Flaky extends FixtureFanart {
   }
 }
 
+class _SearchRadio extends FixtureRadio {
+  bool failing = false;
+  final queries = <(String, bool, int)>[];
+
+  @override
+  Future<FmPage<FmPerformance>> songs(
+    MusicSongQuery query, {
+    String? cursor,
+    int limit = 40,
+  }) async {
+    queries.add((query.q, query.graduated, limit));
+    if (failing) throw const ApiFailure(ApiFailureKind.offline);
+    return FmPage(
+      [
+        FixturePerformance(
+          fixtureSongs.firstWhere((song) => song.title == '晴天'),
+        ),
+      ],
+      12,
+      null,
+    );
+  }
+}
+
 void main() {
   setUpAll(Visual.setUp);
 
   testVisual('the same words again retry a group that failed', (tester) async {
     final fanart = _Flaky();
-    var songsFail = true;
+    final radio = _SearchRadio()..failing = true;
     final container = await pumpVisualApp(
       tester,
       view: VisualView.phone,
@@ -41,36 +68,39 @@ void main() {
       overrides: visualOverrides(
         extra: [
           fanartRepositoryProvider.overrideWithValue(fanart),
-          musicCatalogProvider.overrideWith((ref) async {
-            if (songsFail) throw const ApiFailure(ApiFailureKind.offline);
-            return MusicCatalog(fixtureSongs);
-          }),
+          asfmApiProvider.overrideWithValue(radio),
         ],
       ),
     );
+    final songs = searchSongsProvider('晴天');
     await tester.enterText(find.byType(TextField), '晴天');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settleVisual(tester);
     expect(find.text('重试'), findsOneWidget);
-    expect(container.read(musicCatalogProvider).hasError, isTrue);
+    expect(container.read(songs).hasError, isTrue);
     fanart.failing = false;
-    songsFail = false;
+    radio.failing = false;
     await tester.showKeyboard(find.byType(TextField));
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settleVisual(tester);
     expect(find.text('重试'), findsNothing);
     expect(find.textContaining(RegExp('^二创')), findsOneWidget);
-    // The song list is read again rather than kept as it failed.
-    expect(
-      await container.read(musicCatalogProvider.future),
-      isA<MusicCatalog>(),
-    );
+    expect(container.read(songs).requireValue.total, 12);
+    expect(radio.queries, [('晴天', false, 5), ('晴天', false, 5)]);
   });
 
   testVisual('one search covers every source and leads on to music', (
     tester,
   ) async {
-    await pumpVisualApp(tester, view: VisualView.phone, location: '/today');
+    final radio = _SearchRadio();
+    await pumpVisualApp(
+      tester,
+      view: VisualView.phone,
+      location: '/today',
+      overrides: visualOverrides(
+        extra: [asfmApiProvider.overrideWithValue(radio)],
+      ),
+    );
     await tester.tap(find.byTooltip('搜索'));
     await settleVisual(tester);
     await tester.enterText(find.byType(TextField), ' 晴天 ');
@@ -86,7 +116,11 @@ void main() {
       );
       await settleVisual(tester);
     }
-    expect(find.text('晴天'), findsWidgets);
+    expect(radio.queries, [('晴天', false, 5)]);
+    expect(
+      tester.widget<MusicSongTile>(find.byType(MusicSongTile)).track.title,
+      '晴天',
+    );
 
     // The last 查看全部 is the songs'; the music page opens on the title.
     await tester.tap(find.text('查看全部').last);
@@ -102,6 +136,9 @@ void main() {
       tester,
       view: VisualView.phone,
       location: '/search',
+      overrides: visualOverrides(
+        extra: [asfmApiProvider.overrideWithValue(_SearchRadio())],
+      ),
     );
     await tester.runAsync(
       () => container
@@ -133,6 +170,9 @@ void main() {
       tester,
       view: VisualView.phone,
       location: '/search',
+      overrides: visualOverrides(
+        extra: [asfmApiProvider.overrideWithValue(_SearchRadio())],
+      ),
     );
     await tester.runAsync(
       () => container

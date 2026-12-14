@@ -46,7 +46,12 @@ import 'today_hero.dart';
 import '../../handoff/presentation/continue_browsing.dart';
 import '../../operations/application/operations_controller.dart';
 import '../../operations/presentation/operation_widgets.dart';
+import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/media_image_policy.dart';
+import '../../music/application/music_browse.dart';
 import '../../music/application/music_providers.dart';
+import '../../music/data/asfm_api.dart';
+import '../../music/presentation/music_browse_views.dart';
 import '../../music/domain/music_track.dart';
 import '../../music/presentation/music_widgets.dart';
 
@@ -1010,16 +1015,7 @@ class _MusicSection extends ConsumerWidget {
   const _MusicSection();
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen(musicCatalogProvider, (_, next) {
-      if (!next.isLoading &&
-          next.hasValue &&
-          !next.hasError &&
-          next.requireValue.warning == null) {
-        ref.read(todayMusicRefreshErrorProvider.notifier).state = null;
-      }
-    });
-    final catalog = ref.watch(musicCatalogProvider);
-    final more = ref.watch(musicMoreMembersProvider);
+    final latest = ref.watch(musicLatestSessionProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1029,44 +1025,36 @@ class _MusicSection extends ConsumerWidget {
           onAction: () => context.go('/music'),
         ),
         AppFadeSwitcher(
-          phase: _sectionPhase(catalog),
-          child: catalog.hasValue
-              ? _buildMusicContent(ref, catalog.requireValue.tracks, more)
-              : catalog.isLoading
+          phase: _sectionPhase(latest),
+          child: latest.hasValue
+              ? latest.requireValue == null
+                    ? const _EmptySection('暂时没有歌回')
+                    : _MusicDay(session: latest.requireValue!)
+              : latest.isLoading
               ? const AppLoading.list(itemCount: 3)
               : _SectionErrorCard(
-                  error: catalog.error!,
-                  onRetry: () => ref.invalidate(musicCatalogProvider),
+                  error: latest.error!,
+                  onRetry: () => ref.invalidate(musicLatestSessionProvider),
                 ),
         ),
       ],
     );
   }
-
-  Widget _buildMusicContent(WidgetRef ref, List<MusicTrack> tracks, bool more) {
-    final sessions = musicSessions(
-      tracks.where((track) => more || !track.hasMoreMembers),
-    );
-    final today = ref.watch(localDateProvider);
-    return sessions.isEmpty
-        ? const _EmptySection('暂时没有歌回')
-        : _MusicDay(
-            session: sessions.first,
-            // This day in earlier years, newest first.
-            anniversaries: musicEarlierYears(sessions, today),
-          );
-  }
 }
 
 class _MusicDay extends ConsumerWidget {
-  const _MusicDay({required this.session, this.anniversaries = const []});
-  final MusicSession session;
-  final List<MusicSession> anniversaries;
+  const _MusicDay({required this.session});
+  final FmSession session;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final tracks = session.tracks;
+    final more = ref.watch(musicMoreMembersProvider);
+    final tracks = musicVisible(
+      session.performances.map((item) => item.track),
+      more: more,
+    );
+    if (tracks.isEmpty) return const _EmptySection('暂时没有歌回');
     final currentId = ref.watch(
       musicAudioHandlerProvider.select((h) => h.current?.id),
     );
@@ -1075,6 +1063,17 @@ class _MusicDay extends ConsumerWidget {
     );
     final date = session.date;
     final today = ref.watch(localDateProvider);
+    final history = ref.watch(todayMusicHistoryProvider).valueOrNull;
+    final anniversaries = <int, List<MusicTrack>>{};
+    for (final track in musicVisible(
+      (history?.items ?? const <FmPerformance>[]).map((item) => item.track),
+      more: more,
+    )) {
+      if (track.date case final date? when date.year < today.year) {
+        (anniversaries[date.year] ??= []).add(track);
+      }
+    }
+    final years = anniversaries.keys.toList()..sort((a, b) => b.compareTo(a));
     // An older year names the year in place of the weekday.
     final day = date.year != today.year
         ? '${date.year}年${date.month}月${date.day}日'
@@ -1089,8 +1088,13 @@ class _MusicDay extends ConsumerWidget {
             // Two columns of songs once each can keep ~340 px, as the clips.
             final columns = constraints.maxWidth >= 700 ? 2 : 1;
             final shown = tracks.take(columns == 2 ? 4 : 3).toList();
-            // The record shows while the words keep a line's width beside it.
-            final record = constraints.maxWidth >= 300;
+            final image = constraints.maxWidth >= 300
+                ? musicImageUrl(
+                    frame: session.frame,
+                    cover: session.replayCover,
+                    pixels: 128 * MediaQuery.devicePixelRatioOf(context),
+                  )
+                : null;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1109,58 +1113,78 @@ class _MusicDay extends ConsumerWidget {
                         color: light
                             ? AppTokens.pageDark
                             : AppTokens.controlDark,
-                        child: Stack(
-                          children: [
-                            if (record)
-                              PositionedDirectional(
-                                end: -48,
-                                top: -14,
-                                child: MusicCover(
-                                  members: session.members,
-                                  size: 152,
-                                  radius: 76,
+                        child: AppPressable(
+                          onTap: () =>
+                              context.push(musicSessionPath(session.id)),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsetsDirectional.fromSTEB(
+                                    16,
+                                    16,
+                                    8,
+                                    16,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        day,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleLarge
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                              fontFeatures: AppTheme.tabular,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${session.members.join('、')} · ${tracks.length} 首',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                              fontFeatures: AppTheme.tabular,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 14),
+                                      AppButton.withIcon(
+                                        primary: true,
+                                        onPressed: () => play(0),
+                                        icon: const Icon(AppIcons.play),
+                                        label: const Text('播放这天'),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                            Padding(
-                              padding: EdgeInsetsDirectional.fromSTEB(
-                                16,
-                                16,
-                                record ? 116 : 16,
-                                16,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    day,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.titleLarge?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      fontFeatures: AppTheme.tabular,
+                              if (image != null)
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    end: 12,
+                                  ),
+                                  child: AppShape.clip(
+                                    AppTokens.smallRadius,
+                                    Image(
+                                      image: MediaImagePolicy.previewSource(
+                                        image,
+                                      ),
+                                      width: 128,
+                                      height: 72,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) =>
+                                          const SizedBox.shrink(),
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${session.members.join('、')} · ${tracks.length} 首',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                      fontFeatures: AppTheme.tabular,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 14),
-                                  AppButton.withIcon(
-                                    primary: true,
-                                    onPressed: () => play(0),
-                                    icon: const Icon(AppIcons.play),
-                                    label: const Text('播放这天'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                                ),
+                            ],
+                          ),
                         ),
                       );
                     },
@@ -1200,10 +1224,10 @@ class _MusicDay extends ConsumerWidget {
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
-                        for (final day in anniversaries)
+                        for (final year in years)
                           AppChoice(
                             label: Text(
-                              '${day.date.year} · ${day.tracks.length} 首',
+                              '$year · ${anniversaries[year]!.length} 首',
                               style: const TextStyle(
                                 fontFeatures: AppTheme.tabular,
                               ),
@@ -1213,7 +1237,7 @@ class _MusicDay extends ConsumerWidget {
                             onSelected: (_) => unawaited(
                               ref
                                   .read(musicAudioHandlerProvider)
-                                  .playTracks(day.tracks),
+                                  .playTracks(anniversaries[year]!),
                             ),
                           ),
                       ],
@@ -1329,11 +1353,8 @@ class _TodayStaleBanner extends ConsumerWidget {
       check(ref.watch(onThisDayProvider));
     }
     if (settings.shows(HomeSection.music)) {
-      final catalog = ref.watch(musicCatalogProvider);
-      check(catalog);
-      if (staleError == null && catalog.hasValue) {
-        staleError = ref.watch(todayMusicRefreshErrorProvider);
-      }
+      check(ref.watch(musicLatestSessionProvider));
+      check(ref.watch(todayMusicHistoryProvider));
     }
     if (settings.shows(HomeSection.clips)) {
       check(ref.watch(todayClipsProvider));

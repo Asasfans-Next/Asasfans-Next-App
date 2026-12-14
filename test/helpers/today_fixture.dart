@@ -1,5 +1,8 @@
-import 'package:asasfans_next/features/music/application/music_providers.dart';
-import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
+import 'package:asasfans_next/features/music/application/music_browse.dart';
+import 'package:asasfans_next/features/music/data/asfm_api.dart';
+import 'package:asasfans_next/features/music/domain/music_track.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:asasfans_next/core/time/local_date_provider.dart';
 import 'package:asasfans_next/features/calendar/domain/calendar_event.dart';
 import 'package:asasfans_next/features/content/application/content_providers.dart';
@@ -37,5 +40,57 @@ List<Override> offlineTodayOverrides({
   todayFanartProvider.overrideWith((ref) async => fanart),
   todayClipsProvider.overrideWith((ref) async => clips),
   onThisDayProvider.overrideWith((ref) async => const []),
-  musicCatalogProvider.overrideWith((ref) async => const MusicCatalog([])),
+  asfmApiProvider.overrideWithValue(FixtureRadio()),
 ];
+
+class FixturePerformance extends Fake implements FmPerformance {
+  FixturePerformance(this.track);
+  @override
+  final MusicTrack track;
+}
+
+FmSession fixtureSession(String id, List<MusicTrack> tracks) => FmSession(
+  id: id,
+  date: tracks.first.date!,
+  title: '场次 $id',
+  host: null,
+  members: {for (final track in tracks) ...track.members}.toList(),
+  replayUrl: null,
+  replayCover: null,
+  frame: null,
+  replayDuration: null,
+  eventTag: '',
+  songCount: tracks.length,
+  performances: tracks.map(FixturePerformance.new).toList(),
+);
+
+class FixtureRadio extends AsfmApi {
+  FixtureRadio({this.load, this.history = const []}) : super(Dio());
+  final Future<List<FmSession>> Function()? load;
+  final List<MusicTrack> history;
+  final dates = <String>[];
+  List<FmSession> _sessions = [];
+
+  @override
+  Future<FmPage<FmSession>> sessions(
+    MusicSessionQuery query, {
+    String? cursor,
+    int limit = 30,
+  }) async {
+    dates.add(query.q);
+    _sessions = await load?.call() ?? [];
+    return FmPage(_sessions.take(limit).toList(), _sessions.length, null);
+  }
+
+  @override
+  Future<FmSession> session(String idOrDate) async =>
+      _sessions.firstWhere((s) => s.id == idOrDate);
+
+  @override
+  Future<FmOnThisDay> onThisDay(String monthDay, {int limit = 12}) async =>
+      FmOnThisDay(
+        monthDay,
+        history.length,
+        history.map(FixturePerformance.new).toList(),
+      );
+}

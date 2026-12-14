@@ -23,7 +23,6 @@ import '../../../shared/widgets/page_heading.dart';
 import '../../../shared/widgets/query_summary.dart';
 import '../../../shared/widgets/resume_when_visible.dart';
 import '../../music/application/music_providers.dart';
-import '../../music/domain/music_track.dart';
 import '../../music/presentation/music_widgets.dart';
 import '../application/calendar_follow_selection.dart';
 import '../application/calendar_providers.dart';
@@ -1224,17 +1223,17 @@ class _DaySongs extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final catalog = ref.watch(musicCatalogProvider).valueOrNull;
-    final more = ref.watch(musicMoreMembersProvider);
-    final songs = [
-      for (final track in catalog?.tracks ?? const <MusicTrack>[])
-        if (track.date case final date?
-            when musicLocalDay(date) == day && (more || !track.hasMoreMembers))
-          track,
-    ];
+    // Beijing 20:00 is UTC noon. In UTC+12 and east the previous
+    // Beijing evening belongs to this local day.
+    final previous = day.subtract(const Duration(days: 1));
+    final beijingDay =
+        CalendarTime.dayOf(previous.add(const Duration(hours: 12))) == day
+        ? previous
+        : day;
+    final (:sessions, :songs) = calendarMusic(ref, beijingDay);
     if (songs.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    final members = MusicSession(day, songs).members;
+    final members = {for (final song in songs) ...song.members}.toList();
     final handler = ref.read(musicAudioHandlerProvider);
     final button = AppButton.withIcon(
       tonal: true,
@@ -1287,6 +1286,7 @@ class _DaySongs extends ConsumerWidget {
             ],
           ),
         ),
+        for (final session in sessions) CalendarSessionRow(session),
       ],
     );
   }
