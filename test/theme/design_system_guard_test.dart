@@ -72,11 +72,6 @@ const designSystemAllowlist = <GuardAllowEntry>[
     reason: 'Decodes persisted playback position and bookmark columns from SQLite.',
   ),
   GuardAllowEntry(
-    file: 'lib/features/music/data/music_catalog_repository.dart',
-    pattern: 'Duration(milliseconds:',
-    reason: 'Parses song duration milliseconds from the studio CSV catalogue.',
-  ),
-  GuardAllowEntry(
     file: 'lib/features/music/data/asfm_api.dart',
     pattern: 'Duration(milliseconds:',
     reason: 'Reads millisecond and second fields of radio API responses.',

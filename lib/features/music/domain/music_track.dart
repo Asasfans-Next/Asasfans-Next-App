@@ -83,65 +83,6 @@ final _musicIds = RegExp(
 /// Whether [id] is one of the radio's five performance id forms.
 bool isMusicId(String id) => id.length <= 64 && _musicIds.hasMatch(id);
 
-/// One day's 歌回, songs in catalogue order. A group stream has songs sung
-/// by different sets of members, so the day, not the singers, is the unit.
-class MusicSession {
-  const MusicSession(this.date, this.tracks);
-  final DateTime date;
-  final List<MusicTrack> tracks;
-
-  /// Everyone who sang that day, in the order they first appear.
-  List<String> get members => [
-    ...{for (final track in tracks) ...track.members},
-  ];
-}
-
-/// [tracks] grouped by day, newest day first or, with [oldest], oldest
-/// first; within a day the catalogue's own order is kept.
-List<MusicSession> musicSessions(
-  Iterable<MusicTrack> tracks, {
-  bool oldest = false,
-}) {
-  final days = <DateTime, List<MusicTrack>>{};
-  for (final track in tracks) {
-    if (track.date case final date?) {
-      days.putIfAbsent(date, () => []).add(track);
-    }
-  }
-  final sessions =
-      [
-        for (final MapEntry(:key, :value) in days.entries)
-          MusicSession(key, value),
-      ]..sort(
-        (a, b) => oldest ? a.date.compareTo(b.date) : b.date.compareTo(a.date),
-      );
-  return sessions;
-}
-
-/// The 歌回 of a stream that began at [start]: songs the catalogue dates to
-/// that Beijing calendar day and that one of [members] sang. 'A-SOUL' is
-/// the whole group, so a group stream takes every song of the day. Songs
-/// with members who have left stay out unless [moreMembers] is on.
-List<MusicTrack> musicOfStream(
-  Iterable<MusicTrack> tracks, {
-  required DateTime start,
-  required List<String> members,
-  bool moreMembers = false,
-}) {
-  final day = start.toUtc().add(const Duration(hours: 8));
-  final group = members.contains('A-SOUL');
-  return [
-    for (final track in tracks)
-      if (track.date case final date?
-          when date.year == day.year &&
-              date.month == day.month &&
-              date.day == day.day &&
-              (moreMembers || !track.hasMoreMembers) &&
-              (group || track.members.any(members.contains)))
-        track,
-  ];
-}
-
 /// The device-local day a catalogue day falls on, as a UTC-carried date.
 /// The catalogue gives each song its Beijing day without a time; streams
 /// are mostly in the Beijing evening, so 20:00 that day stands for when it
@@ -151,97 +92,6 @@ DateTime musicLocalDay(DateTime date, {Duration? offset}) {
   final local = offset == null ? evening.toLocal() : evening.add(offset);
   return DateTime.utc(local.year, local.month, local.day);
 }
-
-/// The sessions sung on [today]'s month and day in an earlier year, both
-/// read as days on the device ([offset] stands in for its zone in tests).
-List<MusicSession> musicEarlierYears(
-  Iterable<MusicSession> sessions,
-  DateTime today, {
-  Duration? offset,
-}) => [
-  for (final session in sessions)
-    if (musicLocalDay(session.date, offset: offset) case final day
-        when day.year < today.year &&
-            day.month == today.month &&
-            day.day == today.day)
-      session,
-];
-
-/// What a list of 歌回 adds up to: how many songs were sung, on how many
-/// days, and how many of them each singer was in, most first.
-class MusicTally {
-  const MusicTally({
-    required this.performances,
-    required this.days,
-    required this.members,
-  });
-  final int performances;
-  final int days;
-  final List<(String, int)> members;
-}
-
-MusicTally musicTally(Iterable<MusicTrack> tracks) {
-  final days = <DateTime>{};
-  final counts = <String, int>{};
-  var performances = 0;
-  for (final track in tracks) {
-    performances++;
-    if (track.date case final date?) {
-      days.add(DateTime(date.year, date.month, date.day));
-    }
-    for (final member in track.members) {
-      counts[member] = (counts[member] ?? 0) + 1;
-    }
-  }
-  return MusicTally(
-    performances: performances,
-    days: days.length,
-    members: [for (final entry in counts.entries) (entry.key, entry.value)]
-      ..sort((a, b) => b.$2.compareTo(a.$2)),
-  );
-}
-
-/// Two 歌回 are the same song when their titles match, ignoring case and
-/// spaces.
-String musicTitleKey(String title) =>
-    title.toLowerCase().replaceAll(RegExp(r'\s+'), '');
-
-/// One song across every day it was sung: its versions newest first.
-class MusicTitle {
-  const MusicTitle(this.versions);
-  final List<MusicTrack> versions;
-  String get title => versions.first.title;
-  MusicTrack get latest => versions.first;
-
-  /// Everyone who sang it, in the order they first appear.
-  List<String> get members => [
-    ...{for (final track in versions) ...track.members},
-  ];
-}
-
-/// [tracks] merged by title, the most often sung first; a tie goes to the
-/// one sung most recently.
-List<MusicTitle> musicTitles(Iterable<MusicTrack> tracks) {
-  final byTitle = <String, List<MusicTrack>>{};
-  for (final track in tracks) {
-    byTitle.putIfAbsent(musicTitleKey(track.title), () => []).add(track);
-  }
-  return [
-    for (final versions in byTitle.values)
-      MusicTitle(versions..sort((a, b) => _newer(a.date, b.date))),
-  ]..sort((a, b) {
-    final count = b.versions.length.compareTo(a.versions.length);
-    return count != 0 ? count : _newer(a.latest.date, b.latest.date);
-  });
-}
-
-/// Newest first, undated last.
-int _newer(DateTime? a, DateTime? b) => switch ((a, b)) {
-  (final a?, final b?) => b.compareTo(a),
-  (null, null) => 0,
-  (null, _) => 1,
-  (_, null) => -1,
-};
 
 String musicDuration(Duration value) =>
     '${value.inMinutes}:${(value.inSeconds % 60).toString().padLeft(2, '0')}';
@@ -289,20 +139,6 @@ Uri musicSearchLink(
   }
   if (!mobile && replay) query['duration'] = '4';
   return Uri.https('search.bilibili.com', '/all', query);
-}
-
-/// A day's songs as plain text to pass on: the date and count, then one
-/// numbered line per song with who sang it.
-String musicDayText(List<MusicTrack> day) {
-  final date = day.first.date;
-  return [
-    if (date != null)
-      '${date.year}年${date.month}月${date.day}日 歌回 · ${day.length} 首'
-    else
-      '歌回 · ${day.length} 首',
-    for (final (index, song) in day.indexed)
-      '${index + 1}. ${song.title} · ${song.members.join('、')}',
-  ].join('\n');
 }
 
 /// Where a song is played from. The radio may offer several for one

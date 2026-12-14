@@ -6,7 +6,6 @@ import 'package:asasfans_next/features/music/application/music_audio_handler.dar
 import 'package:asasfans_next/features/music/application/music_downloads.dart';
 import 'package:asasfans_next/features/music/data/asfm_api.dart';
 import 'package:asasfans_next/features/music/data/music_download_store.dart';
-import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
 import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:dio/dio.dart';
@@ -19,10 +18,6 @@ import 'package:sqflite/sqflite.dart';
 // ignore: depend_on_referenced_packages
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
-const _csv =
-    'id,日期,结束时间点,歌名,演唱者,演唱状态,有没有音频\r\n'
-    '123,2026.10.15,120000,"歌名, 含""引号""","嘉然,乃琳",Live,TRUE\r\n'
-    '124,2026.10.15,90000,无音频,贝拉,完整,FALSE\r\n';
 
 class _Adapter implements HttpClientAdapter {
   _Adapter(this.responses);
@@ -412,59 +407,6 @@ void main() {
     },
   );
 
-  test('CSV preserves quoted values and admits only audio rows', () {
-    final tracks = parseMusicCsv('\uFEFF$_csv');
-    expect(tracks, hasLength(1));
-    expect(tracks.single.title, '歌名, 含"引号"');
-    expect(tracks.single.members, ['嘉然', '乃琳']);
-    expect(tracks.single.duration, const Duration(minutes: 2));
-    expect(tracks.single.isLive, isTrue);
-    expect(() => parseMusicCsv('id,歌名\n123,歌'), throwsFormatException);
-    // The live catalogue has rows without a title; they drop out alone.
-    final mixed = parseMusicCsv(
-      '$_csv'
-      '125,2024.12.15,225264,,思诺,完整,TRUE\r\n'
-      '126,2024.2.30,225264,坏日期,思诺,完整,TRUE\r\n'
-      '127,2024.12.15,225264,好歌,思诺,完整,TRUE\r\n',
-    );
-    expect(mixed.map((track) => track.id), ['123', '127']);
-    expect(
-      () => parseMusicCsv(_csv.replaceFirst('2026.10.15', '2026.2.30')),
-      throwsFormatException,
-    );
-  });
-
-  test(
-    'cache keeps its valid catalogue after a broken update and sends ETag',
-    () async {
-      final dir = await Directory.systemTemp.createTemp('asasfans-music-');
-      addTearDown(() => dir.delete(recursive: true));
-      final file = File('${dir.path}/catalog.json');
-      final adapter = _Adapter([
-        ResponseBody.fromString(
-          _csv,
-          200,
-          headers: {
-            'etag': ['"v1"'],
-          },
-        ),
-        ResponseBody.fromString('missing,columns', 200),
-        ResponseBody.fromString('', 304),
-      ]);
-      final dio = Dio()..httpClientAdapter = adapter;
-      addTearDown(dio.close);
-      final repository = MusicCatalogRepository(dio, cacheFile: file);
-      expect((await repository.load()).tracks, hasLength(1));
-      final goodCache = await file.readAsString();
-      final stale = await repository.load();
-      expect(stale.tracks.single.id, '123');
-      expect(stale.warning, isNotNull);
-      expect(await file.readAsString(), goodCache);
-      expect(adapter.requests[1].headers['If-None-Match'], '"v1"');
-      expect((await repository.load()).warning, isNull);
-    },
-  );
-
   test(
     'stream requests batch ids, read the text/plain JSON and keep HTTPS URLs',
     () async {
@@ -516,78 +458,6 @@ void main() {
     expect(.1 * musicVolume(6), closeTo(.4 * musicVolume(-6), .001));
   });
 
-  test('a day is one session, in catalogue order, newest day first', () {
-    MusicTrack song(String id, DateTime date, List<String> members) =>
-        MusicTrack(
-          id: id,
-          date: date,
-          title: id,
-          members: members,
-          duration: const Duration(minutes: 3),
-          status: '完整',
-        );
-    final sessions = musicSessions([
-      song('a', DateTime(2026, 9, 5), ['嘉然', '贝拉']),
-      song('b', DateTime(2026, 9, 5), ['乃琳']),
-      song('c', DateTime(2026, 9, 9), ['贝拉']),
-      song('d', DateTime(2026, 9, 5), ['嘉然', '贝拉']),
-    ]);
-    expect(sessions.map((s) => s.tracks.map((t) => t.id).join()), ['c', 'abd']);
-    expect(sessions.last.members, ['嘉然', '贝拉', '乃琳']);
-    expect(
-      musicSessions(
-        sessions.expand((s) => s.tracks),
-        oldest: true,
-      ).first.tracks.map((t) => t.id),
-      ['a', 'b', 'd'],
-    );
-  });
-
-  test('a stream takes the songs of its Beijing day sung by its members', () {
-    MusicTrack song(String id, DateTime date, List<String> members) =>
-        MusicTrack(
-          id: id,
-          date: date,
-          title: id,
-          members: members,
-          duration: const Duration(minutes: 3),
-          status: '完整',
-        );
-    final tracks = [
-      song('a', DateTime(2026, 9, 5), ['嘉然']),
-      song('b', DateTime(2026, 9, 5), ['乃琳', '嘉然']),
-      song('c', DateTime(2026, 9, 5), ['贝拉']),
-      song('d', DateTime(2026, 9, 4), ['嘉然']),
-      song('e', DateTime(2026, 9, 5), ['向晚', '嘉然']),
-    ];
-    // 20:00 in Beijing on the 5th is still the 5th in UTC; 00:30 on the
-    // 5th in Beijing is the 4th in UTC and in the Americas.
-    final evening = DateTime.utc(2026, 9, 5, 12);
-    final pastMidnight = DateTime.utc(2026, 9, 4, 16, 30);
-    String ids(List<MusicTrack> songs) => songs.map((s) => s.id).join();
-    expect(ids(musicOfStream(tracks, start: evening, members: ['嘉然'])), 'ab');
-    expect(
-      ids(musicOfStream(tracks, start: pastMidnight, members: ['嘉然'])),
-      'ab',
-    );
-    expect(
-      ids(musicOfStream(tracks, start: evening, members: ['A-SOUL'])),
-      'abc',
-    );
-    expect(
-      ids(
-        musicOfStream(
-          tracks,
-          start: evening,
-          members: ['嘉然'],
-          moreMembers: true,
-        ),
-      ),
-      'abe',
-    );
-    expect(musicOfStream(tracks, start: evening, members: ['心宜']), isEmpty);
-  });
-
   test('a catalogue day lands on the local day of its Beijing evening', () {
     final day = DateTime(2026, 9, 5);
     DateTime at(int hours) =>
@@ -596,80 +466,6 @@ void main() {
     expect(at(-8), DateTime.utc(2026, 9, 5));
     expect(at(14), DateTime.utc(2026, 9, 6));
     expect(at(-12), DateTime.utc(2026, 9, 5));
-  });
-
-  test('earlier years compare the device day, year included', () {
-    MusicSession day(DateTime date) => musicSessions([
-      MusicTrack(
-        id: '$date',
-        date: date,
-        title: '晴天',
-        members: const ['嘉然'],
-        duration: const Duration(minutes: 3),
-        status: '完整',
-      ),
-    ]).single;
-    final sessions = [
-      day(DateTime(2025, 12, 31)),
-      day(DateTime(2024, 12, 31)),
-      day(DateTime(2024, 1, 1)),
-    ];
-    List<int> years(int hours) => [
-      for (final session in musicEarlierYears(
-        sessions,
-        DateTime(2026, 1, 1),
-        offset: Duration(hours: hours),
-      ))
-        session.date.year,
-    ];
-    // At UTC+14 the last evening of 2025 is already 2026-01-01 there.
-    expect(years(14), [2024]);
-    expect(years(8), [2024]);
-  });
-
-  test('a tally counts performances, days and each singer', () {
-    MusicTrack sung(String id, int day, List<String> members) => MusicTrack(
-      id: id,
-      date: DateTime(2026, 9, day),
-      title: '歌$id',
-      members: members,
-      duration: const Duration(minutes: 3),
-      status: '完整',
-    );
-    final tally = musicTally([
-      sung('1', 1, ['嘉然']),
-      sung('2', 1, ['嘉然', '乃琳']),
-      sung('3', 2, ['乃琳']),
-      sung('4', 3, ['乃琳']),
-    ]);
-    expect(tally.performances, 4);
-    expect(tally.days, 3);
-    expect(tally.members, [('乃琳', 3), ('嘉然', 2)]);
-    expect(musicTally(const []).members, isEmpty);
-  });
-
-  test('songs merge by title, the most often sung first', () {
-    MusicTrack song(String id, DateTime date, String title) => MusicTrack(
-      id: id,
-      date: date,
-      title: title,
-      members: const ['嘉然'],
-      duration: const Duration(minutes: 3),
-      status: '完整',
-    );
-    final titles = musicTitles([
-      song('1', DateTime(2024, 1, 1), '晴天'),
-      song('2', DateTime(2025, 1, 1), '小幸运'),
-      song('3', DateTime(2025, 6, 1), ' 晴 天'),
-      song('4', DateTime(2023, 1, 1), 'Hello'),
-      song('5', DateTime(2025, 2, 1), 'hello'),
-    ]);
-    expect(titles.map((t) => t.versions.map((s) => s.id).join()), [
-      '31',
-      '54',
-      '2',
-    ]);
-    expect(titles.first.latest.id, '3');
   });
 
   test('studio search rules use new group names and Beijing date bounds', () {

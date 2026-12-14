@@ -7,7 +7,6 @@ import 'package:asasfans_next/features/music/application/music_audio_handler.dar
 import 'package:asasfans_next/features/music/application/music_browse.dart';
 import 'package:asasfans_next/features/music/application/music_providers.dart';
 import 'package:asasfans_next/features/music/data/asfm_api.dart';
-import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
 import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/features/music/presentation/music_browse_views.dart';
@@ -187,9 +186,6 @@ Widget _playerApp({
     overrides: [
       ...offlineLibrary(),
       offlinePreferences(),
-      musicCatalogProvider.overrideWith(
-        (ref) async => MusicCatalog([handler.current!]),
-      ),
       musicAudioHandlerProvider.overrideWith((ref) => handler),
       musicCurrentProvider(
         handler.current!.id,
