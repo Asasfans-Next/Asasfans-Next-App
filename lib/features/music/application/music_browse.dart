@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -228,3 +231,51 @@ final musicLyricsProvider = FutureProvider.autoDispose<MusicLyrics?>((
   };
   return parseLyrics(text, shift: offset);
 });
+
+/// Looks saved songs up in the radio's catalogue, gathering the ids asked
+/// for in one frame into one request.
+class MusicLookup {
+  MusicLookup(this._api);
+  final AsfmApi _api;
+  final _waiting = <String, Completer<FmPerformance?>>{};
+  Timer? _timer;
+
+  /// The current record for [id], null when it was removed or is unknown.
+  Future<FmPerformance?> current(String id) {
+    if (_api.seen(id) case final seen?) return Future.value(seen);
+    final waiting = _waiting.putIfAbsent(id, Completer.new);
+    _timer ??= Timer(const Duration(milliseconds: 16), _send);
+    return waiting.future;
+  }
+
+  Future<void> _send() async {
+    _timer = null;
+    final batch = Map.of(_waiting);
+    _waiting.clear();
+    final ids = batch.keys.toList();
+    for (var start = 0; start < ids.length; start += 500) {
+      final chunk = ids.sublist(start, math.min(start + 500, ids.length));
+      try {
+        final found = await _api.lookup(chunk);
+        for (final id in chunk) {
+          batch[id]!.complete(found.performances[id]);
+        }
+      } on Object catch (error, stack) {
+        for (final id in chunk) {
+          batch[id]!.completeError(error, stack);
+        }
+      }
+    }
+  }
+}
+
+final musicLookupProvider = Provider<MusicLookup>(
+  (ref) => MusicLookup(ref.watch(asfmApiProvider)),
+);
+
+/// The radio's current record for saved song [id]: its cover, sources and
+/// where it was sung. Null when the radio removed it.
+final musicCurrentProvider = FutureProvider.autoDispose
+    .family<FmPerformance?, String>(
+      (ref, id) => ref.watch(musicLookupProvider).current(id),
+    );

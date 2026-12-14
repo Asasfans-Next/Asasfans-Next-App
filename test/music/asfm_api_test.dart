@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:asasfans_next/core/network/api_failure.dart';
 import 'package:asasfans_next/features/library/data/library_codec.dart';
+import 'package:asasfans_next/features/music/application/music_browse.dart';
 import 'package:asasfans_next/features/music/data/asfm_api.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:dio/dio.dart';
@@ -244,5 +245,37 @@ void main() {
     expect(lyrics.indexAt(const Duration(seconds: 25)), 1);
     expect(lyrics.indexAt(Duration.zero), -1);
     expect(parseLyrics('只有文字\n第二行').timed, isFalse);
+  });
+
+  test('looks saved songs up in one request per frame', () async {
+    final adapter = _Adapter(
+      (uri) => (
+        200,
+        {
+          'performances': {'1': _performance('1')},
+          'removed': {
+            'bili:BV113eGeXEwT': {'id': 'bili:BV113eGeXEwT', 'reason': '删除'},
+          },
+        },
+      ),
+    );
+    final lookup = MusicLookup(
+      AsfmApi(
+        Dio()..httpClientAdapter = adapter,
+        root: Uri.parse('https://fm.test/api/'),
+      ),
+    );
+    final found = await Future.wait([
+      lookup.current('1'),
+      lookup.current('bili:BV113eGeXEwT'),
+    ]);
+    expect(found.first?.id, '1');
+    expect(found.last, isNull);
+    expect(adapter.requests.single.queryParametersAll['ids'], [
+      '1',
+      'bili:BV113eGeXEwT',
+    ]);
+    expect(await lookup.current('1'), same(found.first));
+    expect(adapter.requests, hasLength(1));
   });
 }
