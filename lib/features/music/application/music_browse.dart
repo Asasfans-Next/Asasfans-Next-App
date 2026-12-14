@@ -245,18 +245,22 @@ class MusicLookup {
   MusicLookup(this._api);
   final AsfmApi _api;
   final _waiting = <String, Completer<FmPerformance?>>{};
-  Timer? _timer;
+  var _scheduled = false;
 
   /// The current record for [id], null when it was removed or is unknown.
   Future<FmPerformance?> current(String id) {
     if (_api.seen(id) case final seen?) return Future.value(seen);
     final waiting = _waiting.putIfAbsent(id, Completer.new);
-    _timer ??= Timer(Duration.zero, _send);
+    // A frame builds without yielding, so a microtask runs once it is done.
+    if (!_scheduled) {
+      _scheduled = true;
+      scheduleMicrotask(_send);
+    }
     return waiting.future;
   }
 
   Future<void> _send() async {
-    _timer = null;
+    _scheduled = false;
     final batch = Map.of(_waiting);
     _waiting.clear();
     final ids = batch.keys.toList();

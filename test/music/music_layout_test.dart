@@ -10,7 +10,6 @@ import 'package:asasfans_next/features/music/application/music_audio_handler.dar
 import 'package:asasfans_next/features/music/application/music_browse.dart';
 import 'package:asasfans_next/features/music/application/music_providers.dart';
 import 'package:asasfans_next/features/music/data/asfm_api.dart';
-import 'package:asasfans_next/features/music/data/music_catalog_repository.dart';
 import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
 import 'package:asasfans_next/features/music/data/music_download_store.dart';
 import 'package:asasfans_next/features/music/application/music_downloads.dart';
@@ -213,6 +212,38 @@ class _FakeAsfmApi extends AsfmApi {
   }
 
   @override
+  Future<FmWork> work(String id) async {
+    final list = [
+      for (final item in _all)
+        if (item.workId == id) item,
+    ];
+    final first = list.first;
+    return FmWork(
+      id: id,
+      title: first.title,
+      chineseTitle: null,
+      originalArtist: null,
+      aliases: const [],
+      language: first.language,
+      genre: first.genre,
+      mood: '',
+      isOriginal: false,
+      count: list.length,
+      firstDate: list.last.date,
+      lastDate: first.date,
+      members: [
+        ...{for (final item in list) ...item.members},
+      ],
+      hasStudio: false,
+      hasLyrics: false,
+      latestPerformanceId: first.id,
+      cover: null,
+      frame: null,
+      performances: list,
+    );
+  }
+
+  @override
   Future<FmSession> session(String idOrDate) async => _sessions().firstWhere(
     (s) => s.id == idOrDate,
     orElse: () => _sessions().first,
@@ -309,6 +340,10 @@ class _ServedStreams extends MusicStreamRepository {
   @override
   Future<MusicStream?> resolve(String id) async =>
       MusicStream(Uri.parse('https://example.com/$id.mp3'), 0, DateTime(2100));
+  @override
+  Future<List<MusicSource>> sources(String id) async => [
+    MusicSource(MusicSourceKind.netease, neteaseId: id),
+  ];
 }
 
 Widget _app(
@@ -323,9 +358,6 @@ Widget _app(
   overrides: [
     ...offlineLibrary(),
     offlinePreferences(),
-    musicCatalogProvider.overrideWith(
-      (ref) async => MusicCatalog(tracks ?? [_track]),
-    ),
     asfmApiProvider.overrideWithValue(
       api ??
           _FakeAsfmApi(
@@ -548,6 +580,7 @@ void main() {
       members: const ['嘉然'],
       duration: const Duration(minutes: 4),
       status: 'Live',
+      workId: 'w_123',
     );
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
@@ -676,6 +709,7 @@ void main() {
       members: const ['嘉然'],
       duration: const Duration(minutes: 4),
       status: 'Live',
+      workId: 'w_123',
     );
     await tester.pumpWidget(
       _app(const MusicPlayerPage(), tracks: [earlier, _track]),
@@ -688,9 +722,11 @@ void main() {
     // Disposing the handler with the app cancels it.
     handler.setSleepTimer(const Duration(minutes: 30));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('唱过 2 次'), findsOneWidget);
     expect(find.text('30 分'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('更多操作'));
+    await tester.pumpAndSettle();
+    expect(find.text('唱过 2 次'), findsOneWidget);
   });
 
   testWidgets('a song sung once has no versions button', (tester) async {

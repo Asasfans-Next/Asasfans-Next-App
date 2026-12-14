@@ -54,12 +54,12 @@ class MusicPlayerSurface extends StatelessWidget {
 class MusicCoverHero extends StatelessWidget {
   const MusicCoverHero({
     super.key,
-    required this.members,
+    required this.track,
     required this.size,
     required this.radius,
     this.lifted = false,
   });
-  final List<String> members;
+  final MusicTrack track;
   final double size;
   final double radius;
 
@@ -76,7 +76,7 @@ class MusicCoverHero extends StatelessWidget {
     createRectTween: (begin, end) => RectTween(begin: begin, end: end),
     flightShuttleBuilder: _shuttle,
     child: _CoverArt(
-      members: members,
+      track: track,
       size: size,
       radius: radius,
       lift: lifted ? 1 : 0,
@@ -95,15 +95,27 @@ class MusicCoverHero extends StatelessWidget {
     final push = direction == HeroFlightDirection.push;
     final small = art(push ? from : to);
     final large = art(push ? to : from);
+    // Drawn once at the large size and scaled, so the picture keeps one
+    // resolution through the flight instead of loading one per frame.
     return LayoutBuilder(
       builder: (context, constraints) => AnimatedBuilder(
         animation: animation,
-        builder: (context, _) => _CoverArt(
-          members: large.members,
-          size: constraints.biggest.shortestSide,
-          radius: lerpDouble(small.radius, large.radius, animation.value)!,
-          lift: animation.value,
-        ),
+        builder: (context, _) {
+          final side = constraints.biggest.shortestSide;
+          final radius = lerpDouble(
+            small.radius,
+            large.radius,
+            animation.value,
+          )!;
+          return FittedBox(
+            child: _CoverArt(
+              track: large.track,
+              size: large.size,
+              radius: side > 0 ? radius * large.size / side : radius,
+              lift: animation.value,
+            ),
+          );
+        },
       ),
     );
   }
@@ -111,12 +123,12 @@ class MusicCoverHero extends StatelessWidget {
 
 class _CoverArt extends StatelessWidget {
   const _CoverArt({
-    required this.members,
+    required this.track,
     required this.size,
     required this.radius,
     required this.lift,
   });
-  final List<String> members;
+  final MusicTrack track;
   final double size;
   final double radius;
   final double lift;
@@ -134,7 +146,14 @@ class _CoverArt extends StatelessWidget {
           ),
       ],
     ),
-    child: MusicCover(members: members, size: size, radius: radius),
+    child: MusicCover(
+      members: track.members,
+      cover: track.cover,
+      frame: track.frame,
+      trackId: track.id,
+      size: size,
+      radius: radius,
+    ),
   );
 }
 
@@ -551,13 +570,16 @@ class MusicNowPlaying extends StatelessWidget {
       children: [
         if (hero)
           MusicCoverHero(
-            members: track.members,
+            track: track,
             size: cover,
             radius: AppTokens.smallRadius,
           )
         else
           MusicCover(
             members: track.members,
+            cover: track.cover,
+            frame: track.frame,
+            trackId: track.id,
             size: cover,
             radius: AppTokens.smallRadius,
           ),
@@ -801,6 +823,9 @@ class MusicDockPlayer extends ConsumerWidget {
                             children: [
                               MusicCover(
                                 members: track.members,
+                                cover: track.cover,
+                                frame: track.frame,
+                                trackId: track.id,
                                 size: 36,
                                 radius: AppTokens.smallRadius,
                               ),
@@ -876,6 +901,9 @@ class MusicDockPlayer extends ConsumerWidget {
                   children: [
                     MusicCover(
                       members: track.members,
+                      cover: track.cover,
+                      frame: track.frame,
+                      trackId: track.id,
                       size: 42,
                       radius: AppTokens.smallRadius,
                     ),

@@ -110,6 +110,8 @@ class _MusicQueueState extends State<MusicQueue> {
               contentPadding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
               leading: MusicCover(
                 members: track.members,
+                cover: track.cover,
+                frame: track.frame,
                 size: 40,
                 radius: AppTokens.smallRadius,
               ),

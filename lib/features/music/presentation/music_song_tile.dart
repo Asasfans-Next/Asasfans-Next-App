@@ -269,27 +269,22 @@ class MusicSongTile extends ConsumerWidget {
       final handler = ref.read(musicAudioHandlerProvider);
       final links = ref.read(externalLinkServiceProvider);
       final downloads = ref.read(musicDownloadsProvider);
-      final api = ref.read(asfmApiProvider);
+      final lookup = ref.read(musicLookupProvider);
       final visibleMonth = ref.read(visibleMonthProvider.notifier);
       final selectedDay = ref.read(selectedCalendarDayProvider.notifier);
       final rootNavigator = Navigator.of(context, rootNavigator: true);
       final router = GoRouter.maybeOf(context);
       final toast = captureAppToast(context);
 
-      FmPerformance? current = api.seen(track.id);
-      if (current == null) {
-        final asyncCurrent = ref.read(musicCurrentProvider(track.id));
-        if (asyncCurrent.hasValue) {
-          current = asyncCurrent.valueOrNull;
-        } else if (!asyncCurrent.hasError) {
-          try {
-            current = await ref
-                .read(musicCurrentProvider(track.id).future)
-                .timeout(const Duration(seconds: 2));
-          } on Object {
-            current = null;
-          }
-        }
+      // A record not cached yet is asked for at most two seconds, so the menu
+      // still opens offline; without one the song has no source to download.
+      FmPerformance? current;
+      try {
+        current = await lookup
+            .current(track.id)
+            .timeout(const Duration(seconds: 2));
+      } on Object {
+        current = null;
       }
 
       final progress = downloads.progressOf(track.id);
@@ -297,7 +292,8 @@ class MusicSongTile extends ConsumerWidget {
       final canDownload =
           progress != null ||
           isSaved ||
-          await downloads.canDownload(track).catchError((Object _) => false);
+          (current != null &&
+              await downloads.canDownload(track).catchError((Object _) => false));
 
       if (!context.mounted) return;
       await showAppContextMenu(

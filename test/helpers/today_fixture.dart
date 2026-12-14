@@ -86,6 +86,16 @@ class FixtureRadio extends AsfmApi {
   Future<FmSession> session(String idOrDate) async =>
       _sessions.firstWhere((s) => s.id == idOrDate);
 
+  /// Offline: the songs of the sessions already served, nothing else.
+  @override
+  Future<FmLookup> lookup(Iterable<String> ids) async {
+    final known = {
+      for (final session in _sessions)
+        for (final song in session.performances) song.id: song,
+    };
+    return FmLookup({for (final id in ids) id: ?known[id]}, const {});
+  }
+
   @override
   Future<FmOnThisDay> onThisDay(String monthDay, {int limit = 12}) async =>
       FmOnThisDay(

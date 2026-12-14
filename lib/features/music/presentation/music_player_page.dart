@@ -26,6 +26,7 @@ import '../application/music_providers.dart';
 import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
 import 'music_browse_views.dart';
+import 'music_catalog_pages.dart';
 import 'music_player_route.dart';
 import 'music_playlist_pages.dart';
 import 'music_widgets.dart';
@@ -234,13 +235,6 @@ class _PlayerBar extends ConsumerWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final track = this.track;
-    final versions = track == null
-        ? 0
-        : ref.watch(
-            musicVersionsProvider(
-              track.title,
-            ).select((versions) => versions.length),
-          );
     final timing = ref.watch(
       musicAudioHandlerProvider.select(
         (h) => h.sleepAt != null || h.sleepAfterSong,
@@ -252,14 +246,20 @@ class _PlayerBar extends ConsumerWidget implements PreferredSizeWidget {
     final moreItems = track == null
         ? const <AppMenuEntry>[]
         : _moreMenuItems(context, ref, track, current);
+    // Every version of the work, newest first, as far as they show.
+    final workId = _nonEmpty(track?.workId) ?? _nonEmpty(current?.workId);
+    final work = workId == null
+        ? null
+        : ref.watch(musicWorkProvider(workId)).valueOrNull;
+    final versionList = work == null
+        ? const <MusicTrack>[]
+        : (musicDetailTracks(ref, work.performances).toList()..sort(
+            (a, b) => (b.date ?? DateTime(0)).compareTo(a.date ?? DateTime(0)),
+          ));
+    final versions = versionList.length;
     final repeatedly = track != null && versions > 1;
-    void openVersions() => unawaited(
-      showMusicVersions(
-        context,
-        track!.title,
-        ref.read(musicVersionsProvider(track.title)),
-      ),
-    );
+    void openVersions() =>
+        unawaited(showMusicVersions(context, track!.title, versionList));
     return SafeArea(
       bottom: false,
       child: Padding(
@@ -275,8 +275,21 @@ class _PlayerBar extends ConsumerWidget implements PreferredSizeWidget {
                 8 +
                 (timing ? 46 + 50 * scale : 36) +
                 (queue ? 40 : 0) +
-                (moreItems.isNotEmpty ? 40 : 0);
+                (moreItems.isNotEmpty || repeatedly ? 40 : 0);
             final compact = constraints.maxWidth < needed;
+            // Short of room, the versions join the menu instead of taking a
+            // button of their own.
+            final menu = [
+              if (repeatedly && compact) ...[
+                AppMenuItem(
+                  icon: AppIcons.history,
+                  label: '唱过 $versions 次',
+                  onSelected: openVersions,
+                ),
+                if (moreItems.isNotEmpty) const AppMenuDivider(),
+              ],
+              ...moreItems,
+            ];
             return Row(
               children: [
                 AppGlassButton.icon(
@@ -296,12 +309,6 @@ class _PlayerBar extends ConsumerWidget implements PreferredSizeWidget {
                 if (track != null)
                   AppGlassGroup(
                     children: [
-                      if (repeatedly && compact)
-                        AppGlassButton.icon(
-                          tooltip: '唱过 $versions 次',
-                          onPressed: openVersions,
-                          icon: const Icon(AppIcons.history),
-                        ),
                       MusicSleepButton(handler: handler, compact: compact),
                       if (queue)
                         AppGlassButton.icon(
@@ -316,8 +323,8 @@ class _PlayerBar extends ConsumerWidget implements PreferredSizeWidget {
                           ),
                           icon: const Icon(AppIcons.queue),
                         ),
-                      if (moreItems.isNotEmpty)
-                        AppMenu(tooltip: '更多操作', items: moreItems),
+                      if (menu.isNotEmpty)
+                        AppMenu(tooltip: '更多操作', items: menu),
                     ],
                   ),
               ],
@@ -1145,7 +1152,7 @@ class _PlayerCoverState extends ConsumerState<_PlayerCover>
           child: ScaleTransition(
             scale: _scale,
             child: MusicCoverHero(
-              members: widget.track.members,
+              track: widget.track,
               size: widget.size,
               radius: AppTokens.playerArtworkRadius,
               lifted: true,
