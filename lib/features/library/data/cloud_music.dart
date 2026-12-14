@@ -44,7 +44,8 @@ String _clip(String text, int max) {
   return kept.toString().trim();
 }
 
-/// The main site accepts only dated, numeric songs with named singers.
+/// A song as the account keeps it; only dated songs with a numeric id and
+/// named singers sync, the rest stay on this device.
 Map<String, Object?>? cloudSong(MusicTrack track) {
   final title = _clip(track.title, 200);
   final members = [
