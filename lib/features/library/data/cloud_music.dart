@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../../core/storage/local_database.dart';
 import '../../music/domain/music_track.dart';
+import '../domain/library_models.dart';
 import 'library_codec.dart';
 
 /// A kept song or a playlist as the account holds it.
@@ -240,11 +241,13 @@ class CloudMusic {
       for (final track in local?.tracks ?? const <MusicTrack>[])
         track.id: track,
     };
+    // Songs only this device holds go after the account's, within the
+    // playlist limit that backups also check.
     final tracks = [
       for (final track in remote.tracks) remaining.remove(track.id) ?? track,
       for (final track in remaining.values)
         if (cloudSong(track) == null) track,
-    ];
+    ].take(MusicPlaylist.songLimit);
     final guard =
         'NOT EXISTS(SELECT 1 FROM cloud_outbox WHERE owner=? AND key=?)';
     final key = [owner, 'playlist:${remote.id}'];
