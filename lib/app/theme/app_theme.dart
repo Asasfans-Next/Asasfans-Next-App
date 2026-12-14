@@ -8,6 +8,34 @@ abstract final class AppTheme {
   static const deepRose = Color(0xFF8A3E59);
   static const ink = Color(0xFF451E2C);
 
+  /// The logo's magenta, the same in light and dark: icon-only solid keys
+  /// (play), switches, progress, badges and the kept heart. White on it is
+  /// about 4.5:1, so text-bearing buttons use [accent] instead.
+  static const brand = Color(0xFFE3157B);
+
+  /// Accent text and icons, and the fill of text-bearing primary buttons
+  /// (white on it about 6.4:1, 5.4:1 at the glass button's .86).
+  static const accent = Color(0xFFBA0062);
+
+  /// Accent text and icons in dark mode, and what sits on it.
+  static const accentDark = Color(0xFFFFB0C8);
+  static const onAccentDark = Color(0xFF650033);
+
+  /// Text and icons on a selected background ([AppTokens.selectedLight] /
+  /// [AppTokens.selectedDark]).
+  static const onSelectedLight = Color(0xFF8E0049);
+  static const onSelectedDark = Color(0xFFFFD9E3);
+
+  /// Root page titles (RootHeading and a root bar's small title) are set in
+  /// a subset of Douyin Sans Bold, renamed under its OFL licence and cut by
+  /// tool/fonts/subset_title.py to [titleGlyphs] only. Other text keeps the
+  /// platform font.
+  static const titleFamily = 'AsasfansTitle';
+
+  /// Every character a root title can show: the five root names in use and
+  /// Today's date title ("12月14日 星期日").
+  static const titleGlyphs = '0123456789月日星期一二三四五六音乐历我的';
+
   /// Member colours, keyed by the calendar's member names.
   static const memberColors = <String, Color>{
     'A-SOUL': Color(0xFFFC966E),

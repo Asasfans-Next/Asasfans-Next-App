@@ -88,6 +88,10 @@ abstract final class AppTokens {
   /// Larger moves: a channel or a section arriving.
   static const emphasisMotion = Duration(milliseconds: 360);
 
+  /// A page-level loading placeholder stays invisible this long, so an
+  /// answer that comes back quickly never flashes a skeleton.
+  static const loadingDelay = Duration(milliseconds: 200);
+
   /// The corner scale. Pressable controls are pills or circles (see
   /// AppButton); these are for what holds content: [smallRadius] for
   /// thumbnails, tags and tooltips, [controlRadius] for fields, menus and
