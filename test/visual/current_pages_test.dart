@@ -467,18 +467,18 @@ void main() {
     });
   }
 
-  // Open states: menu (year filter MenuAnchor & song action menu).
+  // Open states: menu (member filter & song action menu).
   for (final view in [VisualView.phone, VisualView.phone.dark]) {
-    testVisual('menu music year open ${view.name}', (tester) async {
+    testVisual('menu music members open ${view.name}', (tester) async {
       await pumpVisualApp(
         tester,
         view: view,
         location: '/music?tab=songs',
         overrides: _musicOverrides(),
       );
-      await tester.tap(find.text('全部年份'));
+      await tester.tap(find.text('全部成员'));
       await settleVisual(tester, rounds: 3);
-      await shoot(tester, 'menu-music-year', view);
+      await shoot(tester, 'menu-music-members', view);
       await tester.tapAt(const Offset(8, 8));
       await settleVisual(tester, rounds: 2);
     });
