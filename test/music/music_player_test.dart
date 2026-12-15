@@ -210,7 +210,9 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
-      final handler = _FakeHandler(initialPosition: const Duration(seconds: 22));
+      final handler = _FakeHandler(
+        initialPosition: const Duration(seconds: 22),
+      );
       await tester.pumpWidget(
         _playerApp(handler: handler, current: _samplePerformance),
       );
@@ -269,7 +271,9 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
-      final handler = _FakeHandler(initialPosition: const Duration(seconds: 15));
+      final handler = _FakeHandler(
+        initialPosition: const Duration(seconds: 15),
+      );
       await tester.pumpWidget(
         _playerApp(handler: handler, current: _samplePerformance),
       );
@@ -292,12 +296,12 @@ void main() {
         AppLoadingVariant.inline,
       );
 
-      // Empty lyrics shows quiet 暂无歌词.
+      // Empty lyrics shows quiet 这首歌暂无歌词.
       await tester.pumpWidget(
         _playerApp(handler: _FakeHandler(), lyrics: (_) => null),
       );
       await tester.pumpAndSettle();
-      expect(find.text('暂无歌词'), findsOneWidget);
+      expect(find.text('这首歌暂无歌词'), findsOneWidget);
 
       // Error shows quiet line with retry.
       var attempts = 0;
@@ -371,7 +375,7 @@ void main() {
   );
 
   testWidgets(
-    'title metadata shows version and original artist, more menu opens links and 查看作品 closes player then navigates',
+    'title metadata shows version and original artist, links sit under the player and 去作品页 closes player then navigates',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -392,14 +396,18 @@ void main() {
                 path: 'works/:id',
                 builder: (_, state) {
                   workLanded = state.pathParameters['id'];
-                  return Scaffold(body: Text('作品:${state.pathParameters['id']}'));
+                  return Scaffold(
+                    body: Text('作品:${state.pathParameters['id']}'),
+                  );
                 },
               ),
               GoRoute(
                 path: 'sessions/:id',
                 builder: (_, state) {
                   sessionLanded = state.pathParameters['id'];
-                  return Scaffold(body: Text('场次:${state.pathParameters['id']}'));
+                  return Scaffold(
+                    body: Text('场次:${state.pathParameters['id']}'),
+                  );
                 },
               ),
             ],
@@ -430,22 +438,20 @@ void main() {
       // Secondary metadata line under singers.
       expect(find.text('录播 · 原唱 林俊杰'), findsOneWidget);
 
-      // Open more menu -> 看录播 opens replay link.
-      await tester.tap(find.byTooltip('更多操作'));
-      await tester.pumpAndSettle();
-      expect(find.text('看录播'), findsOneWidget);
+      // The replay and video sit under the player.
       expect(find.text('看视频'), findsOneWidget);
-      expect(find.text('查看作品'), findsOneWidget);
-      expect(find.text('这场直播'), findsOneWidget);
-
+      await tester.ensureVisible(find.text('看录播'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('看录播'));
       await tester.pumpAndSettle();
       expect(links.opened, [_samplePerformance.replayLink]);
 
-      // Open more menu -> 查看作品 closes player and navigates to work path.
+      // Open more menu -> 去作品页 closes player and navigates to work path.
       await tester.tap(find.byTooltip('更多操作'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('查看作品'));
+      expect(find.text('去场次页'), findsOneWidget);
+      expect(find.text('播放器设置'), findsOneWidget);
+      await tester.tap(find.text('去作品页'));
       await tester.pumpAndSettle();
       expect(find.byType(MusicPlayerPage), findsNothing);
       expect(workLanded, _samplePerformance.workId);
@@ -455,12 +461,12 @@ void main() {
         musicWorkPath(_samplePerformance.workId),
       );
 
-      // Re-open player -> 这场直播 closes player and navigates to session path.
+      // Re-open player -> 去场次页 closes player and navigates to session path.
       unawaited(router.push('/music/player'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('更多操作'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('这场直播'));
+      await tester.tap(find.text('去场次页'));
       await tester.pumpAndSettle();
       expect(find.byType(MusicPlayerPage), findsNothing);
       expect(sessionLanded, _samplePerformance.sessionId);

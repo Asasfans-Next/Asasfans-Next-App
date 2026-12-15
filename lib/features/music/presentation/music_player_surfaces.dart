@@ -366,6 +366,45 @@ class _MusicProgressState extends State<MusicProgress> {
 }
 
 /// The player's round play button uses the brand colour in both themes.
+/// Why the song that is on stopped, with 重试 where trying again can help;
+/// nothing while all is well.
+class MusicFailureLine extends ConsumerWidget {
+  const MusicFailureLine({super.key, required this.handler});
+  final MusicAudioHandler handler;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final failure = ref.watch(
+      musicAudioHandlerProvider.select((h) => h.failure),
+    );
+    if (failure == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      spacing: 8,
+      children: [
+        Icon(AppIcons.warning, size: 18, color: theme.colorScheme.error),
+        Flexible(
+          child: Text(
+            failure,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        if (failure != MusicAudioHandler.noSource)
+          AppButton(
+            tonal: true,
+            onPressed: () => unawaited(handler.retry()),
+            child: const Text('重试'),
+          ),
+      ],
+    );
+  }
+}
+
 class MusicPlayButton extends ConsumerWidget {
   const MusicPlayButton({super.key, required this.handler, this.size = 30});
   final MusicAudioHandler handler;
@@ -503,12 +542,12 @@ class _MusicSleepButtonState extends ConsumerState<MusicSleepButton> {
       ],
       builder: (context, toggle, _) => label == null
           ? AppButton.icon(
-              tooltip: '定时停止',
+              tooltip: '睡眠定时',
               onPressed: toggle,
               icon: const Icon(AppIcons.sleepTimer),
             )
           : compact
-          ? AppButton(tooltip: '定时停止', onPressed: toggle, child: words(label))
+          ? AppButton(tooltip: '睡眠定时', onPressed: toggle, child: words(label))
           : AppButton.withIcon(
               onPressed: toggle,
               icon: const Icon(AppIcons.sleepTimer),
@@ -697,8 +736,10 @@ class MusicPlayerBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final handler = ref.watch(musicAudioHandlerProvider.notifier);
-    final (track, hasNext) = ref.watch(
-      musicAudioHandlerProvider.select((h) => (h.current, h.hasNext)),
+    final (track, hasNext, failed) = ref.watch(
+      musicAudioHandlerProvider.select(
+        (h) => (h.current, h.hasNext, h.failure != null),
+      ),
     );
     if (track == null) return const SizedBox.shrink();
     void open() => unawaited(context.push('/music/player'));
@@ -749,7 +790,9 @@ class MusicPlayerBar extends ConsumerWidget {
                   ),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 560),
-                    child: MusicProgress(handler: handler, dense: true),
+                    child: failed
+                        ? MusicFailureLine(handler: handler)
+                        : MusicProgress(handler: handler, dense: true),
                   ),
                 ],
               ),

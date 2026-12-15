@@ -14,15 +14,14 @@ import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_menu.dart';
-import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_panel.dart';
 import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/app_toast.dart';
-import '../../../shared/widgets/glass/app_glass_button.dart';
 import '../../../shared/widgets/keyword_marks.dart';
 import '../../calendar/application/calendar_providers.dart';
 import '../../library/application/library_providers.dart';
+import '../../account/application/main_account_providers.dart';
 import '../../library/presentation/library_common.dart';
 import '../application/music_audio_handler.dart';
 import '../application/music_browse.dart';
@@ -31,6 +30,7 @@ import '../application/music_providers.dart';
 import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
 import 'music_browse_views.dart';
+import 'music_cards.dart';
 import 'music_cover.dart';
 
 Future<void> _openExternalLink(
@@ -60,49 +60,6 @@ Future<void> _openMusicSearchWith(
   ),
   '暂时无法打开 B 站搜索',
 );
-
-Future<void> openMusicSearch(
-  BuildContext context,
-  WidgetRef ref,
-  MusicTrack track, {
-  required bool replay,
-}) => _openMusicSearchWith(
-  ref.read(externalLinkServiceProvider),
-  captureAppToast(context),
-  track,
-  replay: replay,
-);
-
-/// The radio the catalogue comes from; [compact] is its icon alone, for a
-/// phone's title row.
-class MusicStudioButton extends ConsumerWidget {
-  const MusicStudioButton({super.key, this.compact = false});
-  final bool compact;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    Future<void> open() => _openExternalLink(
-      ref.read(externalLinkServiceProvider),
-      captureAppToast(context),
-      asfmWebPage,
-      '暂时无法打开电台',
-    );
-
-    const icon = Icon(AppIcons.externalLink, size: 18);
-    return compact
-        ? AppGlassButton.icon(
-            tooltip: '打开电台',
-            size: AppPageBar.floatingGroupHeight,
-            onPressed: open,
-            icon: icon,
-          )
-        : AppGlassButton.withIcon(
-            size: AppPageBar.floatingGroupHeight,
-            onPressed: open,
-            icon: icon,
-            label: const Text('电台'),
-          );
-  }
-}
 
 Future<void> _downloadMusicWith(
   AppToastCallback? toast,
@@ -185,10 +142,18 @@ class MusicDownloadButton extends ConsumerWidget {
   }
 }
 
-/// The heart beside a song: kept songs are listed under 收藏的歌.
+/// The heart beside a song: kept songs are listed under 我的收藏.
 class MusicFavoriteButton extends ConsumerWidget {
-  const MusicFavoriteButton({super.key, required this.track});
+  const MusicFavoriteButton({
+    super.key,
+    required this.track,
+    this.confirm = false,
+  });
   final MusicTrack track;
+
+  /// A list row says 已收藏 with 撤销 when it keeps a song; the players'
+  /// hearts do not.
+  final bool confirm;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -198,12 +163,18 @@ class MusicFavoriteButton extends ConsumerWidget {
       tooltip: kept ? '取消收藏' : '收藏',
       onPressed: ids.hasValue
           ? () => unawaited(
-              libraryAction(
-                context,
-                () => ref
-                    .read(libraryRepositoryProvider)
-                    .setMusicFavorite(track, !kept),
-              ),
+              confirm && !kept
+                  ? _keepWithUndo(
+                      captureAppToast(context),
+                      ProviderScope.containerOf(context, listen: false),
+                      track,
+                    )
+                  : libraryAction(
+                      context,
+                      () => ref
+                          .read(libraryRepositoryProvider)
+                          .setMusicFavorite(track, !kept),
+                    ),
             )
           : null,
       icon: Icon(
@@ -214,11 +185,50 @@ class MusicFavoriteButton extends ConsumerWidget {
   }
 }
 
+/// Keeps [track] and says 已收藏 with 撤销, which takes it back out unless
+/// the signed-in account changed in between.
+Future<void> _keepWithUndo(
+  AppToastCallback toast,
+  ProviderContainer container,
+  MusicTrack track,
+) async {
+  final owner = container.read(collectionOwnerProvider);
+  final kept = await libraryWrite(
+    toast,
+    () =>
+        container.read(libraryRepositoryProvider).setMusicFavorite(track, true),
+  );
+  if (!kept) return;
+  toast(
+    '已收藏',
+    actionLabel: '撤销',
+    onAction: () {
+      if (container.read(collectionOwnerProvider) != owner) {
+        toast('登录状态已经变化，撤销没有执行');
+        return;
+      }
+      unawaited(
+        libraryWrite(
+          toast,
+          () => container
+              .read(libraryRepositoryProvider)
+              .setMusicFavorite(track, false),
+        ),
+      );
+    },
+  );
+}
+
 /// Version tag shown on a song row when it is not a plain live performance.
 String _specialVersionLabel(MusicTrack track) => switch (track.versionType) {
   'live_clip' || 'live_replay' || null || '' => '',
   _ => track.versionLabel,
 };
+
+/// The page a song row is listed on. A session's songs and a work's
+/// versions leave out the menu's way back to that page, and a work's
+/// versions name their singers first, as every row shares the title.
+enum MusicSongPlace { list, session, work }
 
 /// A song as a row: its cover, the title and who sang it, and on a wide row
 /// the day and the length in columns of their own, then the heart and the
@@ -226,11 +236,6 @@ String _specialVersionLabel(MusicTrack track) => switch (track.versionType) {
 /// on pauses and resumes it. A long press or a right click opens its menu.
 /// Rows sit in one card with hairlines between them: [musicSongGroup], or
 /// [musicSongDivided] in a lazy list.
-/// The page a song row is listed on. A session's songs and a work's
-/// versions leave out the menu's way back to that page, and a work's
-/// versions name their singers first, as every row shares the title.
-enum MusicSongPlace { list, session, work }
-
 class MusicSongTile extends ConsumerWidget {
   const MusicSongTile({
     super.key,
@@ -272,6 +277,18 @@ class MusicSongTile extends ConsumerWidget {
     final saved = ref.watch(
       musicDownloadsProvider.select((d) => d.of(track.id) != null),
     );
+    final playable = musicTrackPlayable(ref, track);
+    // The song that is on pauses and resumes; one that cannot play does
+    // nothing.
+    void tap() {
+      final handler = ref.read(musicAudioHandlerProvider);
+      if (handler.current?.id == track.id) {
+        unawaited(handler.playing ? handler.pause() : handler.play());
+      } else if (playable) {
+        onPlay();
+      }
+    }
+
     Future<void> openMenu(Offset position) async {
       // Capture every dependency before awaiting so menu actions keep working
       // even if this row unmounts while the menu is open.
@@ -299,6 +316,12 @@ class MusicSongTile extends ConsumerWidget {
 
       final progress = downloads.progressOf(track.id);
       final isSaved = downloads.of(track.id) != null;
+      final kept =
+          container
+              .read(musicFavoriteIdsProvider)
+              .valueOrNull
+              ?.contains(track.id) ??
+          false;
       final canDownload =
           progress != null ||
           isSaved ||
@@ -317,6 +340,8 @@ class MusicSongTile extends ConsumerWidget {
           track: track,
           current: current,
           canDownload: canDownload,
+          playable: isSaved || (current?.hasAudio ?? true),
+          kept: kept,
           place: place,
           handler: handler,
           links: links,
@@ -477,7 +502,7 @@ class MusicSongTile extends ConsumerWidget {
       // The highlight and the press sit inside the card's edge.
       padding: const EdgeInsets.all(4),
       child: AppPressable(
-        onTap: onPlay,
+        onTap: tap,
         onLongPressAt: (position) => unawaited(openMenu(position)),
         onSecondaryTapAt: (position) => unawaited(openMenu(position)),
         radius: AppTokens.controlRadius,
@@ -493,7 +518,7 @@ class MusicSongTile extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
             child: Row(
               children: [
-                _SongCover(track: track, selected: selected, onPlay: onPlay),
+                _SongCover(track: track, selected: selected, onPlay: tap),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -510,7 +535,11 @@ class MusicSongTile extends ConsumerWidget {
                         style: theme.textTheme.bodyLarge?.copyWith(
                           height: 1.35,
                           fontWeight: FontWeight.w600,
-                          color: selected ? colors.primary : null,
+                          color: selected
+                              ? colors.primary
+                              : playable
+                              ? null
+                              : colors.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(height: 1),
@@ -536,11 +565,11 @@ class MusicSongTile extends ConsumerWidget {
                   const SizedBox(width: 16),
                 ] else
                   const SizedBox(width: 4),
-                MusicFavoriteButton(track: track),
+                MusicFavoriteButton(track: track, confirm: true),
                 if (columns)
                   Builder(
                     builder: (button) => AppButton.icon(
-                      tooltip: '歌曲操作',
+                      tooltip: '曲目操作',
                       onPressed: () {
                         final box = button.findRenderObject()! as RenderBox;
                         unawaited(
@@ -656,6 +685,8 @@ List<AppMenuEntry> _songMenuItems({
   required MusicTrack track,
   required FmPerformance? current,
   required bool canDownload,
+  required bool playable,
+  required bool kept,
   required MusicSongPlace place,
   required MusicAudioHandler handler,
   required ExternalLinkService links,
@@ -687,26 +718,49 @@ List<AppMenuEntry> _songMenuItems({
   final saved = downloads.of(track.id) != null;
 
   return [
+    if (playable) ...[
+      AppMenuItem(
+        icon: AppIcons.playNext,
+        label: '下一首播放',
+        onSelected: () => unawaited(handler.playNext(track)),
+      ),
+      AppMenuItem(
+        icon: AppIcons.enqueue,
+        label: '加入队列',
+        onSelected: () => unawaited(handler.addToQueue(track)),
+      ),
+    ],
     AppMenuItem(
-      icon: AppIcons.externalLink,
-      label: '去 B 站搜这首',
-      onSelected: () =>
-          unawaited(_openMusicSearchWith(links, toast, track, replay: false)),
+      icon: kept ? AppIcons.favoriteOn : AppIcons.favorite,
+      label: kept ? '取消收藏' : '收藏',
+      onSelected: kept
+          ? () => unawaited(
+              libraryWrite(
+                toast,
+                () => container
+                    .read(libraryRepositoryProvider)
+                    .setMusicFavorite(track, false),
+              ),
+            )
+          : () => unawaited(_keepWithUndo(toast, container, track)),
     ),
-    if (replayLink != null)
+    if (workId != null)
       AppMenuItem(
-        icon: AppIcons.recordings,
-        label: '看录播',
-        onSelected: () => unawaited(
-          _openExternalLink(links, toast, replayLink, '暂时无法打开 B 站录播'),
-        ),
-      )
-    else
+        icon: AppIcons.music,
+        label: '去作品页',
+        onSelected: () {
+          rootNavigator.popUntil((route) => route is! PopupRoute);
+          unawaited(router?.push(musicWorkPath(workId)));
+        },
+      ),
+    if (sessionId != null)
       AppMenuItem(
-        icon: AppIcons.recordings,
-        label: '搜这天的录播',
-        onSelected: () =>
-            unawaited(_openMusicSearchWith(links, toast, track, replay: true)),
+        icon: AppIcons.bilibiliChannel,
+        label: '去场次页',
+        onSelected: () {
+          rootNavigator.popUntil((route) => route is! PopupRoute);
+          unawaited(router?.push(musicSessionPath(sessionId)));
+        },
       ),
     if (videoLink != null)
       AppMenuItem(
@@ -716,55 +770,21 @@ List<AppMenuEntry> _songMenuItems({
           _openExternalLink(links, toast, videoLink, '暂时无法打开 B 站视频'),
         ),
       ),
-    AppMenuItem(
-      icon: AppIcons.playNext,
-      label: '下一首播放',
-      onSelected: () => unawaited(handler.playNext(track)),
-    ),
-    AppMenuItem(
-      icon: AppIcons.enqueue,
-      label: '加入队列',
-      onSelected: () => unawaited(handler.addToQueue(track)),
-    ),
-    if (workId != null)
+    if (replayLink != null)
       AppMenuItem(
-        icon: AppIcons.music,
-        label: '查看作品',
-        onSelected: () {
-          rootNavigator.popUntil((route) => route is! PopupRoute);
-          unawaited(router?.push(musicWorkPath(workId)));
-        },
-      ),
-    if (sessionId != null) ...[
+        icon: AppIcons.recordings,
+        label: '看录播',
+        onSelected: () => unawaited(
+          _openExternalLink(links, toast, replayLink, '暂时无法打开 B 站录播'),
+        ),
+      )
+    else if (videoLink == null)
       AppMenuItem(
-        icon: AppIcons.bilibiliChannel,
-        label: '这场直播',
-        onSelected: () {
-          rootNavigator.popUntil((route) => route is! PopupRoute);
-          unawaited(router?.push(musicSessionPath(sessionId)));
-        },
+        icon: AppIcons.recordings,
+        label: '去 B 站搜录播',
+        onSelected: () =>
+            unawaited(_openMusicSearchWith(links, toast, track, replay: true)),
       ),
-      AppMenuItem(
-        icon: AppIcons.playDay,
-        label: '播放这天',
-        onSelected: () => unawaited(() async {
-          try {
-            final session = await container.read(
-              musicSessionProvider(sessionId).future,
-            );
-            final visible = [for (final p in session.performances) p.track];
-            final day = visible.isEmpty ? [track] : visible;
-            final start = math.max(
-              0,
-              day.indexWhere((song) => song.id == track.id),
-            );
-            await handler.playTracks(day, start: start);
-          } on Object {
-            toast('暂时无法读取这场歌回');
-          }
-        }()),
-      ),
-    ],
     if (track.date case final date?)
       AppMenuItem(
         icon: AppIcons.daySchedule,

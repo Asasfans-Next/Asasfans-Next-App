@@ -32,7 +32,6 @@ import 'package:asasfans_next/app/theme/app_theme.dart';
 import 'package:asasfans_next/shared/theme/app_icons.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
 import 'package:asasfans_next/shared/widgets/app_fields.dart';
-import 'package:asasfans_next/shared/widgets/app_menu.dart';
 import 'package:asasfans_next/shared/widgets/app_page_bar.dart';
 import 'package:asasfans_next/shared/widgets/app_states.dart';
 import 'package:asasfans_next/shared/widgets/glass/app_glass_surface.dart';
@@ -460,8 +459,9 @@ void main() {
     await tester.longPress(find.text(_track.title).first);
     await tester.pumpAndSettle();
     expect(find.text('播放所有版本'), findsNothing);
-    expect(find.text('查看作品'), findsOneWidget);
-    expect(find.text('这场直播'), findsOneWidget);
+    expect(find.text('去作品页'), findsOneWidget);
+    expect(find.text('去场次页'), findsOneWidget);
+    expect(find.text('去 B 站搜录播'), findsNothing);
     expect(find.text('看录播'), findsOneWidget);
     expect(find.text('看视频'), findsOneWidget);
     await tester.tap(find.text('看录播'));
@@ -489,10 +489,10 @@ void main() {
     // A phone's card keeps its menu for a long press.
     await tester.longPress(find.text(_track.title));
     await tester.pumpAndSettle();
-    expect(find.text('去 B 站搜这首'), findsOneWidget);
+    expect(find.text('下一首播放'), findsOneWidget);
     await tester.tapAt(const Offset(4, 4));
     await tester.pumpAndSettle();
-    expect(find.text('去 B 站搜这首'), findsNothing);
+    expect(find.text('下一首播放'), findsNothing);
     await tester.ensureVisible(find.text('全部成员'));
     await tester.pumpAndSettle();
     expect(find.text('全部成员'), findsOneWidget);
@@ -727,7 +727,7 @@ void main() {
         lastCoverSize = size;
         expect(tester.getTopLeft(cover).dy, greaterThanOrEqualTo(56));
         expect(
-          tester.getBottomRight(find.text('搜录播')).dy,
+          tester.getBottomRight(find.byType(MusicVolumeControl)).dy,
           lessThanOrEqualTo(height),
         );
         expect(
@@ -933,40 +933,6 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('a kept song by a former member can play its day', (
-    tester,
-  ) async {
-    final hidden = MusicTrack(
-      id: 'hidden',
-      title: '向晚独唱',
-      members: const ['向晚'],
-      date: DateTime(2026, 10, 15),
-      duration: const Duration(minutes: 3),
-      status: 'Live',
-      workId: 'w_hidden',
-      sessionId: '2026-10-15:BV1test123456',
-    );
-    await tester.pumpWidget(
-      _app(
-        Scaffold(
-          body: MusicSongTile(track: hidden, onPlay: () {}),
-        ),
-        tracks: [hidden, _track],
-        textScale: 1,
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.longPress(find.byType(MusicSongTile));
-    await tester.pumpAndSettle();
-    final menu = tester.widget<AppMenuSurface>(find.byType(AppMenuSurface));
-    expect(find.text('播放这天'), findsOneWidget);
-    final item = menu.items.whereType<AppMenuItem>().singleWhere(
-      (entry) => entry.label == '播放这天',
-    );
-    expect(item.enabled, isTrue);
-    expect(item.onSelected, isNotNull);
-  });
-
   testWidgets(
     'song menu actions keep working after the originating row unmounts while the menu is open',
     (tester) async {
@@ -1028,7 +994,7 @@ void main() {
         await tester.pumpAndSettle();
 
         if (useMoreButton) {
-          await tester.tap(find.byTooltip('歌曲操作').first);
+          await tester.tap(find.byTooltip('曲目操作').first);
         } else {
           await tester.longPress(find.text('原行歌曲A').first);
         }
@@ -1079,20 +1045,6 @@ void main() {
               ).read(musicAudioHandlerProvider)
               as _QueueFixture;
       expect(handler.enqueued, [('201', false)]);
-
-      // 3. 播放这天 after row unmounts.
-      await pumpMenuAndUnmountRow(
-        tester,
-        size: const Size(390, 844),
-        useMoreButton: false,
-        actionLabel: '播放这天',
-      );
-      handler =
-          ProviderScope.containerOf(
-                tester.element(find.byType(MusicPage)),
-              ).read(musicAudioHandlerProvider)
-              as _QueueFixture;
-      expect(handler.requested.map((t) => t.id), ['204']);
     },
   );
 

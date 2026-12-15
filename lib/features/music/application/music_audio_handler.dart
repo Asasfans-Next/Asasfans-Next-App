@@ -39,7 +39,12 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
 
   bool _fromReplay = false;
   bool get fromReplay => _fromReplay;
+
+  /// Why the song that is on stopped, null while all is well.
   String? failure;
+
+  /// The [failure] that trying again cannot help.
+  static const noSource = '这首歌暂无可播音源';
 
   /// A saved copy of a song, played instead of its stream.
   final MusicDownload? Function(String id) _offline;
@@ -425,7 +430,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       failure = _initFailed
           ? '播放器初始化失败'
           : outcome == _Open.unavailable
-          ? '这首歌暂无可播音源'
+          ? noSource
           : '音频加载失败，请重试或切换下一首';
       await _engine?.stop();
     }

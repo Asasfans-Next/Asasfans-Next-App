@@ -7,6 +7,7 @@ import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_menu.dart';
+import '../../../shared/widgets/app_panel.dart';
 import '../../preferences/application/preferences_controller.dart';
 import '../domain/music_track.dart';
 
@@ -18,6 +19,25 @@ List<Widget> musicPlaySettingRows() => const [
   _ListEndRow(),
   _LoudnessRow(),
 ];
+
+/// The player's 播放器设置 panel: the same rows as the settings page.
+Future<void> showMusicPlayerSettings(BuildContext context) =>
+    showAppSheet<void>(
+      context,
+      detents: const [.5],
+      maxWidth: 560,
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const AppPanelHeader(title: '播放器设置'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: AppSection(children: musicPlaySettingRows()),
+          ),
+        ],
+      ),
+    );
 
 class _SourceRow extends ConsumerWidget {
   const _SourceRow();

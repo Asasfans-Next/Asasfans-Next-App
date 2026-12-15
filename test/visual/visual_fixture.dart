@@ -718,7 +718,8 @@ class FixtureAsfmApi extends AsfmApi {
     ];
     if (query.sort == 'oldest') {
       filtered.sort(
-        (a, b) => (a.date ?? DateTime(9999)).compareTo(b.date ?? DateTime(9999)),
+        (a, b) =>
+            (a.date ?? DateTime(9999)).compareTo(b.date ?? DateTime(9999)),
       );
     }
     return FmPage(filtered, filtered.length, null);

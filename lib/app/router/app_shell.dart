@@ -399,6 +399,17 @@ class _AppShellState extends ConsumerState<AppShell>
         showAppToast(context, message);
       },
     );
+    // A song that stopped for good is told here unless the player page,
+    // which says so itself, is on top.
+    ref.listen(musicAudioHandlerProvider.select((handler) => handler.failure), (
+      _,
+      failure,
+    ) {
+      if (failure == null || !(ModalRoute.of(context)?.isCurrent ?? true)) {
+        return;
+      }
+      showAppToast(context, failure);
+    });
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= AppTokens.expanded;

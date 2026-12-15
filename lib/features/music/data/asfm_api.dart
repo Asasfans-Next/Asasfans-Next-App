@@ -13,9 +13,6 @@ final asfmApiRoot = () {
   return Uri.parse(base.endsWith('/') ? base : '$base/');
 }();
 
-/// The radio's web pages.
-final asfmWebPage = Uri.https('len5010.top', '/fm');
-
 /// The members the radio filters by, in its order.
 const asfmMembers = ['嘉然', '贝拉', '乃琳', '心宜', '思诺'];
 

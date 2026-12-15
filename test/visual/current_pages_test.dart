@@ -493,7 +493,7 @@ void main() {
         overrides: _musicOverrides(),
       );
       if (view == VisualView.wide) {
-        await tester.tap(find.byTooltip('歌曲操作').first);
+        await tester.tap(find.byTooltip('曲目操作').first);
       } else {
         await tester.longPress(find.text(fixtureSongs.first.title).first);
       }

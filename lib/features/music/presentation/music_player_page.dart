@@ -13,6 +13,7 @@ import '../../../app/providers.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_panel.dart';
@@ -27,6 +28,7 @@ import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
 import 'music_browse_views.dart';
 import 'music_detail_views.dart';
+import 'music_play_settings.dart';
 import 'music_player_route.dart';
 import 'music_widgets.dart';
 
@@ -341,25 +343,10 @@ List<AppMenuEntry> _moreMenuItems(
   MusicTrack track,
   FmPerformance? current,
 ) {
-  final replayLink = current?.replayLink;
-  final videoLink = current?.videoLink;
   final workId = _nonEmpty(current?.workId) ?? _nonEmpty(track.workId);
   final sessionId = _nonEmpty(current?.sessionId) ?? _nonEmpty(track.sessionId);
-  if (replayLink == null &&
-      videoLink == null &&
-      workId == null &&
-      sessionId == null) {
-    return const [];
-  }
-  final links = ref.read(externalLinkServiceProvider);
-  final toast = captureAppToast(context);
   final navigator = Navigator.of(context, rootNavigator: true);
   final router = GoRouter.maybeOf(context);
-
-  Future<void> openExternal(Uri uri, String failMessage) async {
-    final opened = await links.open(uri);
-    if (!opened) toast(failMessage);
-  }
 
   void goAfterClose(String path) {
     if (router != null && router.canPop()) {
@@ -370,35 +357,25 @@ List<AppMenuEntry> _moreMenuItems(
     router?.go(path);
   }
 
-  final hasExternal = replayLink != null || videoLink != null;
-  final hasInternal = workId != null || sessionId != null;
-
   return [
-    if (replayLink != null)
-      AppMenuItem(
-        icon: AppIcons.recordings,
-        label: '看录播',
-        onSelected: () => unawaited(openExternal(replayLink, '暂时无法打开录播')),
-      ),
-    if (videoLink != null)
-      AppMenuItem(
-        icon: AppIcons.watchExternal,
-        label: '看视频',
-        onSelected: () => unawaited(openExternal(videoLink, '暂时无法打开视频')),
-      ),
-    if (hasExternal && hasInternal) const AppMenuDivider(),
     if (workId != null)
       AppMenuItem(
         icon: AppIcons.music,
-        label: '查看作品',
+        label: '去作品页',
         onSelected: () => goAfterClose(musicWorkPath(workId)),
       ),
     if (sessionId != null)
       AppMenuItem(
         icon: AppIcons.bilibiliChannel,
-        label: '这场直播',
+        label: '去场次页',
         onSelected: () => goAfterClose(musicSessionPath(sessionId)),
       ),
+    if (workId != null || sessionId != null) const AppMenuDivider(),
+    AppMenuItem(
+      icon: AppIcons.settings,
+      label: '播放器设置',
+      onSelected: () => unawaited(showMusicPlayerSettings(context)),
+    ),
   ];
 }
 
@@ -422,20 +399,28 @@ class _QueuePanel extends ConsumerWidget {
           ),
         )
         .$3;
-    final title = compactHeader ? '共 $count 首' : '播放队列 · $count';
+    final title = compactHeader ? '共 $count 首' : '播放队列';
     final clear = AppButton.withIcon(
       onPressed: count == 0
           ? null
-          : () {
+          : () async {
+              final navigator = Navigator.of(context);
+              final sheet = ModalRoute.of(context) is PopupRoute;
+              final confirmed = await showAppConfirm(
+                context,
+                title: '清空播放队列？',
+                confirmLabel: '清空',
+                destructive: true,
+              );
+              if (!confirmed) return;
               // An empty queue puts the player away with it: the sheet the
               // queue is in, if any, then the page.
-              final navigator = Navigator.of(context);
-              if (ModalRoute.of(context) is PopupRoute) navigator.pop();
+              if (sheet) navigator.pop();
               unawaited(navigator.maybePop());
               unawaited(handler.clear());
             },
       icon: const Icon(AppIcons.clearQueue),
-      label: const Text('清空'),
+      label: const Text('清空队列'),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -611,6 +596,7 @@ class _PlayerContent extends ConsumerWidget {
         ],
         const SizedBox(height: 12),
         MusicProgress(handler: handler),
+        MusicFailureLine(handler: handler),
         const SizedBox(height: 8),
         // Symmetric around the play button so it sits on the centre line.
         Row(
@@ -636,28 +622,35 @@ class _PlayerContent extends ConsumerWidget {
         const SizedBox(height: 16),
         LayoutBuilder(
           builder: (context, constraints) {
-            final searchClip = AppButton.withIcon(
-              tonal: true,
-              onPressed: () =>
-                  openMusicSearch(context, ref, track, replay: false),
-              icon: const Icon(AppIcons.search),
-              label: const Text('搜切片'),
-            );
-            final searchReplay = AppButton.withIcon(
-              tonal: true,
-              onPressed: () =>
-                  openMusicSearch(context, ref, track, replay: true),
-              icon: const Icon(AppIcons.recordings),
-              label: const Text('搜录播'),
+            Future<void> open(Uri link, String failure) async {
+              final toast = captureAppToast(context);
+              if (!await ref.read(externalLinkServiceProvider).open(link)) {
+                toast(failure);
+              }
+            }
+
+            final links = [
+              if (current?.videoLink case final video?)
+                AppButton.withIcon(
+                  tonal: true,
+                  onPressed: () => unawaited(open(video, '暂时无法打开视频')),
+                  icon: const Icon(AppIcons.watchExternal),
+                  label: const Text('看视频'),
+                ),
+              if (current?.replayLink case final replay?)
+                AppButton.withIcon(
+                  tonal: true,
+                  onPressed: () => unawaited(open(replay, '暂时无法打开录播')),
+                  icon: const Icon(AppIcons.recordings),
+                  label: const Text('看录播'),
+                ),
+            ];
+            final linkRow = Row(
+              spacing: 12,
+              children: [for (final link in links) Expanded(child: link)],
             );
             if (onToggleLyrics == null) {
-              return Row(
-                spacing: 12,
-                children: [
-                  Expanded(child: searchClip),
-                  Expanded(child: searchReplay),
-                ],
-              );
+              return links.isEmpty ? const SizedBox.shrink() : linkRow;
             }
             final lyricsButton = AppButton.withIcon(
               tonal: true,
@@ -667,28 +660,19 @@ class _PlayerContent extends ConsumerWidget {
               label: const Text('歌词'),
             );
             final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+            if (links.isEmpty) return lyricsButton;
             if (constraints.maxWidth < 280 * textScale) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 8,
-                children: [
-                  lyricsButton,
-                  Row(
-                    spacing: 12,
-                    children: [
-                      Expanded(child: searchClip),
-                      Expanded(child: searchReplay),
-                    ],
-                  ),
-                ],
+                children: [lyricsButton, linkRow],
               );
             }
             return Row(
               spacing: 8,
               children: [
                 Expanded(flex: 5, child: lyricsButton),
-                Expanded(flex: 6, child: searchClip),
-                Expanded(flex: 6, child: searchReplay),
+                for (final link in links) Expanded(flex: 6, child: link),
               ],
             );
           },
@@ -814,7 +798,7 @@ class _PlayerLyrics extends ConsumerWidget {
         if (lyrics == null || lyrics.lines.isEmpty) {
           return Center(
             child: Text(
-              '暂无歌词',
+              '这首歌暂无歌词',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colors.onSurfaceVariant,
               ),

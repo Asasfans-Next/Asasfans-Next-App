@@ -167,7 +167,7 @@ void main() {
     },
   );
 
-  testWidgets('the queue list moves a song by its handle', (tester) async {
+  testWidgets('接下来 moves a song by its handle', (tester) async {
     final handler = MusicAudioHandler(MusicStreamRepository(Dio()));
     addTearDown(handler.dispose);
     handler.restore([for (final id in '123'.split('')) _song(id)], index: 0);
@@ -194,11 +194,13 @@ void main() {
     }
     await gesture.up();
     await tester.pumpAndSettle();
-    expect(handler.tracks.map((t) => t.id), ['2', '3', '1']);
+    expect(handler.tracks.map((t) => t.id), ['1', '3', '2']);
     expect(handler.current?.id, '1');
   });
 
-  testWidgets('a long queue opens on the song playing', (tester) async {
+  testWidgets('a long queue opens on the song playing, then what is next', (
+    tester,
+  ) async {
     final handler = MusicAudioHandler(MusicStreamRepository(Dio()));
     addTearDown(handler.dispose);
     handler.restore([for (var i = 0; i < 120; i++) _song('$i')], index: 90);
@@ -215,9 +217,12 @@ void main() {
     await tester.pump();
     final view = tester.getRect(find.byType(MusicQueue));
     final playing = tester.getRect(find.text('歌90'));
-    final before = tester.getRect(find.text('歌89'));
+    final next = tester.getRect(find.text('歌91'));
     expect(view.contains(playing.center), isTrue);
-    expect(view.contains(before.center), isTrue);
-    expect(before.top, lessThan(view.top + playing.height * 2));
+    expect(tester.getRect(find.text('正在播放')).top, lessThan(playing.top));
+    expect(tester.getRect(find.text('接下来')).top, lessThan(next.top));
+    expect(playing.top, lessThan(next.top));
+    // Songs before it that were never played are not listed.
+    expect(find.text('歌89'), findsNothing);
   });
 }
