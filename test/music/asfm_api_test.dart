@@ -87,6 +87,361 @@ Map<String, Object?> _performance(String id, {Map<String, Object?>? more}) => {
 };
 
 void main() {
+  MusicSongQuery filters({
+    String q = ' 歌 ',
+    String singing = 'chorus',
+    bool allMembers = true,
+    String scope = 'stream',
+  }) => (
+    q: q,
+    scope: scope,
+    members: '嘉然,贝拉',
+    allMembers: allMembers,
+    year: 2024,
+    sort: 'hot',
+    graduated: false,
+    versionType: 'live_clip',
+    language: '国语',
+    genre: '流行',
+    mood: '元气甜美',
+    singing: singing,
+    source: 'bili_clip',
+    lyricsOnly: true,
+    studioOnly: true,
+    playableOnly: true,
+    biliOnly: true,
+  );
+
+  test(
+    'songs and facets share every filter without pagination in facets',
+    () async {
+      final adapter = _Adapter(
+        (uri) => (
+          200,
+          {
+            'items': <Object>[],
+            'total': 6720,
+            'playableTotal': 6627,
+            'studioTotal': 452,
+            'biliLinkedTotal': 6438,
+            'lyricsTotal': 6553,
+            'worksTotal': 2268,
+            'sessionsTotal': 2258,
+            'byYear': [
+              {'year': 2020, 'count': 7},
+            ],
+            'byMember': {'嘉然': 1646},
+            'byLanguage': {'国语': 5701},
+            'byGenre': {'流行': 1985},
+            'byMood': {'元气甜美': 1233},
+            'byVersionType': {'live_clip': 5678},
+            'bySource': {'bili_clip': 4044},
+          },
+        ),
+      );
+      final api = AsfmApi(Dio()..httpClientAdapter = adapter);
+      const expected = {
+        'q': '歌',
+        'scope': 'stream',
+        'members': '嘉然,贝拉',
+        'memberMode': 'all',
+        'year': '2024',
+        'includeGraduated': 'false',
+        'versionType': 'live_clip',
+        'language': '国语',
+        'genre': '流行',
+        'mood': '元气甜美',
+        'chorusOnly': 'true',
+        'source': 'bili_clip',
+        'hasLyricsOnly': 'true',
+        'studioOnly': 'true',
+        'playableOnly': 'true',
+        'hasBiliOnly': 'true',
+      };
+      await api.songs(filters(), cursor: 'next', limit: 50);
+      expect(adapter.requests.last.queryParameters, {
+        ...expected,
+        'sort': 'hot',
+        'cursor': 'next',
+        'limit': '50',
+      });
+      final f = await api.facets(filters());
+      expect(adapter.requests.last.path, endsWith('/songs/facets'));
+      expect(adapter.requests.last.queryParameters, expected);
+      expect(
+        [
+          f.total,
+          f.playableTotal,
+          f.studioTotal,
+          f.biliTotal,
+          f.lyricsTotal,
+          f.worksTotal,
+          f.sessionsTotal,
+        ],
+        [6720, 6627, 452, 6438, 6553, 2268, 2258],
+      );
+      expect(f.byYear.single, (year: 2020, count: 7));
+      expect(
+        [
+          f.byMember['嘉然'],
+          f.byLanguage['国语'],
+          f.byGenre['流行'],
+          f.byMood['元气甜美'],
+          f.byVersionType['live_clip'],
+          f.bySource['bili_clip'],
+        ],
+        [1646, 5701, 1985, 1233, 5678, 4044],
+      );
+      await api.songs(
+        filters(singing: 'solo', allMembers: false, scope: 'artist'),
+      );
+      final solo = adapter.requests.last.queryParameters;
+      expect(solo['scope'], 'artist');
+      expect(solo['soloOnly'], 'true');
+      expect(solo.containsKey('chorusOnly'), isFalse);
+      expect(solo.containsKey('memberMode'), isFalse);
+      await api.songs(musicSongQuery);
+      expect(adapter.requests.last.queryParameters, {
+        'sort': 'newest',
+        'limit': '40',
+      });
+    },
+  );
+
+  MusicWorkQuery workQuery(String q, bool filtered) => (
+    q: q,
+    members: filtered ? '心宜' : '',
+    language: filtered ? '国语' : null,
+    genre: filtered ? '流行' : null,
+    originalOnly: filtered,
+    studioOnly: filtered,
+    sort: 'latest',
+  );
+  MusicSessionQuery sessionQuery(String q, bool filtered) => (
+    q: q,
+    members: filtered ? '心宜' : '',
+    year: filtered ? 2024 : null,
+    songsOnly: filtered,
+    sort: 'songs',
+  );
+
+  test('work and session filters omit inactive options', () async {
+    final adapter = _Adapter((uri) => (200, {'items': <Object>[], 'total': 0}));
+    final api = AsfmApi(Dio()..httpClientAdapter = adapter);
+    await api.works(workQuery(' 讯号 ', true), limit: 36, cursor: 'w');
+    expect(adapter.requests.last.queryParameters, {
+      'q': '讯号',
+      'members': '心宜',
+      'language': '国语',
+      'genre': '流行',
+      'original': 'true',
+      'studio': 'true',
+      'sort': 'latest',
+      'limit': '36',
+      'cursor': 'w',
+    });
+    await api.works(workQuery('', false));
+    expect(adapter.requests.last.queryParameters, {
+      'sort': 'latest',
+      'limit': '40',
+    });
+    await api.sessions(sessionQuery(' 生日会 ', true), limit: 18, cursor: 's');
+    expect(adapter.requests.last.queryParameters, {
+      'q': '生日会',
+      'members': '心宜',
+      'year': '2024',
+      'hasSongs': 'true',
+      'sort': 'songs',
+      'limit': '18',
+      'cursor': 's',
+    });
+    await api.sessions(sessionQuery('', false));
+    expect(adapter.requests.last.queryParameters, {
+      'sort': 'songs',
+      'limit': '30',
+    });
+  });
+
+  test('invalid search terms stop before Dio', () async {
+    final adapter = _Adapter((uri) => (200, {}));
+    final api = AsfmApi(Dio()..httpClientAdapter = adapter);
+    final limit = '𠮷' * 200;
+    expect(musicSearchTerm('  $limit '), limit);
+    expect(musicSearchTerm('𠮷' * 201), isNull);
+    expect(musicSearchTerm('词\t' * 17), isNull);
+    expect(musicSearchTerm('词\n' * 16), isNotNull);
+    const bad = 'a\u0000b';
+    expect(musicSearchTerm(bad), isNull);
+    await expectLater(api.songs(filters(q: bad)), throwsArgumentError);
+    await expectLater(api.facets(filters(q: bad)), throwsArgumentError);
+    await expectLater(api.works(workQuery(bad, false)), throwsArgumentError);
+    await expectLater(
+      api.sessions(sessionQuery(bad, false)),
+      throwsArgumentError,
+    );
+    expect(adapter.requests, isEmpty);
+  });
+
+  test(
+    'daily picks include session summaries and allow one category',
+    () async {
+      final adapter = _Adapter(
+        (uri) => (
+          200,
+          {
+            'date': '2026-12-15',
+            'batch': 2,
+            'items': [
+              _performance(
+                'p',
+                more: {
+                  'sources': ['bili_clip'],
+                  'verificationState': 'verified',
+                  'artistConfidence': 'verified',
+                },
+              ),
+            ],
+            'sessions': {
+              's': {
+                'id': 's',
+                'date': '2021-04-08',
+                'title': '乃琳 歌回',
+                'songCount': 1,
+              },
+            },
+          },
+        ),
+      );
+      final api = AsfmApi(Dio()..httpClientAdapter = adapter);
+      final picks = await api.picks(mood: '元气甜美', batch: 2);
+      expect(adapter.requests.single.path, endsWith('/songs/picks'));
+      expect(adapter.requests.single.queryParameters, {
+        'mood': '元气甜美',
+        'batch': '2',
+        'limit': '12',
+      });
+      expect(picks.date, DateTime(2026, 12, 15));
+      expect(picks.batch, 2);
+      expect(picks.items.single.sources, ['bili_clip']);
+      expect(picks.sessions['s']?.title, '乃琳 歌回');
+      await api.picks(genre: '流行', limit: 5);
+      expect(adapter.requests.last.queryParameters, {
+        'genre': '流行',
+        'batch': '0',
+        'limit': '5',
+      });
+      await expectLater(
+        api.picks(genre: '流行', mood: '元气甜美'),
+        throwsArgumentError,
+      );
+      expect(adapter.requests, hasLength(2));
+    },
+  );
+
+  test('stats decode unique works and named distributions', () async {
+    final adapter = _Adapter(
+      (uri) => (
+        200,
+        {
+          'generatedAt': '2026-12-14T18:26:38.661Z',
+          'totals': {
+            'performances': 6676,
+            'works': 2268,
+            'sessions': 4101,
+            'playableAudio': 6627,
+            'lyricsCount': 6553,
+          },
+          'byYear': [
+            {'year': 2020, 'performances': 6, 'sessions': 35, 'uniqueWorks': 5},
+          ],
+          'byLanguage': [
+            {'language': '国语', 'count': 5701},
+          ],
+          'byMember': [
+            {'member': '嘉然', 'total': 1621, 'solo': 752, 'chorus': 869},
+          ],
+          'topWorks': [
+            {'id': 'w', 'canonicalTitle': '海芋恋', 'hasAudio': true},
+          ],
+          'topCollaborations': [
+            {
+              'pair': '贝拉 × 乃琳',
+              'members': ['贝拉', '乃琳'],
+              'count': 839,
+            },
+          ],
+        },
+      ),
+    );
+    final api = AsfmApi(Dio()..httpClientAdapter = adapter);
+    final stats = await api.stats();
+    expect(adapter.requests.single.queryParameters, isEmpty);
+    expect(stats.generatedAt, DateTime.utc(2026, 12, 14, 18, 26, 38, 661));
+    expect(stats.totals, (
+      performances: 6676,
+      works: 2268,
+      sessions: 4101,
+      playableAudio: 6627,
+      lyricsCount: 6553,
+    ));
+    expect(stats.byYear.single, (
+      year: 2020,
+      performances: 6,
+      sessions: 35,
+      works: 5,
+    ));
+    expect(stats.byLanguage.single, (name: '国语', count: 5701));
+    expect(stats.byMember.single, (
+      member: '嘉然',
+      total: 1621,
+      solo: 752,
+      chorus: 869,
+    ));
+    expect(stats.topWorks.single.hasAudio, isTrue);
+    expect(stats.topCollaborations.single.members, ['贝拉', '乃琳']);
+    await api.stats(year: 2024);
+    expect(adapter.requests.last.queryParameters, {'year': '2024'});
+  });
+
+  test(
+    'session titles separate tags and hour while preserving title years',
+    () {
+      final live = musicSessionTitle('【直播回放】【3D】蝴蝶来过 2026年11月26日20点场');
+      expect(live.name, '蝴蝶来过');
+      expect(live.tags, ['3D']);
+      expect(live.hour, 20);
+      final radio = musicSessionTitle('【思诺·2D】『唱歌儿～』录屏完整版');
+      expect(radio.name, '唱歌儿～');
+      expect(radio.tags, ['2D']);
+      expect(radio.hour, isNull);
+      expect(musicSessionTitle('【心宜】20250709『深夜电台』直播录屏完整版').name, '深夜电台');
+      expect(
+        musicSessionTitle('A-SOUL小剧场86期 23.8.19【B限】2023纳凉晚会 【直播录像】').name,
+        'A-SOUL小剧场86期 2023纳凉晚会',
+      );
+      const empty = '【直播回放】【3D】 2026年11月26日20点场';
+      expect(musicSessionTitle(empty).name, empty);
+    },
+  );
+
+  test('signed LRC offsets apply before the playback shift', () {
+    expect(
+      parseLyrics(
+        '[offset:+250]\n[00:01]歌',
+        shift: const Duration(milliseconds: 50),
+      ).lines.single.at,
+      const Duration(milliseconds: 1300),
+    );
+    expect(
+      parseLyrics('[OFFSET:-250]\n[00:01]歌').lines.single.at,
+      const Duration(milliseconds: 750),
+    );
+    expect(
+      parseLyrics('[offset:-250]\n[00:00]歌').lines.single.at,
+      Duration.zero,
+    );
+  });
+
   test('reads a page of songs and keeps what it read', () async {
     final dio = Dio();
     final adapter = _Adapter(
@@ -94,6 +449,9 @@ void main() {
         200,
         {
           'items': [_performance('sweep:BV1na1gzcEj4:p1:8160900')],
+          'sessions': {
+            's': {'id': 's', 'date': '2026-11-28', 'replayBvid': 'BV1'},
+          },
           'total': 1,
           'nextCursor': null,
         },
@@ -102,6 +460,13 @@ void main() {
     dio.httpClientAdapter = adapter;
     final api = AsfmApi(dio, root: Uri.parse('https://fm.test/api/'));
     final page = await api.songs((
+      scope: 'all',
+      allMembers: true,
+      mood: null,
+      singing: null,
+      source: null,
+      playableOnly: false,
+      biliOnly: false,
       q: ' 讯号 ',
       members: '心宜',
       year: 2026,
@@ -118,12 +483,12 @@ void main() {
     expect(asked.queryParameters, {
       'q': '讯号',
       'members': '心宜',
-      'memberMode': 'all',
       'year': '2026',
       'sort': 'newest',
       'includeGraduated': 'false',
       'limit': '40',
     });
+    expect(page.sessions['s']?.replayBvid, 'BV1');
     final song = page.items.single;
     expect(song.track.date, DateTime(2026, 11, 28));
     expect(song.track.versionLabel, '录播');

@@ -176,10 +176,14 @@ class MusicLyrics {
 /// repeat a line), shifted by [shift]; text without tags is kept untimed.
 /// Blank lines and metadata tags are dropped.
 MusicLyrics parseLyrics(String text, {Duration shift = Duration.zero}) {
+  final offsetTag = RegExp(r'\[offset:([+-]?\d+)\]', caseSensitive: false);
+  final offset = Duration(
+    milliseconds: int.tryParse(offsetTag.firstMatch(text)?[1] ?? '') ?? 0,
+  );
   final tag = RegExp(r'\[(\d{1,3}):(\d{1,2}(?:\.\d{1,3})?)\]');
   final timed = <MusicLyricLine>[];
   final plain = <MusicLyricLine>[];
-  for (final raw in text.split(RegExp(r'\r?\n'))) {
+  for (final raw in text.replaceAll(offsetTag, '').split(RegExp(r'\r?\n'))) {
     final matches = tag.allMatches(raw).toList();
     final words = raw.replaceAll(tag, '').trim();
     if (matches.isEmpty) {
@@ -196,7 +200,13 @@ MusicLyrics parseLyrics(String text, {Duration shift = Duration.zero}) {
                     double.parse(match.group(2)!) * 1000)
                 .round(),
       );
-      timed.add(MusicLyricLine(at + shift, words));
+      final adjusted = at + offset;
+      timed.add(
+        MusicLyricLine(
+          (adjusted.isNegative ? Duration.zero : adjusted) + shift,
+          words,
+        ),
+      );
     }
   }
   if (timed.isEmpty) return MusicLyrics(List.unmodifiable(plain));

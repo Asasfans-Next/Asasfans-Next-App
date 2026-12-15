@@ -142,7 +142,15 @@ void main() {
   testWidgets('works append the next page as the list reaches its end', (
     tester,
   ) async {
-    const query = (q: '', members: '', sort: 'count');
+    const query = (
+      language: null,
+      genre: null,
+      originalOnly: false,
+      studioOnly: false,
+      q: '',
+      members: '',
+      sort: 'count',
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [asfmApiProvider.overrideWithValue(_api())],

@@ -57,10 +57,19 @@ final searchNovelsProvider = FutureProvider.autoDispose
 
 final searchSongsProvider = FutureProvider.autoDispose
     .family<FmPage<MusicTrack>, String>((ref, keyword) async {
+      final term = musicSearchTerm(keyword);
+      if (term == null) return const FmPage<MusicTrack>([], 0, null);
       final api = ref.watch(asfmApiProvider);
       final page = await api.songs((
-        q: keyword,
-        graduated: true,
+        q: term,
+        scope: musicSongQuery.scope,
+        allMembers: musicSongQuery.allMembers,
+        mood: musicSongQuery.mood,
+        singing: musicSongQuery.singing,
+        source: musicSongQuery.source,
+        playableOnly: musicSongQuery.playableOnly,
+        biliOnly: musicSongQuery.biliOnly,
+        graduated: musicSongQuery.graduated,
         members: musicSongQuery.members,
         year: musicSongQuery.year,
         sort: musicSongQuery.sort,

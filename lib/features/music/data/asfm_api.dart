@@ -75,7 +75,13 @@ Uri biliVideoLink(String bvid, {int page = 1, int seconds = 0}) => Uri.https(
 // Responses. Only the fields the app shows or plays from are read.
 
 class FmPage<T> {
-  const FmPage(this.items, this.total, this.nextCursor);
+  const FmPage(
+    this.items,
+    this.total,
+    this.nextCursor, {
+    this.sessions = const {},
+  });
+  final Map<String, FmSession> sessions;
   final List<T> items;
   final int total;
   final String? nextCursor;
@@ -94,7 +100,9 @@ class FmReplayAnchor {
     required this.start,
     required this.end,
     required this.alternate,
+    this.confidence = 0,
   });
+  final double confidence;
 
   /// official_replay, erchuang_replay, erchuang_legacy_replay,
   /// fan_archive_replay or bili_clip; the first is the most trusted.
@@ -164,7 +172,17 @@ class FmPerformance {
     required this.anchors,
     this.siblings = const [],
     this.records = const [],
+    this.artistConfidence,
+    this.verificationState,
+    this.sources = const [],
+    this.year = 0,
+    this.popularityScore = 0,
   });
+  final String? artistConfidence;
+  final String? verificationState;
+  final List<String> sources;
+  final int year;
+  final double popularityScore;
 
   final String id;
   final String workId;
@@ -322,7 +340,14 @@ class FmWork {
     this.memberCount,
     this.performances = const [],
     this.adaptedFromArtist,
+    this.artistConfidence,
+    this.hasAudio = false,
+    this.memberLatestPerformanceId,
   });
+  final String? artistConfidence;
+  final bool hasAudio;
+  final String? memberLatestPerformanceId;
+
   final String id;
   final String title;
   final String? chineseTitle;
@@ -365,7 +390,19 @@ class FmReplaySource {
     required this.duration,
     required this.cover,
     required this.url,
+    this.startMs = 0,
+    this.endMs,
+    this.alignedOffsetMs,
+    this.pageCount = 1,
+    this.alignedIntervals = const [],
   });
+  final int startMs;
+  final int? endMs;
+  final int? alignedOffsetMs;
+  final int pageCount;
+  final List<({int sourceStartMs, int sourceEndMs, int offsetMs})>
+  alignedIntervals;
+
   final String bvid;
   final int page;
   final String? partTitle;
@@ -418,7 +455,12 @@ class FmSession {
     this.performances = const [],
     this.replays = const [],
     this.segments = const [],
+    this.replayBvid,
+    this.previewSongs = const [],
   });
+  final String? replayBvid;
+  final List<({String title, bool hasAudio})> previewSongs;
+
   final String id;
   final DateTime date;
   final String title;
@@ -501,17 +543,90 @@ class FmCatalogPlaylist {
 }
 
 class FmOnThisDay {
-  const FmOnThisDay(this.monthDay, this.total, this.items);
+  const FmOnThisDay(
+    this.monthDay,
+    this.total,
+    this.items, {
+    this.sessionFrames = const {},
+  });
+  final Map<String, String> sessionFrames;
   final String monthDay;
   final int total;
   final List<FmPerformance> items;
 }
 
 class FmFacets {
-  const FmFacets(this.total, this.byYear, this.byMember);
+  const FmFacets(
+    this.total,
+    this.byYear,
+    this.byMember, {
+    this.playableTotal = 0,
+    this.studioTotal = 0,
+    this.biliTotal = 0,
+    this.lyricsTotal = 0,
+    this.worksTotal = 0,
+    this.sessionsTotal = 0,
+    this.byLanguage = const {},
+    this.byGenre = const {},
+    this.byMood = const {},
+    this.byVersionType = const {},
+    this.bySource = const {},
+  });
+  final int playableTotal;
+  final int studioTotal;
+  final int biliTotal;
+  final int lyricsTotal;
+  final int worksTotal;
+  final int sessionsTotal;
+  final Map<String, int> byLanguage;
+  final Map<String, int> byGenre;
+  final Map<String, int> byMood;
+  final Map<String, int> byVersionType;
+  final Map<String, int> bySource;
+
   final int total;
   final List<({int year, int count})> byYear;
   final Map<String, int> byMember;
+}
+
+class FmPicks {
+  const FmPicks({
+    required this.date,
+    required this.batch,
+    required this.items,
+    required this.sessions,
+  });
+  final DateTime date;
+  final int batch;
+  final List<FmPerformance> items;
+  final Map<String, FmSession> sessions;
+}
+
+class FmStats {
+  const FmStats({
+    required this.generatedAt,
+    required this.totals,
+    required this.byYear,
+    required this.byLanguage,
+    required this.byMember,
+    required this.topWorks,
+    required this.topCollaborations,
+  });
+  final DateTime? generatedAt;
+  final ({
+    int performances,
+    int works,
+    int sessions,
+    int playableAudio,
+    int lyricsCount,
+  })
+  totals;
+  final List<({int year, int performances, int sessions, int works})> byYear;
+  final List<({String name, int count})> byLanguage;
+  final List<({String member, int total, int solo, int chorus})> byMember;
+  final List<FmWork> topWorks;
+  final List<({String pair, List<String> members, int count})>
+  topCollaborations;
 }
 
 class FmLyrics {
@@ -540,11 +655,13 @@ class FmLyrics {
 // Queries. Records compare by value, so they key providers directly.
 
 /// [members] is a comma-joined list in [asfmMembers] order, empty for
-/// anyone; every member listed must have sung. [sort] is newest, oldest,
+/// anyone. [allMembers] requires every listed member. [sort] is newest, oldest,
 /// hot or duration. [graduated] includes songs a member who has left sang
 /// in.
 typedef MusicSongQuery = ({
   String q,
+  String scope,
+  bool allMembers,
   String members,
   int? year,
   String sort,
@@ -552,6 +669,11 @@ typedef MusicSongQuery = ({
   String? versionType,
   String? language,
   String? genre,
+  String? mood,
+  String? singing,
+  String? source,
+  bool playableOnly,
+  bool biliOnly,
   bool lyricsOnly,
   bool studioOnly,
 });
@@ -561,7 +683,14 @@ const musicSongQuery = (
   members: '',
   year: null,
   sort: 'newest',
-  graduated: false,
+  scope: 'all',
+  allMembers: false,
+  graduated: true,
+  mood: null,
+  singing: null,
+  source: null,
+  playableOnly: false,
+  biliOnly: false,
   versionType: null,
   language: null,
   genre: null,
@@ -570,17 +699,87 @@ const musicSongQuery = (
 );
 
 /// [sort] is count, latest or title.
-typedef MusicWorkQuery = ({String q, String members, String sort});
+typedef MusicWorkQuery = ({
+  String q,
+  String members,
+  String? language,
+  String? genre,
+  bool originalOnly,
+  bool studioOnly,
+  String sort,
+});
 
 /// [sort] is newest, oldest or songs.
 typedef MusicSessionQuery = ({
   String q,
   String members,
   int? year,
+  bool songsOnly,
   String sort,
 });
 
 // ---------------------------------------------------------------------------
+
+String? musicSearchTerm(String raw) {
+  final term = raw.trim();
+  if (term.contains('\u0000') ||
+      term.runes.length > 200 ||
+      term.split(RegExp(r'\s+')).length > 16) {
+    return null;
+  }
+  return term;
+}
+
+class MusicSessionTitle {
+  const MusicSessionTitle(this.name, this.tags, this.hour);
+  final String name;
+  final List<String> tags;
+  final int? hour;
+}
+
+MusicSessionTitle musicSessionTitle(String raw) {
+  const members = {...asfmMembers, '向晚', '珈乐'};
+  final tags = <String>{};
+  int? hour;
+  var text = raw.replaceAllMapped(RegExp(r'【([^】]*)】'), (match) {
+    final tag = match[1]!
+        .trim()
+        .replaceFirst(RegExp(r'(?:直播回放|直播录像|录播回放|直播录屏|直播剪辑)$'), '')
+        .trim();
+    if (tag.isNotEmpty && tag != 'A-SOUL') {
+      final parts = tag
+          .split(RegExp(r'[&、/·]'))
+          .map((part) => part.trim())
+          .where((part) => part.isNotEmpty)
+          .toList();
+      final rest = parts.where((part) => !members.contains(part)).toList();
+      if (rest.isNotEmpty) {
+        tags.add(rest.length == parts.length ? tag : rest.join(' '));
+      }
+    }
+    return ' ';
+  });
+  text = text.replaceAllMapped(
+    RegExp(r'\d{4}年\d{1,2}月\d{1,2}日(?:(\d{1,2})点场)?'),
+    (match) {
+      if (match[1] != null) hour = int.parse(match[1]!);
+      return ' ';
+    },
+  );
+  text = text
+      .replaceAll(RegExp(r'(?<!\d)\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2}(?!\d)'), ' ')
+      .replaceAll(
+        RegExp(r'(?<!\d)20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!\d)'),
+        ' ',
+      )
+      .replaceAll(RegExp(r'(?<=^|\s)\d{2}\.\d{1,2}\.\d{1,2}(?=\s|$)'), ' ')
+      .replaceAll(RegExp(r'直播录屏完整版|录屏完整版|完整录屏|直播录屏|直播录像|直播回放'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  final quoted = RegExp(r'^『([^』]*)』$').firstMatch(text);
+  if (quoted != null) text = quoted[1]!.trim();
+  return MusicSessionTitle(text.isEmpty ? raw : text, tags.toList(), hour);
+}
 
 /// Reads the radio's catalogue. Every performance read is kept briefly by
 /// id, so playing one just listed needs no second request.
@@ -607,34 +806,138 @@ class AsfmApi {
     String? cursor,
     int limit = 40,
   }) async {
-    final body = await _get('songs', {
-      if (query.q.trim().isNotEmpty) 'q': query.q.trim(),
-      if (query.members.isNotEmpty) ...{
-        'members': query.members,
-        'memberMode': 'all',
-      },
-      'year': ?query.year?.toString(),
-      'sort': query.sort,
-      if (!query.graduated) 'includeGraduated': 'false',
-      'versionType': ?query.versionType,
-      'language': ?query.language,
-      'genre': ?query.genre,
-      if (query.lyricsOnly) 'hasLyricsOnly': 'true',
-      if (query.studioOnly) 'studioOnly': 'true',
-      'limit': '$limit',
-      'cursor': ?cursor,
-    });
-    return _page(body, _performance);
+    final body = _map(
+      await _get('songs', {
+        ..._songFilters(query),
+        'sort': query.sort,
+        'limit': '$limit',
+        'cursor': ?cursor,
+      }),
+    );
+    return _page(body, _performance, sessions: _sessions(body['sessions']));
   }
 
-  Future<FmFacets> facets({required bool graduated}) async {
-    final body = _map(
-      await _get('songs/facets', {if (!graduated) 'includeGraduated': 'false'}),
+  String? _search(String raw) {
+    final term = musicSearchTerm(raw) ?? (throw ArgumentError.value(raw, 'q'));
+    return term.isEmpty ? null : term;
+  }
+
+  Map<String, String> _songFilters(MusicSongQuery query) => {
+    'q': ?_search(query.q),
+    if (query.scope != 'all') 'scope': query.scope,
+    if (query.members.isNotEmpty) 'members': query.members,
+    if (query.allMembers && query.members.contains(',')) 'memberMode': 'all',
+    'year': ?query.year?.toString(),
+    if (!query.graduated) 'includeGraduated': 'false',
+    'versionType': ?query.versionType,
+    'language': ?query.language,
+    'genre': ?query.genre,
+    'mood': ?query.mood,
+    'source': ?query.source,
+    if (query.singing == 'solo') 'soloOnly': 'true',
+    if (query.singing == 'chorus') 'chorusOnly': 'true',
+    if (query.lyricsOnly) 'hasLyricsOnly': 'true',
+    if (query.studioOnly) 'studioOnly': 'true',
+    if (query.playableOnly) 'playableOnly': 'true',
+    if (query.biliOnly) 'hasBiliOnly': 'true',
+  };
+
+  Map<String, FmSession> _sessions(Object? raw) => _map(
+    raw ?? const <String, Object?>{},
+  ).map((key, value) => MapEntry(key, _session(value)));
+
+  Future<FmFacets> facets(MusicSongQuery query) async {
+    final body = _map(await _get('songs/facets', _songFilters(query)));
+    Map<String, int> distribution(String key) => _map(
+      body[key] ?? const <String, Object?>{},
+    ).map((name, count) => MapEntry(name, _int(count)));
+    return FmFacets(
+      _int(body['total']),
+      _counts(body['byYear'] ?? const [], 'year'),
+      distribution('byMember'),
+      playableTotal: _int(body['playableTotal']),
+      studioTotal: _int(body['studioTotal']),
+      biliTotal: _int(body['biliLinkedTotal']),
+      lyricsTotal: _int(body['lyricsTotal']),
+      worksTotal: _int(body['worksTotal']),
+      sessionsTotal: _int(body['sessionsTotal']),
+      byLanguage: distribution('byLanguage'),
+      byGenre: distribution('byGenre'),
+      byMood: distribution('byMood'),
+      byVersionType: distribution('byVersionType'),
+      bySource: distribution('bySource'),
     );
-    return FmFacets(_int(body['total']), _counts(body['byYear'], 'year'), {
-      for (final MapEntry(:key, :value) in _map(body['byMember']).entries)
-        key: _int(value),
-    });
+  }
+
+  Future<FmPicks> picks({
+    String? mood,
+    String? genre,
+    int batch = 0,
+    int limit = 12,
+  }) async {
+    if (mood != null && genre != null) {
+      throw ArgumentError('Choose either mood or genre');
+    }
+    final body = _map(
+      await _get('songs/picks', {
+        'mood': ?mood,
+        'genre': ?genre,
+        'batch': '$batch',
+        'limit': '$limit',
+      }),
+    );
+    return FmPicks(
+      date: _date(body['date']) ?? (throw _invalid),
+      batch: _int(body['batch']),
+      items: _list(body['items'] ?? const [], _performance),
+      sessions: _sessions(body['sessions']),
+    );
+  }
+
+  Future<FmStats> stats({int? year}) async {
+    final body = _map(await _get('stats', {'year': ?year?.toString()}));
+    final totals = _map(body['totals']);
+    return FmStats(
+      generatedAt: DateTime.tryParse(_optional(body['generatedAt']) ?? ''),
+      totals: (
+        performances: _int(totals['performances']),
+        works: _int(totals['works']),
+        sessions: _int(totals['sessions']),
+        playableAudio: _int(totals['playableAudio']),
+        lyricsCount: _int(totals['lyricsCount']),
+      ),
+      byYear: _list(body['byYear'] ?? const [], (raw) {
+        final row = _map(raw);
+        return (
+          year: _int(row['year']),
+          performances: _int(row['performances']),
+          sessions: _int(row['sessions']),
+          works: _int(row['uniqueWorks']),
+        );
+      }),
+      byLanguage: _list(body['byLanguage'] ?? const [], (raw) {
+        final row = _map(raw);
+        return (name: _string(row['language']), count: _int(row['count']));
+      }),
+      byMember: _list(body['byMember'] ?? const [], (raw) {
+        final row = _map(raw);
+        return (
+          member: _string(row['member']),
+          total: _int(row['total']),
+          solo: _int(row['solo']),
+          chorus: _int(row['chorus']),
+        );
+      }),
+      topWorks: _list(body['topWorks'] ?? const [], _work),
+      topCollaborations: _list(body['topCollaborations'] ?? const [], (raw) {
+        final row = _map(raw);
+        return (
+          pair: _string(row['pair']),
+          members: _strings(row['members']),
+          count: _int(row['count']),
+        );
+      }),
+    );
   }
 
   /// Current performances for saved ids, 500 at most per call.
@@ -670,6 +973,9 @@ class AsfmApi {
       _string(body['monthDay']),
       _int(body['total']),
       _list(body['items'], _performance),
+      sessionFrames: _map(
+        body['sessionFrames'] ?? const <String, Object?>{},
+      ).map((key, value) => MapEntry(key, _string(value))),
     );
   }
 
@@ -679,7 +985,11 @@ class AsfmApi {
     int limit = 40,
   }) async => _page(
     await _get('works', {
-      if (query.q.trim().isNotEmpty) 'q': query.q.trim(),
+      'language': ?query.language,
+      'genre': ?query.genre,
+      if (query.originalOnly) 'original': 'true',
+      if (query.studioOnly) 'studio': 'true',
+      'q': ?_search(query.q),
       if (query.members.isNotEmpty) 'members': query.members,
       'sort': query.sort,
       'limit': '$limit',
@@ -697,10 +1007,10 @@ class AsfmApi {
     int limit = 30,
   }) async => _page(
     await _get('sessions', {
-      if (query.q.trim().isNotEmpty) 'q': query.q.trim(),
+      'q': ?_search(query.q),
       if (query.members.isNotEmpty) 'members': query.members,
       'year': ?query.year?.toString(),
-      'hasSongs': 'true',
+      if (query.songsOnly) 'hasSongs': 'true',
       'sort': query.sort,
       'limit': '$limit',
       'cursor': ?cursor,
@@ -773,12 +1083,17 @@ class AsfmApi {
     }
   }
 
-  FmPage<T> _page<T>(Object? raw, T Function(Object?) item) {
+  FmPage<T> _page<T>(
+    Object? raw,
+    T Function(Object?) item, {
+    Map<String, FmSession> sessions = const {},
+  }) {
     final body = _map(raw);
     return FmPage(
       _list(body['items'], item),
       _int(body['total']),
       _optional(body['nextCursor']),
+      sessions: sessions,
     );
   }
 
@@ -786,6 +1101,11 @@ class AsfmApi {
     final body = _map(raw);
     final anchors = body['replayAnchors'];
     final performance = FmPerformance(
+      artistConfidence: _optional(body['artistConfidence']),
+      verificationState: _optional(body['verificationState']),
+      sources: _strings(body['sources']),
+      year: _int(body['year']),
+      popularityScore: (body['popularityScore'] as num?)?.toDouble() ?? 0,
       id: _string(body['id']),
       workId: _string(body['workId']),
       sessionId: _optional(body['sessionId']),
@@ -854,6 +1174,7 @@ class AsfmApi {
   FmReplayAnchor _anchor(Object? raw) {
     final body = _map(raw);
     return FmReplayAnchor(
+      confidence: (body['confidence'] as num?)?.toDouble() ?? 0,
       kind: _string(body['targetKind']),
       bvid: _string(body['targetBvid']),
       page: _positive(body['targetPage']),
@@ -879,6 +1200,9 @@ class AsfmApi {
   FmWork _work(Object? raw) {
     final body = _map(raw);
     return FmWork(
+      artistConfidence: _optional(body['artistConfidence']),
+      hasAudio: body['hasAudio'] == true,
+      memberLatestPerformanceId: _optional(body['memberLatestPerformanceId']),
       id: _string(body['id']),
       title: _string(body['canonicalTitle']),
       chineseTitle: _optional(body['chineseTitle']),
@@ -911,12 +1235,23 @@ class AsfmApi {
     final body = _map(raw);
     final duration = body['replayDurationSec'];
     return FmSession(
+      replayBvid: _optional(body['replayBvid']),
+      previewSongs: _list(body['previewSongs'] ?? const [], (raw) {
+        final song = _map(raw);
+        return (
+          title: _string(song['title']),
+          hasAudio: song['hasAudio'] == true,
+        );
+      }),
       id: _string(body['id']),
       date: _date(body['date']) ?? (throw _invalid),
       title: _optional(body['title']) ?? '',
       host: _optional(body['hostMember']),
       members: _strings(body['members']),
-      replayUrl: Uri.tryParse(_optional(body['replayUrl']) ?? ''),
+      replayUrl: switch (_optional(body['replayUrl'])) {
+        final url? => Uri.tryParse(url),
+        null => null,
+      },
       replayCover: _optional(body['replayCover']),
       frame: _optional(body['frame']),
       replayDuration: duration is num
@@ -939,6 +1274,20 @@ class AsfmApi {
   FmReplaySource _replay(Object? raw) {
     final body = _map(raw);
     return FmReplaySource(
+      startMs: _int(body['startMs']),
+      endMs: body['endMs'] == null ? null : _int(body['endMs']),
+      alignedOffsetMs: body['alignedOffsetMs'] == null
+          ? null
+          : _int(body['alignedOffsetMs']),
+      pageCount: _positive(body['pageCount']),
+      alignedIntervals: _list(body['alignedIntervals'] ?? const [], (raw) {
+        final interval = _map(raw);
+        return (
+          sourceStartMs: _int(interval['sourceStartMs']),
+          sourceEndMs: _int(interval['sourceEndMs']),
+          offsetMs: _int(interval['offsetMs']),
+        );
+      }),
       bvid: _string(body['bvid']),
       page: _positive(body['page']),
       partTitle: _optional(body['partTitle']),

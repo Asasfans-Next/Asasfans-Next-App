@@ -24,6 +24,7 @@ class MusicPagedList<T> extends ChangeNotifier {
 
   final Future<FmPage<T>> Function(String? cursor) _fetch;
   var _items = <T>[];
+  final sessions = <String, FmSession>{};
   var _total = 0;
   String? _cursor;
   var _started = false;
@@ -68,6 +69,7 @@ class MusicPagedList<T> extends ChangeNotifier {
       final page = await _fetch(_cursor);
       if (_disposed) return;
       _items = [..._items, ...page.items];
+      sessions.addAll(page.sessions);
       _total = page.total;
       _cursor = page.nextCursor;
       _started = true;
@@ -98,11 +100,12 @@ final musicSongListProvider = ChangeNotifierProvider.autoDispose
     .family<MusicPagedList<MusicTrack>, MusicSongQuery>((ref, query) {
       final api = ref.watch(asfmApiProvider);
       return MusicPagedList((cursor) async {
-        final page = await api.songs(query, cursor: cursor);
+        final page = await api.songs(query, cursor: cursor, limit: 50);
         return FmPage(
           [for (final item in page.items) item.track],
           page.total,
           page.nextCursor,
+          sessions: page.sessions,
         );
       });
     });
@@ -110,17 +113,33 @@ final musicSongListProvider = ChangeNotifierProvider.autoDispose
 final musicWorkListProvider = ChangeNotifierProvider.autoDispose
     .family<MusicPagedList<FmWork>, MusicWorkQuery>((ref, query) {
       final api = ref.watch(asfmApiProvider);
-      return MusicPagedList((cursor) => api.works(query, cursor: cursor));
+      return MusicPagedList(
+        (cursor) => api.works(query, cursor: cursor, limit: 36),
+      );
     });
 
 final musicSessionListProvider = ChangeNotifierProvider.autoDispose
     .family<MusicPagedList<FmSession>, MusicSessionQuery>((ref, query) {
       final api = ref.watch(asfmApiProvider);
-      return MusicPagedList((cursor) => api.sessions(query, cursor: cursor));
+      return MusicPagedList(
+        (cursor) => api.sessions(query, cursor: cursor, limit: 18),
+      );
     });
 
-final musicFacetsProvider = FutureProvider.autoDispose<FmFacets>(
-  (ref) => ref.watch(asfmApiProvider).facets(graduated: true),
+final musicFacetsProvider = FutureProvider.autoDispose
+    .family<FmFacets, MusicSongQuery>(
+      (ref, query) => ref.watch(asfmApiProvider).facets(query),
+    );
+
+final musicPicksProvider = FutureProvider.autoDispose
+    .family<FmPicks, ({String? mood, String? genre, int batch})>(
+      (ref, query) => ref
+          .watch(asfmApiProvider)
+          .picks(mood: query.mood, genre: query.genre, batch: query.batch),
+    );
+
+final musicStatsProvider = FutureProvider.autoDispose.family<FmStats, int?>(
+  (ref, year) => ref.watch(asfmApiProvider).stats(year: year),
 );
 
 /// One performance in full: sources, other versions, where to watch it.
@@ -146,6 +165,7 @@ final musicLatestSessionProvider = FutureProvider<FmSession?>((ref) async {
     q: '',
     members: '',
     year: null,
+    songsOnly: true,
     sort: 'newest',
   ), limit: 1);
   final latest = page.items.firstOrNull;
@@ -160,6 +180,7 @@ final musicDaySessionsProvider = FutureProvider.autoDispose
         q: date,
         members: '',
         year: null,
+        songsOnly: true,
         sort: 'newest',
       ));
       return Future.wait([
