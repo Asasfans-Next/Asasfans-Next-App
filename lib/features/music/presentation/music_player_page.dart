@@ -26,7 +26,7 @@ import '../application/music_providers.dart';
 import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
 import 'music_browse_views.dart';
-import 'music_catalog_pages.dart';
+import 'music_detail_views.dart';
 import 'music_player_route.dart';
 import 'music_widgets.dart';
 

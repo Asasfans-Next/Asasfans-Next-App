@@ -40,6 +40,7 @@ Map<String, Object?> _song(String id, String? date, {bool graduated = false}) =>
       'title': '海芋恋',
       'members': ['嘉然'],
       'versionType': 'live_replay',
+      'hasAudio': true,
       'hasGraduatedMember': graduated,
     };
 

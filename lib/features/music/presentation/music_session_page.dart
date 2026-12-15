@@ -12,7 +12,7 @@ import '../../../shared/widgets/member_tone.dart';
 import '../application/music_browse.dart';
 import '../data/asfm_api.dart';
 import 'music_browse_views.dart';
-import 'music_catalog_pages.dart';
+import 'music_detail_views.dart';
 
 class MusicSessionPage extends ConsumerStatefulWidget {
   const MusicSessionPage({super.key, required this.id});
@@ -72,7 +72,8 @@ class _MusicSessionPageState extends ConsumerState<MusicSessionPage> {
         ),
         MusicPlayActions(
           tracks: tracks,
-          session: true,
+          fromReplay: true,
+          playSemantics: '播放本场 ${tracks.length} 首曲目',
           onReplay: replay != null && replay.hasAuthority
               ? () => _open(replay)
               : null,

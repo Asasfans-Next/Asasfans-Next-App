@@ -5,7 +5,7 @@ import '../../../shared/widgets/app_controls.dart';
 import '../application/music_browse.dart';
 import '../domain/music_track.dart';
 import 'music_browse_views.dart';
-import 'music_catalog_pages.dart';
+import 'music_detail_views.dart';
 
 class MusicWorkPage extends ConsumerWidget {
   const MusicWorkPage({super.key, required this.id});

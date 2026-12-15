@@ -10,7 +10,7 @@ import '../../../shared/widgets/member_tone.dart';
 import '../../content/presentation/content_images.dart';
 import '../application/music_browse.dart';
 import 'music_browse_views.dart';
-import 'music_catalog_pages.dart';
+import 'music_detail_views.dart';
 
 class MusicMemberPage extends ConsumerWidget {
   const MusicMemberPage({super.key, required this.name});

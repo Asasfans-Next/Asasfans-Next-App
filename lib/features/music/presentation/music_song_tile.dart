@@ -226,6 +226,11 @@ String _specialVersionLabel(MusicTrack track) => switch (track.versionType) {
 /// on pauses and resumes it. A long press or a right click opens its menu.
 /// Rows sit in one card with hairlines between them: [musicSongGroup], or
 /// [musicSongDivided] in a lazy list.
+/// The page a song row is listed on. A session's songs and a work's
+/// versions leave out the menu's way back to that page, and a work's
+/// versions name their singers first, as every row shares the title.
+enum MusicSongPlace { list, session, work }
+
 class MusicSongTile extends ConsumerWidget {
   const MusicSongTile({
     super.key,
@@ -234,10 +239,17 @@ class MusicSongTile extends ConsumerWidget {
     this.selected = false,
     this.keyword,
     this.availableWidth,
+    this.place = MusicSongPlace.list,
+    this.note,
   });
   final MusicTrack track;
   final VoidCallback onPlay;
   final bool selected;
+  final MusicSongPlace place;
+
+  /// Words after the date and version, such as where the song starts in the
+  /// replay or the session a version was sung in.
+  final String? note;
 
   /// What a search found this by, marked in the title.
   final String? keyword;
@@ -305,6 +317,7 @@ class MusicSongTile extends ConsumerWidget {
           track: track,
           current: current,
           canDownload: canDownload,
+          place: place,
           handler: handler,
           links: links,
           downloads: downloads,
@@ -336,7 +349,11 @@ class MusicSongTile extends ConsumerWidget {
       color: colors.onSurfaceVariant,
       fontFeatures: AppTheme.tabular,
     );
-    final singers = track.singers;
+    final byWork = place == MusicSongPlace.work;
+    final title = byWork
+        ? (track.singers.isEmpty ? 'A-SOUL' : track.singers)
+        : track.title;
+    final singers = byWork ? '' : track.singers;
     final date = track.dateLabel;
     final version = _specialVersionLabel(track);
     final duration = track.duration > Duration.zero
@@ -345,6 +362,7 @@ class MusicSongTile extends ConsumerWidget {
     final tail = [
       if (!columns && date.isNotEmpty) date,
       if (version.isNotEmpty) version,
+      if (note case final note? when note.isNotEmpty) note,
     ].join(' · ');
     final columnStyle = theme.textTheme.bodyMedium?.copyWith(
       color: colors.onSurfaceVariant,
@@ -483,7 +501,7 @@ class MusicSongTile extends ConsumerWidget {
                     children: [
                       Text.rich(
                         keywordMarks(
-                          track.title,
+                          title,
                           keyword,
                           TextStyle(color: colors.primary),
                         ),
@@ -638,6 +656,7 @@ List<AppMenuEntry> _songMenuItems({
   required MusicTrack track,
   required FmPerformance? current,
   required bool canDownload,
+  required MusicSongPlace place,
   required MusicAudioHandler handler,
   required ExternalLinkService links,
   required MusicDownloads downloads,
@@ -647,8 +666,12 @@ List<AppMenuEntry> _songMenuItems({
   required GoRouter? router,
   required AppToastCallback toast,
 }) {
-  final workId = track.workId ?? current?.workId;
-  final sessionId = track.sessionId ?? current?.sessionId;
+  final workId = place == MusicSongPlace.work
+      ? null
+      : track.workId ?? current?.workId;
+  final sessionId = place == MusicSongPlace.session
+      ? null
+      : track.sessionId ?? current?.sessionId;
   final replayLink = current?.replayLink;
   final videoLink = current?.videoLink;
 
