@@ -185,21 +185,15 @@ void main() {
     expect(queue.requested.map((song) => song.id), ['3', '2', '4', '1']);
   });
 
-  testWidgets('session id with colon opens both replay sources', (
+  testWidgets('session id with colon offers its replays without a timeline', (
     tester,
   ) async {
     await _open(tester, musicSessionPath(_session));
-    for (final label in [
-      '心之轨迹',
-      '录播来源',
-      '生日会完整版',
-      '官方 · 心宜',
-      '生日会录屏',
-      '粉丝录播',
-    ]) {
-      expect(find.text(label), findsOneWidget);
-    }
-    expect(find.text('看录播'), findsNothing);
+    expect(find.text('心之轨迹'), findsOneWidget);
+    expect(find.text('本场还没有收录曲目'), findsOneWidget);
+    expect(find.text('回放时间轴'), findsOneWidget);
+    expect(find.text('看录播'), findsOneWidget);
+    expect(find.text('录播来源'), findsOneWidget);
   });
 
   testWidgets('member route decodes the name', (tester) async {
