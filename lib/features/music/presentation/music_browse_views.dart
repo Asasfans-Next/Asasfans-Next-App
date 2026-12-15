@@ -20,6 +20,7 @@ import '../application/music_browse.dart';
 import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
 import 'music_cover.dart';
+import 'music_works_view.dart' show MusicWorkPlayButton;
 
 /// The radio page at [section]; the 电台 section is the bare `/music`.
 String musicSectionPath(MusicSection section) =>
@@ -342,12 +343,46 @@ class MusicWorksSliver extends ConsumerWidget {
   final MusicWorkQuery query;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => _paged(
-    context,
-    ref.watch(musicWorkListProvider(query)),
-    '作品',
-    musicWorkRow,
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final page = ref.watch(musicWorkListProvider(query));
+    final items = page.items;
+    if (items.isEmpty && page.done) {
+      return const SliverToBoxAdapter(
+        child: AppEmpty(title: '没有找到作品', detail: '试试其他歌名、译名或原唱，或减少筛选条件。'),
+      );
+    }
+    if (page.failure == null) return _paged(context, page, '作品', musicWorkRow);
+    return SliverMainAxisGroup(
+      slivers: [
+        if (items.isNotEmpty)
+          DecoratedSliver(
+            decoration: AppCard.decorationOf(context, lift: false),
+            sliver: SliverList.builder(
+              itemCount: items.length,
+              itemBuilder: (context, i) {
+                final row = musicWorkRow(context, items[i]);
+                return i == 0
+                    ? row
+                    : Column(
+                        children: [
+                          Divider(indent: row.textStartIndent),
+                          row,
+                        ],
+                      );
+              },
+            ),
+          ),
+        SliverToBoxAdapter(
+          child: AppError(
+            message: items.isEmpty ? '作品加载失败' : '加载更多作品',
+            retryLabel: items.isEmpty ? '重新加载' : '重试',
+            compact: items.isNotEmpty,
+            onRetry: page.retry,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 Widget _paged<T>(
@@ -509,7 +544,7 @@ AppRow musicWorkRow(BuildContext context, FmWork work, {bool member = false}) =>
       title: _title(work.title),
       subtitle: Text(
         [
-          ?work.originalArtist,
+          work.originalArtist == null ? '原唱未登记' : '原唱 ${work.originalArtist}',
           if (member && work.memberCount != null)
             '她唱过 ${work.memberCount} 次'
           else
@@ -517,7 +552,9 @@ AppRow musicWorkRow(BuildContext context, FmWork work, {bool member = false}) =>
         ].join(' · '),
         style: _digits,
       ),
-      showChevron: true,
+      trailing: work.hasAudio
+          ? MusicWorkPlayButton(key: ValueKey(work.id), work: work)
+          : null,
       onTap: () => context.push(musicWorkPath(work.id)),
     );
 
