@@ -1384,11 +1384,10 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byType(AppLoading), findsOneWidget);
-    expect(
-      tester.widget<AppLoading>(find.byType(AppLoading)).variant,
-      AppLoadingVariant.list,
-    );
+    // Under the newest session's card, below the fold of this short window.
+    final loading = find.byType(AppLoading, skipOffstage: false);
+    expect(loading, findsOneWidget);
+    expect(tester.widget<AppLoading>(loading).variant, AppLoadingVariant.list);
 
     final unreadyDownloads = MusicDownloads(_MemoryStore(), _ServedStreams());
     await tester.pumpWidget(

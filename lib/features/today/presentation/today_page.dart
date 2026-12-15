@@ -1078,7 +1078,6 @@ class _MusicDay extends ConsumerWidget {
     final day = date.year != today.year
         ? '${date.year}年${date.month}月${date.day}日'
         : '${date.month}月${date.day}日 星期${'一二三四五六日'[date.weekday - 1]}';
-    final light = theme.brightness == Brightness.light;
     return AppCard(
       padding: EdgeInsets.zero,
       child: AppShape.clip(
@@ -1098,98 +1097,71 @@ class _MusicDay extends ConsumerWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // The day itself on a dark band, in the dark theme's colours
-                // whichever theme the page is in.
-                Theme(
-                  data: AppTheme.resolve(
-                    Brightness.dark,
-                    boldText: MediaQuery.boldTextOf(context),
-                    highContrast: MediaQuery.highContrastOf(context),
-                  ),
-                  child: Builder(
-                    builder: (context) {
-                      final theme = Theme.of(context);
-                      return ColoredBox(
-                        color: light
-                            ? AppTokens.pageDark
-                            : AppTokens.controlDark,
-                        child: AppPressable(
-                          onTap: () =>
-                              context.push(musicSessionPath(session.id)),
-                          child: Row(
+                // The day itself, then its first songs under a rule.
+                AppPressable(
+                  onTap: () => context.push(musicSessionPath(session.id)),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            16,
+                            16,
+                            8,
+                            16,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsetsDirectional.fromSTEB(
-                                    16,
-                                    16,
-                                    8,
-                                    16,
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        day,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.titleLarge
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                              fontFeatures: AppTheme.tabular,
-                                            ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${session.members.join('、')} · ${tracks.length} 首',
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                              color: theme
-                                                  .colorScheme
-                                                  .onSurfaceVariant,
-                                              fontFeatures: AppTheme.tabular,
-                                            ),
-                                      ),
-                                      const SizedBox(height: 14),
-                                      AppButton.withIcon(
-                                        primary: true,
-                                        onPressed: () => play(0),
-                                        icon: const Icon(AppIcons.play),
-                                        label: const Text('播放这天'),
-                                      ),
-                                    ],
-                                  ),
+                              Text(
+                                day,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: AppTheme.tabular,
                                 ),
                               ),
-                              if (image != null)
-                                Padding(
-                                  padding: const EdgeInsetsDirectional.only(
-                                    end: 12,
-                                  ),
-                                  child: AppShape.clip(
-                                    AppTokens.smallRadius,
-                                    Image(
-                                      image: MediaImagePolicy.previewSource(
-                                        image,
-                                      ),
-                                      width: 128,
-                                      height: 72,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) =>
-                                          const SizedBox.shrink(),
-                                    ),
-                                  ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${session.members.join('、')} · ${tracks.length} 首',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontFeatures: AppTheme.tabular,
                                 ),
+                              ),
+                              const SizedBox(height: 14),
+                              AppButton.withIcon(
+                                primary: true,
+                                onPressed: () => play(0),
+                                icon: const Icon(AppIcons.play),
+                                label: const Text('播放这天'),
+                              ),
                             ],
                           ),
                         ),
-                      );
-                    },
+                      ),
+                      if (image != null)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 12),
+                          child: AppShape.clip(
+                            AppTokens.smallRadius,
+                            Image(
+                              image: MediaImagePolicy.previewSource(image),
+                              width: 128,
+                              height: 72,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  const SizedBox.shrink(),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
+                const Divider(height: 1, indent: 16),
                 const SizedBox(height: 6),
                 Padding(
                   padding: EdgeInsets.only(

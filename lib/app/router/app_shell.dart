@@ -43,9 +43,13 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   bool toolsOpen = false;
   bool _sidebarCollapsed = false;
+
+  /// The desktop sidebar's width between the rail (0) and the grouped
+  /// sidebar (1); it only moves while the sidebar folds or opens.
+  late final _sidebar = AnimationController(vsync: this, value: 1);
   late final AppLifecycleListener _lifecycle;
 
   /// On a wide window the player is a bar along the foot of 音乐 and folds
@@ -216,6 +220,7 @@ class _AppShellState extends ConsumerState<AppShell>
     AppTokens.bottomChromeObstruction.value = 0;
     _lifecycle.dispose();
     _flight.dispose();
+    _sidebar.dispose();
     super.dispose();
   }
 
@@ -280,6 +285,14 @@ class _AppShellState extends ConsumerState<AppShell>
   void _toggleSidebar() {
     unawaited(AppHaptics.selection(context));
     setState(() => _sidebarCollapsed = !_sidebarCollapsed);
+    unawaited(
+      AppSprings.animateTo(
+        _sidebar,
+        context,
+        _sidebarCollapsed ? 0 : 1,
+        spring: AppSprings.smooth,
+      ),
+    );
   }
 
   Future<void> _toggleAppearance() async {
@@ -395,8 +408,8 @@ class _AppShellState extends ConsumerState<AppShell>
         final mq = MediaQuery.of(context);
         final canExpandSidebar = wide;
         final sidebarExpanded = canExpandSidebar && !_sidebarCollapsed;
-        final railWidth = AppSidebar.widthFor(expanded: sidebarExpanded);
-        final sidebarCounts = sidebarExpanded
+        // Kept while the sidebar folds, so they do not blink out.
+        final sidebarCounts = wide
             ? SidebarCounts(
                 favoriteSongs:
                     ref.watch(musicFavoriteIdsProvider).valueOrNull?.length ??
@@ -536,18 +549,21 @@ class _AppShellState extends ConsumerState<AppShell>
                                 wide: wide,
                                 sidebarExpanded: sidebarExpanded,
                                 canToggleCollapse: canExpandSidebar,
-                                railWidth: railWidth,
                                 selected: selected,
                                 sidebarCounts: sidebarCounts,
                                 showDock: showDock,
                                 showMini: showMini,
                                 railPlayer: !showRailPlayer
                                     ? null
-                                    : Opacity(
+                                    : (expanded) => Opacity(
                                         opacity: flying && _toDock ? 0 : 1,
                                         child: MusicDockPlayer(
-                                          key: _dockKey,
-                                          expanded: sidebarExpanded,
+                                          // The flight measures the one the
+                                          // sidebar is turning into.
+                                          key: expanded == sidebarExpanded
+                                              ? _dockKey
+                                              : null,
+                                          expanded: expanded,
                                         ),
                                       ),
                               ),
@@ -577,12 +593,11 @@ class _AppShellState extends ConsumerState<AppShell>
     required bool wide,
     required bool sidebarExpanded,
     required bool canToggleCollapse,
-    required double railWidth,
     required int selected,
     required SidebarCounts sidebarCounts,
     required bool showDock,
     required bool showMini,
-    Widget? railPlayer,
+    Widget Function(bool expanded)? railPlayer,
   }) {
     final mq = MediaQuery.of(context);
     final barHeight = AppGlassNavigation.heightFor(mq.textScaler);
@@ -597,56 +612,106 @@ class _AppShellState extends ConsumerState<AppShell>
       children: [
         // Keep the body at the same element position through breakpoints.
         SizedBox(
-          width: wide ? railWidth : 0,
-          child: wide
-              ? DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: AppSidebar.paneColor(theme.brightness),
-                    border: Border(
-                      right: BorderSide(
-                        color: theme.colorScheme.outlineVariant.withValues(
-                          alpha: .8,
+          width: wide ? null : 0,
+          child: !wide
+              ? null
+              : AnimatedBuilder(
+                  animation: _sidebar,
+                  builder: (context, _) {
+                    // While it folds or opens, the sidebar and the rail are both
+                    // there at their own widths, the leaving one fading in the
+                    // first part and the arriving one in the last.
+                    final moving = _sidebar.isAnimating;
+                    final t = _sidebar.value;
+                    Widget pane(bool expanded) {
+                      final arriving = expanded == sidebarExpanded;
+                      final width = AppSidebar.widthFor(expanded: expanded);
+                      return Opacity(
+                        key: ValueKey(expanded),
+                        opacity: !moving
+                            ? 1
+                            : expanded
+                            ? ((t - .4) / .6).clamp(0.0, 1.0)
+                            : ((.6 - t) / .6).clamp(0.0, 1.0),
+                        child: IgnorePointer(
+                          ignoring: !arriving,
+                          child: ExcludeSemantics(
+                            excluding: !arriving,
+                            child: OverflowBox(
+                              alignment: AlignmentDirectional.topStart,
+                              minWidth: width,
+                              maxWidth: width,
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  top: mq.padding.top + 10,
+                                  bottom: 10,
+                                ),
+                                child: Column(
+                                  children: [
+                                    Expanded(
+                                      child: AppSidebar(
+                                        selected: selected,
+                                        onSelect: _select,
+                                        onTools: _tools,
+                                        expanded: expanded,
+                                        location: widget.location,
+                                        counts: sidebarCounts,
+                                        onNavigate: _navigateSidebar,
+                                        onBranchRoot: _selectBranchRoot,
+                                        onSearch: _openSearch,
+                                        canToggleCollapse: canToggleCollapse,
+                                        onToggleCollapse: _toggleSidebar,
+                                        onToggleTheme: _toggleAppearance,
+                                      ),
+                                    ),
+                                    if (railPlayer != null) ...[
+                                      const SizedBox(height: 8),
+                                      Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: expanded ? 12 : 6,
+                                        ),
+                                        child: railPlayer(expanded),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+
+                    return SizedBox(
+                      width: moving
+                          ? AppSidebar.width +
+                                (AppSidebar.expandedWidth - AppSidebar.width) *
+                                    t
+                          : AppSidebar.widthFor(expanded: sidebarExpanded),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppSidebar.paneColor(theme.brightness),
+                          border: Border(
+                            right: BorderSide(
+                              color: theme.colorScheme.outlineVariant
+                                  .withValues(alpha: .8),
+                            ),
+                          ),
+                        ),
+                        child: ClipRect(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              for (final expanded in const [true, false])
+                                if (moving || expanded == sidebarExpanded)
+                                  pane(expanded),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      top: mq.padding.top + 10,
-                      bottom: 10,
-                    ),
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: AppSidebar(
-                            selected: selected,
-                            onSelect: _select,
-                            onTools: _tools,
-                            expanded: sidebarExpanded,
-                            location: widget.location,
-                            counts: sidebarCounts,
-                            onNavigate: _navigateSidebar,
-                            onBranchRoot: _selectBranchRoot,
-                            onSearch: _openSearch,
-                            canToggleCollapse: canToggleCollapse,
-                            onToggleCollapse: _toggleSidebar,
-                            onToggleTheme: _toggleAppearance,
-                          ),
-                        ),
-                        if (railPlayer != null) ...[
-                          const SizedBox(height: 8),
-                          Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: sidebarExpanded ? 12 : 6,
-                            ),
-                            child: railPlayer,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                )
-              : null,
+                    );
+                  },
+                ),
         ),
         Expanded(
           // Isolate branch ModalRoute semantics from the preceding rail.

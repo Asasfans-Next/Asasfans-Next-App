@@ -10,7 +10,6 @@ import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/media_image_policy.dart';
-import '../../../shared/widgets/member_tone.dart';
 import '../application/music_browse.dart';
 import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
@@ -237,21 +236,8 @@ AppRow musicSessionRow(BuildContext context, FmSession session) => AppRow(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       if (session.members.isNotEmpty)
-        Text.rich(
-          TextSpan(
-            children: [
-              for (final name in session.members)
-                TextSpan(
-                  text: '$name  ',
-                  style: TextStyle(
-                    color: MemberTone.of(
-                      name,
-                      Theme.of(context).brightness,
-                    ).text,
-                  ),
-                ),
-            ],
-          ),
+        Text(
+          session.members.join('、'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),

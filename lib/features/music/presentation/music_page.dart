@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../core/time/local_date_provider.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_fields.dart';
@@ -16,6 +17,7 @@ import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/auto_fill_viewport.dart';
 import '../../../shared/widgets/member_tone.dart';
+import '../../../shared/widgets/page_heading.dart';
 import '../../content/presentation/content_images.dart';
 import '../../library/application/library_providers.dart';
 import '../application/music_audio_handler.dart';
@@ -24,7 +26,6 @@ import '../application/music_providers.dart';
 import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
 import 'music_browse_views.dart';
-import 'music_stage.dart';
 import 'music_widgets.dart';
 
 enum _MusicTab {
@@ -251,10 +252,27 @@ class _MusicPageState extends ConsumerState<MusicPage> {
           final gutter = AppTokens.gutter(constraints.maxWidth);
           final narrow = constraints.maxWidth < AppTokens.compact;
           final textScale = MediaQuery.textScalerOf(context).scale(1);
-          // Beside a sidebar the stage is a banner; without one it runs edge
-          // to edge and the library's cards rise over it.
-          final banner = MediaQuery.sizeOf(context).width >= AppTokens.expanded;
-          final stage = MusicStage.extent(context, banner: banner);
+          // The newest session and the library's cards side by side on a
+          // wide page, one above the other on a narrower one.
+          final content = constraints.maxWidth - gutter * 2;
+          final side = content >= 880
+              ? ((content - 12) * .42).clamp(360.0, 520.0)
+              : null;
+          final showLatest =
+              !latestSession.hasError &&
+              !(latestSession.hasValue && latestSession.value == null);
+          final latestWidth = side == null ? content : content - 12 - side;
+          var thumb = content < AppTokens.compact
+              ? 128.0
+              : side == null
+              ? 192.0
+              : ((latestWidth - 32) * .4).clamp(224.0, 288.0);
+          // No picture where it would leave the words too little room.
+          if (latestWidth - 32 - thumb - 16 < 150 * textScale) thumb = 0;
+          final latest = _LatestSession(
+            session: latestSession.valueOrNull,
+            thumb: thumb,
+          );
 
           final showBrowseFilters = _tab != _MusicTab.catalog;
           final searchHint = switch (_tab) {
@@ -267,26 +285,25 @@ class _MusicPageState extends ConsumerState<MusicPage> {
           final header = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Stack(
-                children: [
-                  Positioned(
-                    top: banner ? 12 : 0,
-                    left: banner ? gutter : 0,
-                    right: banner ? gutter : 0,
-                    height: stage,
-                    child: MusicStage(
-                      session: latestSession.valueOrNull,
-                      banner: banner,
-                    ),
-                  ),
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      gutter,
-                      banner ? 12 + stage + 12 : stage - MusicStage.overlap,
-                      gutter,
-                      0,
-                    ),
-                    child: _LibraryShortcuts(
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  gutter,
+                  MediaQuery.paddingOf(context).top + 8,
+                  gutter,
+                  0,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const RootHeading(title: '音乐', fadeOutOnScroll: true),
+                    const SizedBox(height: 12),
+                    if (showLatest && side == null) ...[
+                      latest,
+                      const SizedBox(height: 12),
+                    ],
+                    _LibraryShortcuts(
+                      latest: showLatest && side != null ? latest : null,
+                      width: side,
                       entries: [
                         (
                           AppIcons.favoriteOn,
@@ -322,8 +339,8 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                         ),
                       ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               Padding(
                 padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 0),
@@ -806,10 +823,15 @@ class _MusicFilterPanelState extends State<_MusicFilterPanel> {
 /// the name and how many. Four abreast while they fit, two rows of two
 /// on a phone; large text stacks them.
 class _LibraryShortcuts extends StatelessWidget {
-  const _LibraryShortcuts({required this.entries});
+  const _LibraryShortcuts({required this.entries, this.latest, this.width});
 
   /// Icon, name, short name, how many (null until known), badge tone, route.
   final List<(IconData, String, String, String?, String, String)> entries;
+
+  /// The newest session, which the cards sit beside two by two in [width]
+  /// and as tall as it.
+  final Widget? latest;
+  final double? width;
 
   @override
   Widget build(BuildContext context) {
@@ -861,10 +883,43 @@ class _LibraryShortcuts extends StatelessWidget {
       );
     }
 
+    const gap = 10.0;
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final latest = this.latest;
+    final width = this.width;
+    if (latest != null && width != null) {
+      final compact = width / 2 < 168 * scale + gap;
+      return IntrinsicHeight(
+        child: Row(
+          spacing: 12,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: latest),
+            SizedBox(
+              width: width,
+              child: Column(
+                spacing: gap,
+                children: [
+                  for (var at = 0; at < entries.length; at += 2)
+                    Expanded(
+                      child: Row(
+                        spacing: gap,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final entry in entries.skip(at).take(2))
+                            Expanded(child: tile(entry, compact: compact)),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
-        const gap = 10.0;
-        final scale = MediaQuery.textScalerOf(context).scale(1);
         bool fits(int abreast) =>
             constraints.maxWidth / abreast >= 100 * scale + gap;
         // All in one row, or two rows of two on a phone, or one a row.
@@ -895,6 +950,131 @@ class _LibraryShortcuts extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// The newest session at the head of the page: its picture, day and
+/// singers, with a button that plays it; the card opens the session.
+class _LatestSession extends ConsumerWidget {
+  const _LatestSession({required this.session, required this.thumb});
+
+  /// Null while it loads; the card keeps its place meanwhile.
+  final FmSession? session;
+
+  /// The picture's width; 0 leaves it out.
+  final double thumb;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final session = this.session;
+    final today = ref.watch(localDateProvider);
+    final more = ref.watch(musicMoreMembersProvider);
+    final tracks = session == null
+        ? const <MusicTrack>[]
+        : musicVisible([
+            for (final performance in session.performances) performance.track,
+          ], more: more);
+    final count = session == null
+        ? 0
+        : (session.performances.isNotEmpty ? tracks.length : session.songCount);
+    final members = session == null
+        ? const <String>[]
+        : (session.members.isNotEmpty
+              ? session.members
+              : [
+                  ...{for (final track in tracks) ...track.members},
+                ]);
+    final date = session?.date;
+    final day = date == null
+        ? ' '
+        : '${date.year != today.year ? '${date.year}年' : ''}'
+              '${date.month}月${date.day}日 星期${'一二三四五六日'[date.weekday - 1]}';
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: AppPressable(
+        onTap: session == null
+            ? null
+            : () => unawaited(context.push(musicSessionPath(session.id))),
+        radius: AppTokens.cardRadius,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              if (thumb > 0) ...[
+                musicArtwork(
+                  context,
+                  cover: session?.replayCover,
+                  frame: session?.frame,
+                  width: thumb,
+                  wide: true,
+                ),
+                const SizedBox(width: 16),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '最新歌回',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    // Wraps between the day and the weekday, never inside one.
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final part in day.split(' '))
+                          Text(
+                            part,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: AppTheme.tabular,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      session == null
+                          ? ' '
+                          : [
+                              if (members.isNotEmpty) members.join('、'),
+                              '$count 首',
+                            ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontFeatures: AppTheme.tabular,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    AppButton.withIcon(
+                      primary: true,
+                      onPressed: tracks.isEmpty
+                          ? null
+                          : () => unawaited(
+                              ref
+                                  .read(musicAudioHandlerProvider)
+                                  .playTracks(tracks),
+                            ),
+                      icon: const Icon(AppIcons.play),
+                      label: const Text('播放这天'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
