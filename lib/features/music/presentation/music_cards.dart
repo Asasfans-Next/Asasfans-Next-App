@@ -84,6 +84,10 @@ bool musicSessionPlayable(FmSession session) =>
     session.replayBvid != null ||
     session.replayUrl != null;
 
+/// The last session asked to play: songs that load after a later ask are
+/// dropped, so the last tap wins.
+Object? _sessionAsk;
+
 /// Plays [session] as the web radio's session buttons do: its playable
 /// songs, from the first one placed in the replay, from the replay where it
 /// can. When that session is already playing from its replay, pauses or
@@ -98,15 +102,19 @@ Future<void> playMusicSession(
     return handler.playing ? handler.pause() : handler.play();
   }
   final title = musicSessionTitle(session.title).name;
+  final ask = _sessionAsk = Object();
   final FmSession full;
   try {
     full = session.performances.isNotEmpty
         ? session
         : await ref.read(asfmApiProvider).session(session.id);
   } on Object {
-    if (context.mounted) showAppToast(context, '曲目加载失败，请重试');
+    if (context.mounted && identical(ask, _sessionAsk)) {
+      showAppToast(context, '曲目加载失败，请重试');
+    }
     return;
   }
+  if (!identical(ask, _sessionAsk)) return;
   final playable = [
     for (final item in full.performances)
       if (item.hasAudio) item,
