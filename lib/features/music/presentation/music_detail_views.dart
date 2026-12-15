@@ -77,25 +77,6 @@ Widget musicHeading(
   );
 }
 
-Widget musicDateRange(BuildContext context, DateTime? first, DateTime? last) {
-  final theme = Theme.of(context);
-  return Wrap(
-    spacing: 16,
-    runSpacing: 4,
-    children: [
-      for (final (label, date) in [('首次', first), ('最近', last)])
-        if (date != null)
-          Text(
-            '$label ${date.toIso8601String().substring(0, 10).replaceAll('-', '.')}',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              fontFeatures: AppTheme.tabular,
-            ),
-          ),
-    ],
-  );
-}
-
 /// 播放全部 and 随机播放 over the playable tracks of [tracks]; both are off
 /// while none can play. [onReplay] adds 看录播.
 class MusicPlayActions extends ConsumerWidget {

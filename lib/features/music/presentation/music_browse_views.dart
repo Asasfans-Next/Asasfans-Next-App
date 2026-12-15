@@ -45,6 +45,7 @@ void openMusicSection(
   if (works != null) ref.read(musicWorkQueryProvider.notifier).state = works;
   if (category != null) {
     ref.read(musicPlaylistCategoryProvider.notifier).state = category;
+    ref.read(musicPlaylistSearchProvider.notifier).state = '';
   }
   context.go(musicSectionPath(section));
 }
@@ -325,19 +326,6 @@ String musicMemberPath(String name) =>
 String musicCatalogPath(String id) =>
     '/music/catalog/${Uri.encodeComponent(id)}';
 
-class MusicSessionsSliver extends ConsumerWidget {
-  const MusicSessionsSliver({super.key, required this.query});
-  final MusicSessionQuery query;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => _paged(
-    context,
-    ref.watch(musicSessionListProvider(query)),
-    '场次',
-    musicSessionRow,
-  );
-}
-
 class MusicWorksSliver extends ConsumerWidget {
   const MusicWorksSliver({super.key, required this.query});
   final MusicWorkQuery query;
@@ -504,33 +492,6 @@ AppRow musicWorkRow(BuildContext context, FmWork work, {bool member = false}) =>
           : null,
       onTap: () => context.push(musicWorkPath(work.id)),
     );
-
-AppRow musicSessionRow(BuildContext context, FmSession session) => AppRow(
-  leadingWidth: 96,
-  leading: musicArtwork(
-    context,
-    cover: session.replayCover,
-    frame: session.frame,
-    width: 96,
-    wide: true,
-  ),
-  title: _title(musicSessionDate(session.date)),
-  subtitle: Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      if (session.members.isNotEmpty)
-        Text(
-          session.members.join('、'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      if (session.title.isNotEmpty)
-        Text(session.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-    ],
-  ),
-  value: Text('${session.songCount} 首', style: _digits),
-  onTap: () => context.push(musicSessionPath(session.id)),
-);
 
 Widget musicArtwork(
   BuildContext context, {

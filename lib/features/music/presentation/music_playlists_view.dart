@@ -17,11 +17,6 @@ import '../data/asfm_api.dart';
 import 'music_browse_views.dart';
 import 'music_cards.dart';
 
-final musicPlaylistSearchProvider = StateProvider<String>((ref) {
-  ref.watch(musicPlaylistCategoryProvider);
-  return '';
-});
-
 /// 歌单: the places songs are kept for the listener, then the radio's
 /// playlists.
 class MusicPlaylistsView extends ConsumerWidget {

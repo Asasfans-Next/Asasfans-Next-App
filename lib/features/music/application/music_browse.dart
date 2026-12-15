@@ -60,6 +60,12 @@ final musicWorkQueryProvider = StateProvider<MusicWorkQuery>(
 /// The category the 歌单 section shows, null for every category.
 final musicPlaylistCategoryProvider = StateProvider<String?>((ref) => null);
 
+/// The words the 歌单 section is searched by; a new category clears them.
+final musicPlaylistSearchProvider = StateProvider<String>((ref) {
+  ref.watch(musicPlaylistCategoryProvider);
+  return '';
+});
+
 /// The radio's catalogue, read through the music client (app User-Agent).
 final asfmApiProvider = Provider<AsfmApi>(
   (ref) => AsfmApi(ref.watch(musicDioProvider)),
@@ -192,12 +198,6 @@ final musicPicksProvider = FutureProvider.autoDispose
 final musicStatsProvider = FutureProvider.autoDispose.family<FmStats, int?>(
   (ref, year) => ref.watch(asfmApiProvider).stats(year: year),
 );
-
-/// One performance in full: sources, other versions, where to watch it.
-final musicPerformanceProvider = FutureProvider.autoDispose
-    .family<FmPerformance, String>(
-      (ref, id) => ref.watch(asfmApiProvider).song(id),
-    );
 
 final musicWorkProvider = FutureProvider.autoDispose.family<FmWork, String>(
   (ref, id) => ref.watch(asfmApiProvider).work(id),
