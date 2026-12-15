@@ -32,6 +32,7 @@ import '../domain/music_track.dart';
 import 'music_browse_views.dart';
 import 'music_cards.dart';
 import 'music_cover.dart';
+import 'music_session_page.dart';
 
 Future<void> _openExternalLink(
   ExternalLinkService links,
@@ -703,7 +704,12 @@ List<AppMenuEntry> _songMenuItems({
   final sessionId = place == MusicSongPlace.session
       ? null
       : track.sessionId ?? current?.sessionId;
-  final replayLink = current?.replayLink;
+  // On a session page the replay is the source picked there.
+  final replayLink =
+      (place == MusicSongPlace.session
+          ? MusicSessionPage.replayLinkOf(context, track.id)
+          : null) ??
+      current?.replayLink;
   final videoLink = current?.videoLink;
 
   BuildContext? liveContext() {
