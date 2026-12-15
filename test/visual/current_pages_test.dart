@@ -7,10 +7,8 @@ import 'package:asasfans_next/features/content/presentation/fanart_detail_page.d
 import 'package:asasfans_next/features/library/application/library_providers.dart';
 import 'package:asasfans_next/features/music/application/music_downloads.dart';
 import 'package:asasfans_next/features/music/application/music_providers.dart';
-import 'package:asasfans_next/features/music/application/music_recent.dart';
 import 'package:asasfans_next/features/music/data/music_download_store.dart';
 import 'package:asasfans_next/features/music/data/music_queue_store.dart';
-import 'package:asasfans_next/features/music/data/music_recent_store.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/features/novels/presentation/novel_reader_page.dart';
 import 'package:asasfans_next/features/search/application/search_providers.dart';
@@ -37,30 +35,38 @@ class _FixtureDownloadStore extends MusicDownloadStore {
   Future<void> delete(MusicDownload download) async {}
 }
 
-class _FixtureRecentStore extends MusicRecentStore {
-  _FixtureRecentStore([this._plays = const []])
-    : super(() => throw StateError('no file'));
-
-  final List<MusicPlay> _plays;
-
-  @override
-  Future<List<MusicPlay>> read() async => _plays;
-
-  @override
-  Future<void> write(List<MusicPlay> plays) async {}
-}
-
 class _FixtureQueueStore extends MusicQueueStore {
   _FixtureQueueStore([this._saved]) : super(() => throw StateError('no file'));
 
-  final ({List<MusicTrack> tracks, int index, Duration at})? _saved;
+  final ({
+    List<MusicTrack> tracks,
+    int index,
+    Duration at,
+    List<String> played,
+    bool fromReplay,
+  })?
+  _saved;
 
   @override
-  Future<({List<MusicTrack> tracks, int index, Duration at})?> read() async =>
-      _saved;
+  Future<
+    ({
+      List<MusicTrack> tracks,
+      int index,
+      Duration at,
+      List<String> played,
+      bool fromReplay,
+    })?
+  >
+  read() async => _saved;
 
   @override
-  Future<void> write(List<MusicTrack> tracks, int index, Duration at) async {}
+  Future<void> write(
+    List<MusicTrack> tracks,
+    int index,
+    Duration at, {
+    List<String> played = const [],
+    bool fromReplay = false,
+  }) async {}
 }
 
 List<Override> _musicOverrides({bool activeQueue = false}) {
@@ -73,13 +79,11 @@ List<Override> _musicOverrides({bool activeQueue = false}) {
       savedAt: DateTime.utc(2026, 9, 25, 8),
     ),
   ];
-  final recentPlays = <MusicPlay>[
-    (track: fixtureSongs[2], playedAt: DateTime.utc(2026, 9, 26, 3)),
-    (track: fixtureSongs[0], playedAt: DateTime.utc(2026, 9, 25, 14)),
-  ];
   final savedQueue = activeQueue
       ? (
           tracks: fixtureSongs.take(5).toList(),
+          played: <String>[],
+          fromReplay: false,
           index: 2,
           at: const Duration(minutes: 1, seconds: 24),
         )
@@ -91,14 +95,6 @@ List<Override> _musicOverrides({bool activeQueue = false}) {
         final state = MusicDownloads(
           _FixtureDownloadStore(downloads),
           ref.watch(musicStreamRepositoryProvider),
-        );
-        unawaited(state.load());
-        return state;
-      }),
-      musicRecentProvider.overrideWith((ref) {
-        final state = MusicRecent(
-          _FixtureRecentStore(recentPlays),
-          now: () => fixtureNow,
         );
         unawaited(state.load());
         return state;

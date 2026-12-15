@@ -126,9 +126,6 @@ class _FakeHandler extends MusicAudioHandler {
   int get index => 0;
 
   @override
-  List<int> get playOrder => const [0];
-
-  @override
   Duration get duration => _track.duration;
 
   @override
@@ -352,7 +349,7 @@ void main() {
       await tester.pumpWidget(_playerApp(handler: multi));
       await tester.pumpAndSettle();
       expect(find.byTooltip('切换音源'), findsOneWidget);
-      expect(find.text('精修版'), findsOneWidget);
+      expect(find.text('网易云精修'), findsOneWidget);
 
       await tester.tap(find.byTooltip('切换音源'));
       await tester.pumpAndSettle();
@@ -360,7 +357,7 @@ void main() {
       final menu = tester.widget<AppMenuSurface>(find.byType(AppMenuSurface));
       final items = menu.items.whereType<AppMenuItem>().toList();
       expect(items.map((e) => (e.label, e.selected)), [
-        ('精修版', true),
+        ('网易云精修', true),
         ('网易云', false),
         ('B 站', false),
       ]);

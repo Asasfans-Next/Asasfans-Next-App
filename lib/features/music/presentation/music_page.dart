@@ -200,10 +200,6 @@ class _MusicPageState extends ConsumerState<MusicPage> {
     final downloaded = ref.watch(
       musicDownloadsProvider.select((d) => d.loaded ? d.items.length : null),
     );
-    final recent = ref.watch(
-      musicRecentProvider.select((r) => r.loaded ? r.plays.length : null),
-    );
-
     final songQuery = (
       q: _q,
       members: _membersParam,
@@ -325,7 +321,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                           AppIcons.history,
                           '最近播放',
                           '最近',
-                          recent == null ? null : '$recent 首',
+                          '登录后记录',
                           '乃琳',
                           '/music/recent',
                         ),

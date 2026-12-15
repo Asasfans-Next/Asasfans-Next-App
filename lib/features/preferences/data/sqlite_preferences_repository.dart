@@ -1,3 +1,4 @@
+import '../../music/domain/music_track.dart';
 import '../../../core/storage/local_database.dart';
 import '../../../core/storage/storage_failure.dart';
 import '../domain/app_preferences.dart';
@@ -53,6 +54,18 @@ class SqlitePreferencesRepository implements PreferencesRepository {
     }
     return _set('music.volume', '$volume');
   }
+
+  @override
+  Future<AppPreferences> setMusicPlayMode(MusicPlayMode value) =>
+      _set('music.playMode', value.name);
+
+  @override
+  Future<AppPreferences> setMusicListEnd(MusicListEnd value) =>
+      _set('music.listEnd', value.name);
+
+  @override
+  Future<AppPreferences> setMusicSource(MusicSourcePreference value) =>
+      _set('music.source', value.name);
 
   @override
   Future<AppPreferences> setNovelTextSize(double size) {
@@ -171,6 +184,15 @@ class SqlitePreferencesRepository implements PreferencesRepository {
     return AppPreferences(
       homeOrder: List.unmodifiable(order),
       novelPaper: paper == 'true',
+      musicPlayMode:
+          MusicPlayMode.values.asNameMap()[values['music.playMode']] ??
+          MusicPlayMode.list,
+      musicListEnd:
+          MusicListEnd.values.asNameMap()[values['music.listEnd']] ??
+          MusicListEnd.loop,
+      musicSource:
+          MusicSourcePreference.values.asNameMap()[values['music.source']] ??
+          MusicSourcePreference.lyrics,
       novelTextSize: ranged('novel.textSize', 12, 28, 17),
       novelLineHeight: ranged('novel.lineHeight', 1.2, 2.6, 1.85),
       musicVolume: volume,

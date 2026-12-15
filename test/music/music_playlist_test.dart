@@ -118,13 +118,14 @@ class _FakeAsfmApi extends AsfmApi {
 /// Records what was asked to play; never opens a player.
 class _Handler extends MusicAudioHandler {
   _Handler() : super(MusicStreamRepository(Dio()));
-  List<String> played = [];
+  List<String> requested = [];
   @override
   Future<void> playTracks(
     List<MusicTrack> values, {
     int start = 0,
-    bool? shuffle,
-  }) async => played = [for (final song in values.skip(start)) song.id];
+    bool shuffle = false,
+    bool fromReplay = false,
+  }) async => requested = [for (final song in values.skip(start)) song.id];
 }
 
 Widget _app({double textScale = 2}) => ProviderScope(
@@ -241,7 +242,7 @@ void main() {
                 tester.element(find.byType(MusicPlaylistPage)),
               ).read(musicAudioHandlerProvider)
               as _Handler;
-      expect(handler.played, ['1', '2']);
+      expect(handler.requested, ['1', '2']);
 
       // 整理: the first song leaves, the page keeps up at once.
       await tester.tap(find.text('整理'));

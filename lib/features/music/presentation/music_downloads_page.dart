@@ -33,7 +33,7 @@ class MusicDownloadsPage extends ConsumerWidget {
     final theme = Theme.of(context);
     final items = downloads.items;
     final tracks = [for (final item in items) item.track];
-    void play({int start = 0, bool? shuffle}) => unawaited(
+    void play({int start = 0, bool shuffle = false}) => unawaited(
       ref
           .read(musicAudioHandlerProvider)
           .playTracks(tracks, start: start, shuffle: shuffle),

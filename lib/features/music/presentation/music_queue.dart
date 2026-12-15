@@ -32,13 +32,12 @@ class _MusicQueueState extends State<MusicQueue> {
     // all one height, so the list's length gives each row's.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
-      final order = widget.handler.playOrder;
-      final at = order.indexOf(widget.handler.index);
+      final at = widget.handler.index;
       final position = _scroll.position;
       if (at < 2 || position.maxScrollExtent <= 0) return;
       final row =
           (position.maxScrollExtent + position.viewportDimension - _foot) /
-          order.length;
+          widget.handler.tracks.length;
       _scroll.jumpTo(math.min((at - 1) * row, position.maxScrollExtent));
     });
   }
@@ -53,22 +52,14 @@ class _MusicQueueState extends State<MusicQueue> {
   Widget build(BuildContext context) {
     final handler = widget.handler;
     final colors = Theme.of(context).colorScheme;
-    final order = handler.playOrder;
     final handle = AppTokens.touch(context) ? 48.0 : 40.0;
-    // A row is its song (and which copy of it), wherever a drag moves it,
-    // so focus and state stay with the song rather than the place.
-    final seen = <String, int>{};
-    final keys = [
-      for (final track in handler.tracks)
-        ValueKey('${track.id}#${seen[track.id] = (seen[track.id] ?? -1) + 1}'),
-    ];
     // Each song is dragged by its handle, so a tap still plays it and the
     // list still scrolls under a finger.
     return ReorderableListView.builder(
       scrollController: _scroll,
       padding: EdgeInsets.fromLTRB(8, 0, 8, _foot),
       buildDefaultDragHandles: false,
-      itemCount: order.length,
+      itemCount: handler.tracks.length,
       onReorderStart: (_) => unawaited(AppHaptics.medium(context)),
       onReorderItem: handler.moveInQueue,
       proxyDecorator: (child, _, animation) => AnimatedBuilder(
@@ -81,8 +72,7 @@ class _MusicQueueState extends State<MusicQueue> {
           child: child,
         ),
       ),
-      itemBuilder: (context, at) {
-        final index = order[at];
+      itemBuilder: (context, index) {
         final track = handler.tracks[index];
         final subtitle = [
           if (track.singers.isNotEmpty) track.singers,
@@ -91,7 +81,7 @@ class _MusicQueueState extends State<MusicQueue> {
         void remove() => unawaited(handler.removeTrack(index));
         // Rounds the chosen row's fill and the swiped row's tray alike.
         return Material(
-          key: keys[index],
+          key: ValueKey(track.id),
           type: MaterialType.transparency,
           borderRadius: BorderRadius.circular(AppTokens.controlRadius),
           clipBehavior: Clip.antiAlias,
@@ -137,7 +127,7 @@ class _MusicQueueState extends State<MusicQueue> {
                     icon: const Icon(AppIcons.close, size: 18),
                   ),
                   ReorderableDragStartListener(
-                    index: at,
+                    index: index,
                     child: Tooltip(
                       message: '拖动调整顺序',
                       child: SizedBox.square(

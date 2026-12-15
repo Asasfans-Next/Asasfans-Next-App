@@ -14,31 +14,32 @@ import '../data/music_download_store.dart';
 import '../data/music_stream_repository.dart';
 import '../domain/music_track.dart';
 
-/// A runtime-only queue. Signed stream URLs never enter media metadata or disk.
+/// Signed stream URLs never enter media metadata or the saved queue.
 class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   MusicAudioHandler(
     this._streams, {
     MusicDownload? Function(String id)? offline,
     Future<void>? downloadsReady,
-    this.onPlay,
+    this.onPlayModeRequest,
   }) : _offline = offline ?? _none,
        _downloadsReady = downloadsReady;
   final Future<void>? _downloadsReady;
   final MusicStreamRepository _streams;
 
-  /// Told of each song once a second of it has really played: once per
-  /// load, not again for a reload after a fault, a pause or a seek. The
-  /// engine says it is playing before the audio session is granted, so its
-  /// position moving is the evidence, not that flag.
-  final void Function(MusicTrack track)? onPlay;
-  String? _playedId;
+  final Future<void> Function(MusicPlayMode)? onPlayModeRequest;
+  final _playedIds = <String>[];
+  List<String> get playedIds => List.unmodifiable(_playedIds);
+  List<MusicTrack> get played {
+    final byId = {for (final track in _tracks) track.id: track};
+    return [
+      for (final id in _playedIds)
+        if (id != current?.id) ?byId[id],
+    ];
+  }
 
-  /// The song the engine has open, from a load's success until the next
-  /// load starts; [current] moves ahead of it while a new song opens.
-  MusicTrack? _opened;
-
-  /// Where [_opened] started, or was last moved to before it counted.
-  Duration _openedFrom = Duration.zero;
+  bool _fromReplay = false;
+  bool get fromReplay => _fromReplay;
+  String? failure;
 
   /// A saved copy of a song, played instead of its stream.
   final MusicDownload? Function(String id) _offline;
@@ -85,7 +86,6 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   void _resetSource() {
     _active = null;
     _sources = const [];
-    _opened = null;
   }
 
   /// The source the current song is playing from.
@@ -159,64 +159,78 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   /// Most songs a queue holds: the platform media session copies the whole
   /// queue across processes, and the catalogue has thousands.
   static const maxQueue = 200;
-  AudioServiceRepeatMode _repeat = AudioServiceRepeatMode.none;
-  AudioServiceRepeatMode get repeat => _repeat;
-  bool _shuffled = false;
-  bool get shuffled => _shuffled;
-  List<int> _order = [];
-  List<int> get playOrder => _shuffled
-      ? List.unmodifiable(_order)
-      : List.generate(tracks.length, (i) => i);
+  MusicPlayMode _playMode = MusicPlayMode.list;
+  MusicPlayMode get playMode => _playMode;
+  MusicListEnd _listEnd = MusicListEnd.loop;
+  MusicListEnd get listEnd => _listEnd;
+  MusicSourcePreference _preference = MusicSourcePreference.lyrics;
+  final _shuffleBag = <String>[];
 
-  void _shuffleOrder() {
-    _order = List.generate(_tracks.length, (i) => i)..remove(_index);
-    _order.shuffle();
-    if (_index >= 0) _order.insert(0, _index);
+  void setPlayMode(MusicPlayMode mode) {
+    if (mode == _playMode) return;
+    _playMode = mode;
+    _publish();
   }
 
-  /// Whether [skipToNext] has a song to go to.
-  bool get hasNext {
-    final order = playOrder;
-    final at = order.indexOf(index);
-    return (at >= 0 && at + 1 < order.length) ||
-        (repeat == AudioServiceRepeatMode.all && tracks.isNotEmpty);
+  void setListEnd(MusicListEnd value) {
+    _listEnd = value;
+    _publish();
   }
 
-  int? get _nextIndex {
-    final order = playOrder;
-    final at = order.indexOf(_index) + 1;
-    return at < order.length ? order[at] : null;
+  void setSourcePreference(MusicSourcePreference value) => _preference = value;
+
+  bool get hasNext => tracks.length > 1;
+  bool get hasPrevious => tracks.length > 1;
+
+  int _nextIndex() {
+    if (playMode != MusicPlayMode.shuffle || !hasNext) {
+      return (_index + 1) % _tracks.length;
+    }
+    final others = _tracks.map((t) => t.id).toSet()..remove(current!.id);
+    _shuffleBag.removeWhere((id) => !others.contains(id));
+    if (_shuffleBag.isEmpty) {
+      _shuffleBag.addAll(others);
+      _shuffleBag.shuffle();
+    }
+    final id = _shuffleBag.removeLast();
+    return _tracks.indexWhere((t) => t.id == id);
   }
 
   Future<void> _initialize() async {
+    _initFailed = false;
     try {
-      if (Platform.isWindows) {
-        JustAudioMediaKit.ensureInitialized(linux: false, windows: true);
+      if (_engine == null) {
+        if (Platform.isWindows) {
+          JustAudioMediaKit.ensureInitialized(linux: false, windows: true);
+        }
+        _enhancer = Platform.isAndroid ? audio.AndroidLoudnessEnhancer() : null;
+        _engine = audio.AudioPlayer(
+          audioPipeline: audio.AudioPipeline(androidAudioEffects: [?_enhancer]),
+        );
+        _subscriptions.add(
+          _player.playbackEventStream.listen((_) => _publish()),
+        );
+        _subscriptions.add(_player.playingStream.listen((_) => _publish()));
+        _subscriptions.add(
+          _player.positionStream.listen((position) {
+            _position.value = this.position;
+          }),
+        );
+        _subscriptions.add(
+          _player.processingStateStream.listen((state) {
+            if (state == audio.ProcessingState.completed && !_loading) {
+              unawaited(_completed());
+            }
+          }),
+        );
+        _subscriptions.add(
+          _player.errorStream.listen((_) {
+            if (!_loading) unawaited(_recover());
+          }),
+        );
       }
-      _enhancer = Platform.isAndroid ? audio.AndroidLoudnessEnhancer() : null;
-      _engine = audio.AudioPlayer(
-        audioPipeline: audio.AudioPipeline(androidAudioEffects: [?_enhancer]),
-      );
-      _subscriptions.add(_player.playbackEventStream.listen((_) => _publish()));
-      _subscriptions.add(_player.playingStream.listen((_) => _publish()));
-      _subscriptions.add(
-        _player.positionStream.listen((position) {
-          _notePlayed(position);
-          _position.value = this.position;
-        }),
-      );
-      _subscriptions.add(
-        _player.processingStateStream.listen((state) {
-          if (state == audio.ProcessingState.completed && !_loading) {
-            unawaited(_completed());
-          }
-        }),
-      );
-      _subscriptions.add(
-        _player.errorStream.listen((_) {
-          if (!_loading) unawaited(_recover());
-        }),
-      );
+      final session = await AudioSession.instance;
+      await session.configure(const AudioSessionConfiguration.music());
       if (!Platform.isWindows) {
         await AudioService.init<MusicAudioHandler>(
           builder: () => this,
@@ -228,8 +242,6 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
           ),
         );
       }
-      final session = await AudioSession.instance;
-      await session.configure(const AudioSessionConfiguration.music());
       _subscriptions.add(
         session.becomingNoisyEventStream.listen((_) => unawaited(pause())),
       );
@@ -241,32 +253,26 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
 
   bool _initFailed = false;
 
-  /// Plays [values] from [start]. A short list such as a day is queued
-  /// whole, so 上一首 reaches the songs before; a long one is cut to the next
-  /// [maxQueue] songs from the one chosen. Explicit [shuffle] samples the
-  /// whole list; otherwise the current shuffle mode stays in effect.
   Future<void> playTracks(
     List<MusicTrack> values, {
     int start = 0,
-    bool? shuffle,
+    bool shuffle = false,
+    bool fromReplay = false,
   }) async {
     if (values.isEmpty) return;
-    if (shuffle != null) _shuffled = shuffle;
-    if (shuffle == true) {
-      // Sample the whole filtered list before applying the queue limit.
-      final candidates = List.generate(values.length, (i) => i)..shuffle();
-      final chosen = candidates.take(maxQueue).toList();
-      final first = chosen.first;
-      chosen.sort();
-      _tracks = [for (final i in chosen) values[i]];
-      _index = chosen.indexOf(first);
-    } else {
-      final from = start.clamp(0, values.length - 1);
-      final window = values.length <= maxQueue ? 0 : from;
-      _tracks = values.skip(window).take(maxQueue).toList();
-      _index = from - window;
-    }
-    if (_shuffled) _shuffleOrder();
+    final ids = <String>{};
+    final songs = values.where((song) => ids.add(song.id)).toList();
+    final selected = values[start.clamp(0, values.length - 1)].id;
+    if (shuffle) songs.shuffle();
+    final from = shuffle ? 0 : songs.indexWhere((t) => t.id == selected);
+    final window = songs.length <= maxQueue ? 0 : from;
+    _tracks = songs.skip(window).take(maxQueue).toList();
+    _index = from - window;
+    _fromReplay = fromReplay;
+    _shuffleBag.clear();
+    _playedIds.clear();
+    _resetSource();
+    failure = null;
     _publishQueue();
     await _load();
   }
@@ -277,12 +283,20 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   void restore(
     List<MusicTrack> values, {
     required int index,
+    List<String> played = const [],
+    bool fromReplay = false,
     Duration at = Duration.zero,
   }) {
     // Any queue of this run, even one cleared since, wins over the file.
     if (queueRevision != 0 || values.isEmpty) return;
-    _tracks = values.take(maxQueue).toList();
-    _index = index.clamp(0, _tracks.length - 1);
+    final ids = <String>{};
+    _tracks = values.where((t) => ids.add(t.id)).take(maxQueue).toList();
+    _fromReplay = fromReplay;
+    _playedIds.addAll(played.where(ids.contains).toSet());
+    _index = _tracks.indexWhere(
+      (t) => t.id == values[index.clamp(0, values.length - 1)].id,
+    );
+    if (_index < 0) _index = _tracks.length - 1;
     _resumeAt = at;
     mediaItem.add(_media(_tracks[_index]));
     _publishQueue();
@@ -291,7 +305,9 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   /// Stops and empties the queue, which also puts the player away.
   Future<void> clear() async {
     _tracks = [];
-    _order = [];
+    _shuffleBag.clear();
+    _playedIds.clear();
+    failure = null;
     _index = -1;
     _resumeAt = null;
     await stop();
@@ -299,45 +315,50 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     _publishQueue();
   }
 
-  Future<void> enqueue(MusicTrack track, {bool next = false}) async {
-    if (_tracks.length >= maxQueue) {
-      _say('队列已满（最多 $maxQueue 首）');
-      return;
-    }
-    if (_tracks.isEmpty) {
-      await playTracks([track]);
-      return;
-    }
-    final insert = next ? _index + 1 : _tracks.length;
-    _tracks.insert(insert, track);
-    if (_shuffled) {
-      _order = [for (final i in _order) i >= insert ? i + 1 : i];
-      _order.insert(next ? _order.indexOf(_index) + 1 : _order.length, insert);
-    }
-    _publishQueue();
-    _say(next ? '已设为下一首' : '已加入队列');
+  Future<void> playPerformance(MusicTrack track) async {
+    if (_tracks.isEmpty) return playTracks([track]);
+    final at = _tracks.indexWhere((t) => t.id == track.id);
+    if (at >= 0) return skipToQueueItem(at);
+    if (_insert(track, _index + 1)) await skipToQueueItem(_index + 1);
   }
 
-  /// Moves the song at [from] in the play order to [to], the place it ends
-  /// up at. With shuffle on, only the shuffled order changes, so turning it
-  /// off still gives back the queue as it was.
+  Future<void> playNext(MusicTrack track) async {
+    if (track.id == current?.id) return;
+    final at = _tracks.indexWhere((t) => t.id == track.id);
+    if (at >= 0) {
+      moveInQueue(at, at < _index ? _index : _index + 1);
+    } else {
+      _insert(track, _index + 1);
+    }
+  }
+
+  Future<void> addToQueue(MusicTrack track) async {
+    if (!_tracks.any((t) => t.id == track.id)) _insert(track, _tracks.length);
+  }
+
+  bool _insert(MusicTrack track, int at) {
+    if (_tracks.length >= maxQueue) {
+      _say('队列已满（最多 $maxQueue 首）');
+      return false;
+    }
+    _tracks.insert(at, track);
+    if (_index < 0) {
+      _index = 0;
+      _resumeAt = Duration.zero;
+      mediaItem.add(_media(track));
+    }
+    _publishQueue();
+    return true;
+  }
+
   void moveInQueue(int from, int to) {
     final count = _tracks.length;
     if (from == to || from < 0 || to < 0 || from >= count || to >= count) {
       return;
     }
-    if (_shuffled) {
-      _order.insert(to, _order.removeAt(from));
-    } else {
-      _tracks.insert(to, _tracks.removeAt(from));
-      if (_index == from) {
-        _index = to;
-      } else if (from < _index && to >= _index) {
-        _index--;
-      } else if (from > _index && to <= _index) {
-        _index++;
-      }
-    }
+    final selected = _tracks[_index];
+    _tracks.insert(to, _tracks.removeAt(from));
+    _index = _tracks.indexOf(selected);
     _publishQueue();
   }
 
@@ -347,26 +368,15 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     // The song that takes over plays only if this one was playing, or
     // was about to once loaded.
     final resume = _loading ? _loadPlays && !_holdPlay : playing;
-    final order = playOrder;
-    final position = order.indexOf(at);
-    final successor = wasCurrent && order.length > 1
-        ? order[position + 1 < order.length ? position + 1 : position - 1]
-        : _index;
-    _tracks.removeAt(at);
-    if (_shuffled) {
-      _order = [
-        for (final i in _order)
-          if (i != at) i > at ? i - 1 : i,
-      ];
-    }
+    _playedIds.remove(_tracks.removeAt(at).id);
     if (_tracks.isEmpty) {
-      _index = -1;
-      await stop();
-      mediaItem.add(null);
+      await clear();
+      return;
     } else if (at < _index) {
       _index--;
     } else if (wasCurrent) {
-      _index = successor > at ? successor - 1 : successor;
+      _index = math.min(at, _tracks.length - 1);
+      failure = null;
       if (_resumeAt != null && !_loading) {
         // Nothing is open (a queue put back from the last run, or one
         // resting after the sleep timer): the next song waits the same way.
@@ -379,63 +389,47 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     _publishQueue();
   }
 
-  /// Opens the current song and, unless [resume] is false, plays it. A song
-  /// the service will not serve is skipped, at most twice in a row; a request
-  /// that fails outright stops instead, so an offline queue is not walked.
+  Future<void> retry() => _load();
+
   Future<void> _load({
     Duration at = Duration.zero,
     bool retry = false,
     bool resume = true,
     MusicSourceKind? preferred,
   }) async {
+    final song = current;
+    if (song == null) return;
     final generation = ++_generation;
-    if (!retry && preferred == null) {
-      _retried = false;
-      _playedId = null;
-    }
+    if (!retry) _retried = false;
+    failure = null;
     _resumeAt = null;
     _holdPlay = false;
     _loadPlays = resume;
-    for (var skipped = 0; ; skipped++) {
-      final song = current;
-      if (song == null) return;
-      _resetSource();
-      _loading = true;
-      mediaItem.add(_media(song));
-      _publish();
-      final outcome = await _open(
-        song,
-        generation,
-        preferred: skipped == 0 ? preferred : null,
-        at: skipped == 0 ? at : Duration.zero,
-        resume: resume,
-      );
-      if (outcome == null || generation != _generation) return;
-      _loading = false;
-      switch (outcome) {
-        case _Open.playing:
-          _opened = song;
-          mediaItem.add(_media(song).copyWith(duration: duration));
-          _openedFrom = skipped == 0 ? at : Duration.zero;
-          _holdPlay = false;
-          _publish();
-          return;
-        case _Open.failed:
-          await _engine?.stop();
-          _publish();
-          _say(_initFailed ? '音乐播放初始化失败' : '网络连接失败，「${song.title}」暂时无法播放');
-          return;
-        case _Open.unavailable:
-          if (skipped >= 2 || _nextIndex == null) {
-            await _engine?.stop();
-            _publish();
-            _say('「${song.title}」暂时无法播放');
-            return;
-          }
-          _say('「${song.title}」暂时无法播放，已跳到下一首');
-          _index = _nextIndex!;
-      }
+    _resetSource();
+    _loading = true;
+    mediaItem.add(_media(song));
+    _publish();
+    final outcome = await _open(
+      song,
+      generation,
+      preferred: preferred,
+      at: at,
+      resume: resume,
+    );
+    if (outcome == null || generation != _generation) return;
+    _loading = false;
+    if (outcome == _Open.playing) {
+      mediaItem.add(_media(song).copyWith(duration: duration));
+      _holdPlay = false;
+    } else {
+      failure = _initFailed
+          ? '音乐播放初始化失败'
+          : outcome == _Open.unavailable
+          ? '这首歌暂无可播音源'
+          : '音频加载失败，请重试或切换下一首';
+      await _engine?.stop();
     }
+    _publish();
   }
 
   /// Null when a newer load took over.
@@ -454,6 +448,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       await _player.pause();
       await _downloadsReady;
     } on Object {
+      if (_initFailed && !stale()) _ready = null;
       return stale() ? null : _Open.failed;
     }
     if (stale()) return null;
@@ -487,13 +482,13 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       }
     }
 
-    final order = playOrder;
-    final next = order
-        .skip(order.indexOf(_index) + 1)
+    final next = _tracks
+        .skip(_index + 1)
         .take(2)
-        .map((i) => _tracks[i].id)
+        .map((t) => t.id)
         .where((id) => _offline(id) == null)
         .toList();
+    var failed = false;
     final saved = _offline(song.id);
     if (saved != null &&
         (preferred == null || preferred == saved.source.kind)) {
@@ -506,13 +501,19 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         return _Open.playing;
       }
       if (stale()) return null;
+      failed = true;
     }
 
     final List<MusicSource> choices;
     try {
       final pending = _streams.sources(song.id);
       if (next.isNotEmpty) unawaited(_prefetch(next));
-      choices = await pending;
+      choices = await _streams.playbackSources(
+        song.id,
+        await pending,
+        _preference,
+        fromReplay: fromReplay,
+      );
     } on Object {
       return stale() ? null : _Open.failed;
     }
@@ -525,7 +526,6 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       ...choices.where((s) => s.kind == preferred),
       ...choices.where((s) => s.kind != preferred),
     ];
-    var failed = false;
     for (final choice in ordered) {
       // A lone signed URL can expire before the cache does.
       final attempts = ordered.length == 1 && choice.neteaseId != null ? 2 : 1;
@@ -542,6 +542,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         if (stream == null) break;
         if (await open(stream.uri, stream.gain, choice)) return _Open.playing;
         if (stale()) return null;
+        failed = true;
         if (choice.neteaseId case final key?) _streams.invalidate(key);
       }
     }
@@ -560,19 +561,12 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   }
 
   Future<void> _recover() async {
-    if (_recovering || current == null) return;
+    if (_recovering || current == null || failure != null) return;
     _recovering = true;
     try {
       if (_retried) {
-        final title = current!.title;
-        if (_nextIndex != null) {
-          _say('「$title」播放中断，已跳到下一首');
-          _index = _nextIndex!;
-          await _load();
-        } else {
-          await _engine?.stop();
-          _say('「$title」播放中断');
-        }
+        failure = '音频加载失败，请重试或切换下一首';
+        await _engine?.stop();
       } else {
         _retried = true;
         final position = _player.position;
@@ -592,29 +586,27 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   }
 
   Future<void> _completed() async {
+    if (current == null) return;
+    final repeat = playMode == MusicPlayMode.one || _tracks.length == 1;
+    final end =
+        !repeat &&
+        playMode == MusicPlayMode.list &&
+        _index == _tracks.length - 1 &&
+        listEnd == MusicListEnd.stop;
     if (_sleepAfterSong) {
-      // Rests on the next song, so 播放 goes on from there.
       _sleepAfterSong = false;
-      final next = _nextIndex;
-      if (next != null) {
-        _index = next;
-        _resetSource();
-        _resumeAt = Duration.zero;
-        mediaItem.add(_media(_tracks[next]));
-      }
+      if (!repeat && !end) _index = _nextIndex();
+      _resetSource();
+      _resumeAt = Duration.zero;
+      mediaItem.add(_media(current!));
       await _engine?.stop();
       _publish();
-      return;
-    }
-    if (_repeat == AudioServiceRepeatMode.one) {
+    } else if (repeat || end) {
+      if (end) await pause();
       await seek(Duration.zero);
-      await play();
-    } else if (_nextIndex != null) {
-      await skipToNext();
-    } else if (_repeat == AudioServiceRepeatMode.all && _tracks.isNotEmpty) {
-      await skipToQueueItem(playOrder.first);
+      if (repeat) await play();
     } else {
-      await pause();
+      await skipToNext();
     }
   }
 
@@ -647,6 +639,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   @override
   Future<void> play() async {
     if (current == null || _loading) return;
+    if (failure != null) return retry();
     if (_engine == null ||
         _player.processingState == audio.ProcessingState.idle) {
       final at = _resumeAt ?? Duration.zero;
@@ -676,33 +669,18 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       _publish();
       return;
     }
-    // A jump is not listening: the second that counts starts from here.
-    if (_playedId != _opened?.id) _openedFrom = position;
     await _engine?.seek(position);
   }
 
   @override
   Future<void> skipToNext() async {
-    if (_nextIndex case final next?) {
-      await skipToQueueItem(next);
-    } else if (_repeat == AudioServiceRepeatMode.all && _tracks.isNotEmpty) {
-      await skipToQueueItem(playOrder.first);
-    }
+    if (_tracks.isNotEmpty) await skipToQueueItem(_nextIndex());
   }
 
   @override
   Future<void> skipToPrevious() async {
-    if (position > const Duration(seconds: 3)) {
-      await seek(Duration.zero);
-    } else {
-      final order = playOrder;
-      final at = order.indexOf(_index);
-      if (at > 0) {
-        await skipToQueueItem(order[at - 1]);
-      } else if (_repeat == AudioServiceRepeatMode.all && order.isNotEmpty) {
-        // As 下一首 goes round to the first song, this goes to the last.
-        await skipToQueueItem(order.last);
-      }
+    if (_tracks.isNotEmpty) {
+      await skipToQueueItem((_index - 1) % _tracks.length);
     }
   }
 
@@ -715,17 +693,22 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
 
   @override
   Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async {
-    _repeat = repeatMode;
-    _publish();
+    if (repeatMode == AudioServiceRepeatMode.one) {
+      await onPlayModeRequest?.call(MusicPlayMode.one);
+    } else if (playMode == MusicPlayMode.one &&
+        (repeatMode == AudioServiceRepeatMode.none ||
+            repeatMode == AudioServiceRepeatMode.all)) {
+      await onPlayModeRequest?.call(MusicPlayMode.list);
+    }
   }
 
   @override
   Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {
-    final enabled = shuffleMode != AudioServiceShuffleMode.none;
-    if (_shuffled == enabled) return;
-    _shuffled = enabled;
-    if (enabled) _shuffleOrder();
-    _publish();
+    if (shuffleMode != AudioServiceShuffleMode.none) {
+      await onPlayModeRequest?.call(MusicPlayMode.shuffle);
+    } else if (playMode == MusicPlayMode.shuffle) {
+      await onPlayModeRequest?.call(MusicPlayMode.list);
+    }
   }
 
   @override
@@ -763,21 +746,18 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     _publish();
   }
 
-  void _notePlayed(Duration position) {
-    final song = _opened;
-    if (song == null ||
-        _loading ||
-        _playedId == song.id ||
-        !playing ||
-        position - _openedFrom < const Duration(seconds: 1)) {
-      return;
-    }
-    _playedId = song.id;
-    onPlay?.call(song);
-  }
-
   void _publish() {
     if (_disposed) return;
+    final id = current?.id;
+    if (playing &&
+        !_loading &&
+        _active != null &&
+        id != null &&
+        _playedIds.firstOrNull != id) {
+      _playedIds.remove(id);
+      _playedIds.insert(0, id);
+      queueRevision++;
+    }
     playbackState.add(
       PlaybackState(
         controls: [
@@ -791,6 +771,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
           MediaAction.seekForward,
           MediaAction.seekBackward,
           MediaAction.setShuffleMode,
+          MediaAction.setRepeatMode,
         },
         androidCompactActionIndices: const [0, 1, 2],
         processingState: _loading
@@ -807,8 +788,10 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         playing: playing,
         updatePosition: position,
         bufferedPosition: _engine?.bufferedPosition ?? Duration.zero,
-        repeatMode: _repeat,
-        shuffleMode: _shuffled
+        repeatMode: playMode == MusicPlayMode.one
+            ? AudioServiceRepeatMode.one
+            : AudioServiceRepeatMode.none,
+        shuffleMode: playMode == MusicPlayMode.shuffle
             ? AudioServiceShuffleMode.all
             : AudioServiceShuffleMode.none,
         queueIndex: _index < 0 ? null : _index,
@@ -831,8 +814,9 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     duration,
     source,
     lyricsTiming,
-    _repeat,
-    _shuffled,
+    playMode,
+    listEnd,
+    failure,
     _sleepAt,
     _sleepAfterSong,
   );

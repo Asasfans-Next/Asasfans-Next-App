@@ -290,7 +290,7 @@ class _MusicPlaylistPageState extends ConsumerState<MusicPlaylistPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final tracks = _arranging ?? stored.valueOrNull ?? const <MusicTrack>[];
-    void play({int start = 0, bool? shuffle}) => unawaited(
+    void play({int start = 0, bool shuffle = false}) => unawaited(
       ref
           .read(musicAudioHandlerProvider)
           .playTracks(tracks, start: start, shuffle: shuffle),

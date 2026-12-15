@@ -18,7 +18,6 @@ import 'package:sqflite/sqflite.dart';
 // ignore: depend_on_referenced_packages
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
-
 class _Adapter implements HttpClientAdapter {
   _Adapter(this.responses);
   final List<ResponseBody> responses;
@@ -77,7 +76,7 @@ class _StreamsFixture extends MusicStreamRepository {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('shuffle drives navigation, prefetch, edits and completion', () async {
+  test('playback modes, queue edits, completion and source recovery', () async {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     void mock(String name, Future<Object?> Function(MethodCall) callback) {
@@ -133,6 +132,10 @@ void main() {
         mock(events, (_) async => null);
         mock('com.ryanheise.just_audio.data.$id', (_) async => null);
         mock('com.ryanheise.just_audio.methods.$id', (call) async {
+          if (call.method == 'seek' &&
+              (call.arguments as Map)['position'] == 0) {
+            await emit(3);
+          }
           if (call.method == 'load') {
             loads.add(call.arguments as Map<Object?, Object?>);
             if (failNext) {
@@ -149,7 +152,12 @@ void main() {
     });
     final streams = _StreamsFixture();
     final saved = <String, MusicDownload>{};
-    final handler = MusicAudioHandler(streams, offline: (id) => saved[id]);
+    late final MusicAudioHandler handler;
+    handler = MusicAudioHandler(
+      streams,
+      offline: (id) => saved[id],
+      onPlayModeRequest: (mode) async => handler.setPlayMode(mode),
+    );
     final songs = List.generate(
       8,
       (i) => MusicTrack(
@@ -161,38 +169,35 @@ void main() {
         status: '完整',
       ),
     );
-    await handler.playTracks(songs, start: 3);
-    expect(handler.message, isNull);
-    await handler.setShuffleMode(AudioServiceShuffleMode.all);
-    final order = handler.playOrder;
-    expect(order.first, 3);
-    expect(order.toSet(), List.generate(8, (i) => i).toSet());
-    expect(handler.current, songs[3]);
-    expect(
-      handler.playbackState.value.shuffleMode,
-      AudioServiceShuffleMode.all,
+    await handler.playTracks(
+      [songs[0], songs[1], songs[0], songs[2]],
+      start: 2,
+      fromReplay: true,
     );
-    await handler.skipToNext();
-    expect(handler.index, order[1]);
-    expect(streams.prefetched, order.skip(2).take(2).map((i) => songs[i].id));
+    expect(handler.tracks, songs.take(3));
+    expect(handler.index, 0);
+    expect(handler.fromReplay, isTrue);
     await handler.skipToPrevious();
-    expect(handler.index, 3);
-
-    await handler.enqueue(songs.first, next: true);
+    expect(handler.index, 2);
+    expect(handler.played, [songs[0]]);
     await handler.skipToNext();
-    expect(handler.current, songs.first);
-    expect(handler.playing, isTrue);
-    // Removing the paused song opens the next one, still paused.
+    expect(handler.played, [songs[2]]);
+    await handler.playPerformance(songs[3]);
+    expect(handler.tracks, [songs[0], songs[3], songs[1], songs[2]]);
+    expect(handler.current, songs[3]);
+    await handler.playPerformance(songs[1]);
+    expect(handler.index, 2);
+    await handler.playNext(songs[0]);
+    expect(handler.current, songs[1]);
+    expect(handler.tracks, [songs[3], songs[1], songs[0], songs[2]]);
+    expect(handler.played, [songs[3], songs[0], songs[2]]);
+    await handler.removeTrack(0);
+    expect(handler.played, [songs[0], songs[2]]);
     await handler.pause();
     await handler.removeTrack(handler.index);
-    expect(handler.current, songs[order[1]]);
+    expect(handler.current, songs[0]);
     expect(handler.playing, isFalse);
-    await handler.removeTrack(0);
-    expect(handler.playOrder.toSet(), List.generate(7, (i) => i).toSet());
-    final current = handler.current;
-    await handler.setShuffleMode(AudioServiceShuffleMode.none);
-    expect(handler.current, current);
-    expect(handler.playOrder, List.generate(7, (i) => i));
+    expect(handler.message, isNull);
 
     // A song removed while it loads, paused meanwhile, hands its play on.
     final gate = streams.gate = Completer<void>();
@@ -207,46 +212,97 @@ void main() {
     await removing;
     expect(handler.playing, isTrue);
 
-    await handler.playTracks(songs, shuffle: true);
-    final shuffled = handler.playOrder;
-    final visited = <int>{handler.index};
-    final advanced = handler.playbackState.firstWhere(
-      (s) =>
-          s.queueIndex == shuffled[1] &&
-          s.processingState == AudioProcessingState.ready,
+    await handler.playTracks([...songs, ...songs], shuffle: true);
+    expect(handler.tracks.toSet(), songs.toSet());
+    expect(handler.index, 0);
+    expect(handler.playMode, MusicPlayMode.list);
+    expect(handler.fromReplay, isFalse);
+    expect(handler.played, isEmpty);
+
+    Future<void> finish() async {
+      await emit(4);
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    await finish();
+    expect(handler.index, 1);
+    await handler.skipToQueueItem(7);
+    await finish();
+    expect(handler.index, 0);
+    handler.setListEnd(MusicListEnd.stop);
+    await handler.skipToPrevious();
+    await finish();
+    expect(handler.index, 7);
+    expect(handler.position, Duration.zero);
+    expect(handler.playing, isFalse);
+    await handler.skipToNext();
+    expect(handler.index, 0);
+    await handler.setRepeatMode(AudioServiceRepeatMode.one);
+    expect(handler.playbackState.value.repeatMode, AudioServiceRepeatMode.one);
+    await finish();
+    expect(handler.index, 0);
+    expect(handler.playing, isTrue);
+    await handler.skipToNext();
+    expect(handler.index, 1);
+    await handler.setShuffleMode(AudioServiceShuffleMode.all);
+    expect(
+      handler.playbackState.value.shuffleMode,
+      AudioServiceShuffleMode.all,
     );
-    await emit(4); // completed: follows the same order as the next button.
-    await advanced;
-    visited.add(handler.index);
-    for (var i = 2; i < songs.length; i++) {
+    expect(handler.playbackState.value.repeatMode, AudioServiceRepeatMode.none);
+    final visited = {handler.index};
+    await finish();
+    expect(visited.add(handler.index), isTrue);
+    while (visited.length < songs.length) {
       await handler.skipToNext();
       expect(visited.add(handler.index), isTrue);
     }
-    expect(visited, List.generate(8, (i) => i).toSet());
+    final last = handler.index;
     await handler.skipToNext();
-    expect(handler.index, shuffled.last);
-    expect(handler.hasNext, isFalse);
-    await handler.setRepeatMode(AudioServiceRepeatMode.all);
-    expect(handler.hasNext, isTrue);
-    await handler.skipToNext();
-    expect(handler.index, shuffled.first);
+    expect(handler.index, isNot(last));
+    final previous = (handler.index - 1) % songs.length;
     await handler.skipToPrevious();
-    expect(handler.index, shuffled.last);
-    final large = List.generate(250, (i) => songs[i % songs.length]);
-    await handler.playTracks(large, shuffle: true);
-    expect(handler.tracks.length, MusicAudioHandler.maxQueue);
-    expect(handler.playOrder.toSet(), List.generate(200, (i) => i).toSet());
-    final fullOrder = handler.playOrder;
-    final fullCurrent = handler.current;
-    await handler.enqueue(songs.first, next: true);
-    await handler.enqueue(songs.last);
-    expect(handler.tracks.length, MusicAudioHandler.maxQueue);
-    expect(handler.current, fullCurrent);
-    expect(handler.playOrder, fullOrder);
-    expect(handler.message, '队列已满（最多 200 首）');
-    // AudioService is initialized once per process. Exercise a failed
-    // native load and a manual switch on the same player.
+    expect(handler.index, previous);
     await handler.setShuffleMode(AudioServiceShuffleMode.none);
+    expect(handler.playMode, MusicPlayMode.list);
+    await handler.playTracks([songs.first]);
+    await finish();
+    expect(handler.playing, isTrue);
+    expect(handler.hasNext, isFalse);
+    expect(handler.hasPrevious, isFalse);
+    final large = List.generate(
+      250,
+      (i) => MusicTrack(
+        id: 'large$i',
+        title: 'song',
+        members: const [],
+        date: null,
+        duration: Duration.zero,
+        status: '完整',
+      ),
+    );
+    await handler.playTracks(large, shuffle: true);
+    expect(handler.tracks, hasLength(200));
+    await handler.addToQueue(songs.first);
+    expect(handler.tracks, hasLength(200));
+    expect(handler.message, '队列已满（最多 200 首）');
+
+    streams.choices = const [];
+    await handler.playTracks(songs, start: 1);
+    expect(handler.failure, '这首歌暂无可播音源');
+    expect(handler.index, 1);
+    expect(handler.playing, isFalse);
+    streams.choices = const [MusicSource(MusicSourceKind.bilibili)];
+    failNext = true;
+    await handler.retry();
+    expect(handler.failure, '音频加载失败，请重试或切换下一首');
+    expect(handler.index, 1);
+    await handler.play();
+    expect(handler.failure, isNull);
+    expect(handler.playing, isTrue);
+    expect(handler.current, songs[1]);
+
+    // AudioService is initialized once per process.
     streams.choices = const [
       MusicSource(MusicSourceKind.studio, neteaseId: '11'),
       MusicSource(
@@ -329,6 +385,88 @@ void main() {
     handler.dispose();
     streams.dio.close();
   });
+
+  test(
+    'source order follows preference, timed lyrics and replay priority',
+    () async {
+      final dio = Dio();
+      addTearDown(dio.close);
+      final api = AsfmApi(dio, root: Uri.parse('https://fm.test/'));
+      final repo = MusicStreamRepository(dio, api: api);
+      final requests = <String>[];
+      final pending = Completer<void>();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) async {
+            final id = options.uri.pathSegments.last;
+            final source = options.uri.queryParameters['source'];
+            if (source != null) {
+              requests.add(source);
+              if (id == 'slow') await pending.future;
+            }
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                data: source == null
+                    ? {
+                        'id': id,
+                        'workId': 'w',
+                        'title': '歌',
+                        'versionType': 'live_replay',
+                        'hasLyrics': true,
+                      }
+                    : {
+                        'lrcText': '[00:01.00]歌',
+                        'hasLiveTimeline': true,
+                        'audioSourceKind': 'bilibili',
+                      },
+              ),
+            );
+          },
+        ),
+      );
+      final choices = MusicSourceKind.values
+          .map((k) => MusicSource(k))
+          .toList();
+      Future<List<String>> order(
+        String id,
+        MusicSourcePreference pref, {
+        bool replay = false,
+      }) async => (await repo.playbackSources(
+        id,
+        choices,
+        pref,
+        fromReplay: replay,
+      )).map((s) => s.kind.name).toList();
+      await api.song('fast');
+      const studio = ['studio', 'netease', 'bilibili', 'replay'];
+      expect(await order('fast', MusicSourcePreference.studio), studio);
+      expect(await order('fast', MusicSourcePreference.live), [
+        'netease',
+        'bilibili',
+        'replay',
+        'studio',
+      ]);
+      expect(await order('fast', MusicSourcePreference.lyrics), [
+        'bilibili',
+        'replay',
+        'studio',
+        'netease',
+      ]);
+      expect(await order('fast', MusicSourcePreference.lyrics, replay: true), [
+        'replay',
+        'bilibili',
+        'studio',
+        'netease',
+      ]);
+      expect(requests, ['netease_studio', 'netease', 'bilibili']);
+      await api.song('slow');
+      expect(await order('slow', MusicSourcePreference.lyrics), studio);
+      expect(requests, hasLength(6));
+      pending.complete();
+      expect(await order('slow', MusicSourcePreference.lyrics), studio);
+    },
+  );
 
   test(
     'radio sources use healthy audio and single-range replay groups',

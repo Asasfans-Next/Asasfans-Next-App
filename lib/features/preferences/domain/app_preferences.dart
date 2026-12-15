@@ -1,3 +1,5 @@
+import '../../music/domain/music_track.dart';
+
 enum AppAppearance { system, light, dark }
 
 enum AppMaterial { liquid, clear }
@@ -22,6 +24,9 @@ class AppPreferences {
     this.disclaimerAccepted = false,
     this.musicLoudnessEnabled = true,
     this.musicVolume = .6,
+    this.musicPlayMode = MusicPlayMode.list,
+    this.musicListEnd = MusicListEnd.loop,
+    this.musicSource = MusicSourcePreference.lyrics,
     this.novelTextSize = 17,
     this.novelLineHeight = 1.85,
     this.novelPaper = false,
@@ -37,6 +42,10 @@ class AppPreferences {
   final bool disclaimerAccepted;
   final bool musicLoudnessEnabled;
   final double musicVolume;
+
+  final MusicPlayMode musicPlayMode;
+  final MusicListEnd musicListEnd;
+  final MusicSourcePreference musicSource;
 
   /// The reader's body text, in logical pixels before the system's own
   /// text scale, and its line height; each one of the steps below.
@@ -72,6 +81,9 @@ class AppPreferences {
     bool? disclaimerAccepted,
     bool? musicLoudnessEnabled,
     double? musicVolume,
+    MusicPlayMode? musicPlayMode,
+    MusicListEnd? musicListEnd,
+    MusicSourcePreference? musicSource,
     double? novelTextSize,
     double? novelLineHeight,
     bool? novelPaper,
@@ -84,6 +96,9 @@ class AppPreferences {
     disclaimerAccepted: disclaimerAccepted ?? this.disclaimerAccepted,
     musicLoudnessEnabled: musicLoudnessEnabled ?? this.musicLoudnessEnabled,
     musicVolume: musicVolume ?? this.musicVolume,
+    musicPlayMode: musicPlayMode ?? this.musicPlayMode,
+    musicListEnd: musicListEnd ?? this.musicListEnd,
+    musicSource: musicSource ?? this.musicSource,
     novelTextSize: novelTextSize ?? this.novelTextSize,
     novelLineHeight: novelLineHeight ?? this.novelLineHeight,
     novelPaper: novelPaper ?? this.novelPaper,
@@ -111,6 +126,12 @@ class AppPreferences {
   AppPreferences withMusicLoudnessEnabled(bool value) =>
       _copy(musicLoudnessEnabled: value);
   AppPreferences withMusicVolume(double value) => _copy(musicVolume: value);
+  AppPreferences withMusicPlayMode(MusicPlayMode value) =>
+      _copy(musicPlayMode: value);
+  AppPreferences withMusicListEnd(MusicListEnd value) =>
+      _copy(musicListEnd: value);
+  AppPreferences withMusicSource(MusicSourcePreference value) =>
+      _copy(musicSource: value);
   AppPreferences withNovelTextSize(double value) => _copy(novelTextSize: value);
   AppPreferences withNovelLineHeight(double value) =>
       _copy(novelLineHeight: value);
@@ -133,6 +154,9 @@ abstract interface class PreferencesRepository {
   Future<AppPreferences> acceptDisclaimer();
   Future<AppPreferences> setMusicLoudnessEnabled(bool enabled);
   Future<AppPreferences> setMusicVolume(double volume);
+  Future<AppPreferences> setMusicPlayMode(MusicPlayMode value);
+  Future<AppPreferences> setMusicListEnd(MusicListEnd value);
+  Future<AppPreferences> setMusicSource(MusicSourcePreference value);
   Future<AppPreferences> setNovelTextSize(double size);
   Future<AppPreferences> setNovelLineHeight(double height);
   Future<AppPreferences> setNovelPaper(bool paper);

@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:io';
 
-import 'package:audio_service/audio_service.dart';
 import 'package:asasfans_next/app/providers.dart';
 import 'package:asasfans_next/core/platform/external_link_service.dart';
 import 'package:asasfans_next/features/content/application/content_providers.dart';
@@ -21,8 +19,6 @@ import 'package:asasfans_next/features/music/presentation/music_page.dart';
 import 'package:asasfans_next/features/music/presentation/music_player_page.dart';
 import 'package:asasfans_next/features/music/presentation/music_playlist_pages.dart';
 import 'package:asasfans_next/features/music/presentation/music_recent_page.dart';
-import 'package:asasfans_next/features/music/application/music_recent.dart';
-import 'package:asasfans_next/features/music/data/music_recent_store.dart';
 import 'package:asasfans_next/features/music/presentation/music_widgets.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -173,7 +169,8 @@ class _FakeAsfmApi extends AsfmApi {
     ];
     if (query.sort == 'oldest') {
       filtered.sort(
-        (a, b) => (a.date ?? DateTime(9999)).compareTo(b.date ?? DateTime(9999)),
+        (a, b) =>
+            (a.date ?? DateTime(9999)).compareTo(b.date ?? DateTime(9999)),
       );
     } else if (query.sort == 'newest') {
       filtered.sort(
@@ -271,25 +268,25 @@ class _RecordingLinks implements ExternalLinkService {
 /// Metadata only: never initializes AudioPlayer, AudioService or a network call.
 class _QueueFixture extends MusicAudioHandler {
   _QueueFixture() : super(MusicStreamRepository(Dio()));
-  List<MusicTrack> played = [];
+  List<MusicTrack> requested = [];
   final enqueued = <(String id, bool next)>[];
   @override
-  Future<void> enqueue(MusicTrack track, {bool next = false}) async {
-    enqueued.add((track.id, next));
-  }
+  Future<void> playNext(MusicTrack track) async =>
+      enqueued.add((track.id, true));
+  @override
+  Future<void> addToQueue(MusicTrack track) async =>
+      enqueued.add((track.id, false));
 
+  bool randomize = false;
   @override
   Future<void> playTracks(
     List<MusicTrack> values, {
     int start = 0,
-    bool? shuffle,
+    bool shuffle = false,
+    bool fromReplay = false,
   }) async {
-    played = values;
-    if (shuffle != null) {
-      await setShuffleMode(
-        shuffle ? AudioServiceShuffleMode.all : AudioServiceShuffleMode.none,
-      );
-    }
+    requested = values;
+    randomize = shuffle;
   }
 
   int plays = 0;
@@ -308,9 +305,6 @@ class _QueueFixture extends MusicAudioHandler {
   List<MusicTrack> get tracks => [_track];
   @override
   int get index => 0;
-
-  @override
-  List<int> get playOrder => [0];
 }
 
 /// Saves in memory, at once.
@@ -366,7 +360,15 @@ Widget _app(
             ],
           ),
     ),
-    musicAudioHandlerProvider.overrideWith((ref) => _QueueFixture()),
+    musicAudioHandlerProvider.overrideWith((ref) {
+      final handler = _QueueFixture();
+      ref.listen(
+        preferencesControllerProvider.select((s) => s.values.musicPlayMode),
+        (_, mode) => handler.setPlayMode(mode),
+        fireImmediately: true,
+      );
+      return handler;
+    }),
     memberAvatarsProvider.overrideWithValue(const {}),
     ...overrides,
   ],
@@ -398,11 +400,6 @@ void main() {
       ),
     );
     expect(next().onPressed, isNull);
-    await ProviderScope.containerOf(
-      tester.element(find.byType(MusicPlayerPage)),
-    ).read(musicAudioHandlerProvider).setRepeatMode(AudioServiceRepeatMode.all);
-    await tester.pump();
-    expect(next().onPressed, isNotNull);
   });
 
   testWidgets('the song menu downloads and deletes after it has closed', (
@@ -565,11 +562,11 @@ void main() {
     await tester.tap(find.widgetWithText(AppButton, '随机播放'));
     await tester.pumpAndSettle();
     final handler = container.read(musicAudioHandlerProvider) as _QueueFixture;
-    expect(handler.played, hasLength(MusicAudioHandler.maxQueue + 1));
-    expect(handler.shuffled, isTrue);
+    expect(handler.requested, hasLength(MusicAudioHandler.maxQueue + 1));
+    expect(handler.randomize, isTrue);
     await tester.tap(find.widgetWithText(AppButton, '播放全部'));
     await tester.pumpAndSettle();
-    expect(handler.played, hasLength(MusicAudioHandler.maxQueue));
+    expect(handler.requested, hasLength(MusicAudioHandler.maxQueue));
   });
 
   testWidgets('the player lists every day the song was sung', (tester) async {
@@ -600,7 +597,7 @@ void main() {
               tester.element(find.byType(MusicPlayerPage)),
             ).read(musicAudioHandlerProvider)
             as _QueueFixture;
-    expect(handler.played.map((track) => track.id), ['123', '124']);
+    expect(handler.requested.map((track) => track.id), ['123', '124']);
   });
 
   testWidgets('Space plays, Ctrl and the arrows change song and Esc puts '
@@ -655,45 +652,14 @@ void main() {
     expect(find.text('外面'), findsOneWidget);
   });
 
-  testWidgets('recent plays are headed by the day they were played', (
-    tester,
-  ) async {
-    final dir = await tester.runAsync(
-      () => Directory.systemTemp.createTemp('asasfans-recent-page-'),
-    );
-    addTearDown(() => dir!.delete(recursive: true));
-    var at = DateTime.now().subtract(const Duration(days: 1));
-    final recent = MusicRecent(
-      MusicRecentStore(() async => File('${dir!.path}/music_recent.json')),
-      now: () => at,
-    );
-    MusicTrack song(String id) => MusicTrack(
-      id: id,
-      date: DateTime(2026, 10, 15),
-      title: '歌$id',
-      members: const ['嘉然'],
-      duration: const Duration(minutes: 3),
-      status: '完整',
-    );
-    recent.add(song('1'));
-    recent.add(song('2'));
-    at = DateTime.now();
-    recent.add(song('3'));
-    await tester.runAsync(recent.load);
-    await tester.pumpWidget(
-      _app(
-        const MusicRecentPage(),
-        textScale: 1,
-        overrides: [musicRecentProvider.overrideWith((ref) => recent)],
-      ),
-    );
+  testWidgets('recent plays invite sign-in', (tester) async {
+    await tester.pumpWidget(_app(const MusicPage(), textScale: 1));
     await tester.pumpAndSettle();
-    final today = tester.getTopLeft(find.text('今天')).dy;
-    final yesterday = tester.getTopLeft(find.text('昨天')).dy;
-    expect(tester.getTopLeft(find.text('歌3')).dy, greaterThan(today));
-    expect(tester.getTopLeft(find.text('歌3')).dy, lessThan(yesterday));
-    expect(tester.getTopLeft(find.text('歌1')).dy, greaterThan(yesterday));
-    expect(tester.takeException(), isNull);
+    expect(find.text('登录后记录'), findsOneWidget);
+    await tester.pumpWidget(_app(const MusicRecentPage(), textScale: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('登录后查看最近播放'), findsOneWidget);
+    expect(find.text('登录'), findsOneWidget);
   });
 
   testWidgets('a full player bar fits a 320 phone at double text', (
@@ -829,13 +795,13 @@ void main() {
       tester.element(find.byType(MusicPage)),
     );
     final handler = container.read(musicAudioHandlerProvider) as _QueueFixture;
-    expect(handler.played.map((song) => song.id), ['嘉然独唱', '双人合唱']);
+    expect(handler.requested.map((song) => song.id), ['嘉然独唱', '双人合唱']);
 
     // The session's performances honour 更多成员, and 随机播放 takes from the query.
     await tester.tap(find.text('随机播放'));
     await tester.pumpAndSettle();
-    expect(handler.played.map((song) => song.id), ['嘉然独唱', '双人合唱']);
-    expect(handler.shuffled, isTrue);
+    expect(handler.requested.map((song) => song.id), ['嘉然独唱', '双人合唱']);
+    expect(handler.randomize, isTrue);
     await tester.tap(find.text('更多成员'));
     await tester.pumpAndSettle();
     if (find.text('我已了解，继续').evaluate().isNotEmpty) {
@@ -885,10 +851,16 @@ void main() {
     await tester.tap(find.byTooltip('随机播放'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('关闭随机播放'), findsOneWidget);
-    expect(container.read(musicAudioHandlerProvider).shuffled, isTrue);
+    expect(
+      container.read(musicAudioHandlerProvider).playMode,
+      MusicPlayMode.shuffle,
+    );
     await tester.tap(find.byTooltip('关闭随机播放'));
     await tester.pumpAndSettle();
-    expect(container.read(musicAudioHandlerProvider).shuffled, isFalse);
+    expect(
+      container.read(musicAudioHandlerProvider).playMode,
+      MusicPlayMode.list,
+    );
   });
 
   testWidgets('players fit a phone, the rail and a wide window at 2x text', (
@@ -1135,7 +1107,7 @@ void main() {
                 tester.element(find.byType(MusicPage)),
               ).read(musicAudioHandlerProvider)
               as _QueueFixture;
-      expect(handler.played.map((t) => t.id), ['204']);
+      expect(handler.requested.map((t) => t.id), ['204']);
 
       // 4. 加入歌单 picker opens cleanly from overlay context after row unmounts.
       await pumpMenuAndUnmountRow(
@@ -1405,20 +1377,6 @@ void main() {
       AppLoadingVariant.list,
     );
 
-    final unreadyRecent = MusicRecent(_FailingRecentReadStore());
-    await tester.pumpWidget(
-      _app(
-        const MusicRecentPage(),
-        textScale: 1,
-        overrides: [musicRecentProvider.overrideWith((ref) => unreadyRecent)],
-      ),
-    );
-    await tester.pump();
-    expect(
-      tester.widget<AppLoading>(find.byType(AppLoading)).variant,
-      AppLoadingVariant.list,
-    );
-
     await tester.pumpWidget(
       _app(
         const MusicPlaylistsPage(),
@@ -1438,7 +1396,7 @@ void main() {
   });
 
   testWidgets(
-    'playlist detail, downloads, and recent plays support left-swipe removal',
+    'playlist detail and downloads support left-swipe removal',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -1543,30 +1501,6 @@ void main() {
       expect(downloads.of('301'), isNull);
       expect(find.text('还没有下载的歌'), findsOneWidget);
 
-      // 3. Recent plays page: left-swipe removes a single item and keeps others.
-      final dir = await tester.runAsync(
-        () => Directory.systemTemp.createTemp('asasfans-recent-swipe-'),
-      );
-      addTearDown(() => dir!.delete(recursive: true));
-      final recent = MusicRecent(
-        MusicRecentStore(() async => File('${dir!.path}/music_recent.json')),
-      );
-      recent.add(song1);
-      recent.add(song2);
-      await tester.runAsync(recent.load);
-      await tester.pumpWidget(
-        _app(
-          const MusicRecentPage(),
-          textScale: 1,
-          overrides: [musicRecentProvider.overrideWith((ref) => recent)],
-        ),
-      );
-      await tester.pumpAndSettle();
-      await swipeRowLeft('歌单歌曲1');
-      expect(find.text('歌单歌曲1'), findsNothing);
-      expect(find.text('歌单歌曲2'), findsOneWidget);
-      expect(recent.plays.map((p) => p.track.id), ['302']);
-      expect(find.text('清空'), findsOneWidget);
     },
   );
 
@@ -1734,11 +1668,4 @@ void main() {
       findsOneWidget,
     );
   });
-}
-
-class _FailingRecentReadStore extends MusicRecentStore {
-  _FailingRecentReadStore()
-    : super(() async => File('/nonexistent/recent.json'));
-  @override
-  Future<List<MusicPlay>> read() async => const [];
 }

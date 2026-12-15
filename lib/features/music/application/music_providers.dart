@@ -11,12 +11,10 @@ import '../../../core/storage/storage_providers.dart';
 import '../../preferences/application/preferences_controller.dart';
 import '../data/music_download_store.dart';
 import '../data/music_queue_store.dart';
-import '../data/music_recent_store.dart';
 import '../data/music_stream_repository.dart';
 import 'music_audio_handler.dart';
 import 'music_browse.dart';
 import 'music_downloads.dart';
-import 'music_recent.dart';
 
 final musicDioProvider = Provider<Dio>((ref) {
   final dio = Dio(
@@ -53,27 +51,9 @@ final musicDownloadsProvider = ChangeNotifierProvider<MusicDownloads>((ref) {
 });
 final musicMoreMembersProvider = StateProvider<bool>((ref) => false);
 
-
 /// A title for the music page to search for when it next builds, as a
 /// global search's 查看全部 leaves it.
 final musicKeywordRequestProvider = StateProvider<String?>((ref) => null);
-
-/// Songs that began to play, beside the personal database and outside
-/// backups.
-final musicRecentProvider = ChangeNotifierProvider<MusicRecent>((ref) {
-  final recent = MusicRecent(
-    MusicRecentStore(
-      () async => File(
-        path.join(
-          path.dirname(await resolvePersonalDatabasePath()),
-          'music_recent.json',
-        ),
-      ),
-    ),
-  );
-  unawaited(recent.load());
-  return recent;
-});
 
 /// The last run's queue, beside the personal database and outside backups.
 final musicQueueStoreProvider = Provider(
@@ -91,12 +71,12 @@ final musicAudioHandlerProvider = ChangeNotifierProvider<MusicAudioHandler>((
   ref,
 ) {
   final downloads = ref.read(musicDownloadsProvider);
-  final recent = ref.read(musicRecentProvider);
   final handler = MusicAudioHandler(
     ref.read(musicStreamRepositoryProvider),
     offline: downloads.of,
     downloadsReady: downloads.load(),
-    onPlay: recent.add,
+    onPlayModeRequest: (mode) =>
+        ref.read(preferencesControllerProvider.notifier).setMusicPlayMode(mode),
   );
   ref.listen(
     preferencesControllerProvider.select((s) => s.values.musicLoudnessEnabled),
@@ -108,6 +88,21 @@ final musicAudioHandlerProvider = ChangeNotifierProvider<MusicAudioHandler>((
   ref.listen(
     preferencesControllerProvider.select((s) => s.values.musicVolume),
     (_, volume) => unawaited(handler.setVolume(volume)),
+    fireImmediately: true,
+  );
+  ref.listen(
+    preferencesControllerProvider.select((s) => s.values.musicPlayMode),
+    (_, value) => handler.setPlayMode(value),
+    fireImmediately: true,
+  );
+  ref.listen(
+    preferencesControllerProvider.select((s) => s.values.musicListEnd),
+    (_, value) => handler.setListEnd(value),
+    fireImmediately: true,
+  );
+  ref.listen(
+    preferencesControllerProvider.select((s) => s.values.musicSource),
+    (_, value) => handler.setSourcePreference(value),
     fireImmediately: true,
   );
   _keepQueue(ref, handler, ref.read(musicQueueStoreProvider));
@@ -132,11 +127,21 @@ void _keepQueue(Ref ref, MusicAudioHandler handler, MusicQueueStore store) {
     final tracks = handler.tracks.toList();
     final at = handler.index;
     final position = handler.position;
-    writing = writing.then((_) => store.write(tracks, at, position)).catchError(
-      (Object _) {
-        // The next change tries again; playback does not depend on it.
-      },
-    );
+    final played = handler.playedIds;
+    final fromReplay = handler.fromReplay;
+    writing = writing
+        .then(
+          (_) => store.write(
+            tracks,
+            at,
+            position,
+            played: played,
+            fromReplay: fromReplay,
+          ),
+        )
+        .catchError((Object _) {
+          // The next change tries again; playback does not depend on it.
+        });
   }
 
   void changed() {
@@ -169,7 +174,13 @@ void _keepQueue(Ref ref, MusicAudioHandler handler, MusicQueueStore store) {
   unawaited(
     store.read().then((saved) {
       if (saved != null) {
-        handler.restore(saved.tracks, index: saved.index, at: saved.at);
+        handler.restore(
+          saved.tracks,
+          index: saved.index,
+          at: saved.at,
+          played: saved.played,
+          fromReplay: saved.fromReplay,
+        );
       }
       ready = true;
     }),
