@@ -725,11 +725,11 @@ class FixtureAsfmApi extends AsfmApi {
   }
 
   @override
-  Future<FmFacets> facets({required bool graduated}) async {
+  Future<FmFacets> facets(MusicSongQuery query) async {
     if (fail) throw const ApiFailure(ApiFailureKind.offline);
     final visible = [
       for (final item in _performances)
-        if (graduated || !item.graduated) item,
+        if (query.graduated || !item.graduated) item,
     ];
     final byYear = <int, int>{};
     final byMember = <String, int>{};

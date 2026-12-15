@@ -205,6 +205,13 @@ class _MusicPageState extends ConsumerState<MusicPage> {
     );
 
     final songQuery = (
+      scope: 'all',
+      allMembers: _members.length > 1,
+      mood: null,
+      singing: null,
+      source: null,
+      playableOnly: false,
+      biliOnly: false,
       q: _q,
       members: _membersParam,
       year: _year,
@@ -217,18 +224,27 @@ class _MusicPageState extends ConsumerState<MusicPage> {
       studioOnly: _studioOnly,
     );
     final sessionQuery = (
+      songsOnly: true,
       q: _q,
       members: _membersParam,
       year: _year,
       sort: _sessionSort,
     );
-    final workQuery = (q: _q, members: _membersParam, sort: _workSort);
+    final workQuery = (
+      language: null,
+      genre: null,
+      originalOnly: false,
+      studioOnly: false,
+      q: _q,
+      members: _membersParam,
+      sort: _workSort,
+    );
 
     final songs = _tab == _MusicTab.songs
         ? ref.watch(musicSongListProvider(songQuery))
         : null;
     final facets = (_tab == _MusicTab.songs || _tab == _MusicTab.sessions)
-        ? ref.watch(musicFacetsProvider(more)).valueOrNull
+        ? ref.watch(musicFacetsProvider(songQuery)).valueOrNull
         : null;
     final years = [
       for (final entry in facets?.byYear ?? const <({int year, int count})>[])
@@ -648,7 +664,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
               edgeOffset: MediaQuery.paddingOf(context).top,
               onRefresh: () async {
                 ref.invalidate(musicLatestSessionProvider);
-                ref.invalidate(musicFacetsProvider(more));
+                ref.invalidate(musicFacetsProvider(songQuery));
                 switch (_tab) {
                   case _MusicTab.songs:
                     ref.invalidate(musicSongListProvider(songQuery));

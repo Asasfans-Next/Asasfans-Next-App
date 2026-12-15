@@ -80,7 +80,7 @@ class _FakeAsfmApi extends AsfmApi {
   }) async => FmPage(items, items.length, null);
 
   @override
-  Future<FmFacets> facets({required bool graduated}) async =>
+  Future<FmFacets> facets(MusicSongQuery query) async =>
       FmFacets(items.length, const [(year: 2026, count: 3)], const {});
 
   @override

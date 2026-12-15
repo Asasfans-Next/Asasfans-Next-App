@@ -184,10 +184,10 @@ class _FakeAsfmApi extends AsfmApi {
   }
 
   @override
-  Future<FmFacets> facets({required bool graduated}) async {
+  Future<FmFacets> facets(MusicSongQuery query) async {
     final visible = [
       for (final item in _all)
-        if (graduated || !item.graduated) item,
+        if (query.graduated || !item.graduated) item,
     ];
     final byYear = <int, int>{};
     for (final item in visible) {
