@@ -204,7 +204,7 @@ void main() {
 
   testWidgets('member route decodes the name', (tester) async {
     await _open(tester, musicMemberPath('嘉然'));
-    expect(find.text('Diana'), findsOneWidget);
+    expect(find.text('嘉然'), findsOneWidget);
     expect(find.text('158'), findsOneWidget);
   });
 

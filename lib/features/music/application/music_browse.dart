@@ -306,12 +306,14 @@ final musicLyricsProvider = FutureProvider.autoDispose<MusicLyrics?>((
 class MusicLookup {
   MusicLookup(this._api);
   final AsfmApi _api;
-  final _waiting = <String, Completer<FmPerformance?>>{};
+  final _waiting = <String, Completer<(FmPerformance?, FmRemoval?)>>{};
   var _scheduled = false;
 
   /// The current record for [id], null when it was removed or is unknown.
-  Future<FmPerformance?> current(String id) {
-    if (_api.seen(id) case final seen?) return Future.value(seen);
+  Future<FmPerformance?> current(String id) async => (await lookup(id)).$1;
+
+  Future<(FmPerformance?, FmRemoval?)> lookup(String id) {
+    if (_api.seen(id) case final seen?) return Future.value((seen, null));
     final waiting = _waiting.putIfAbsent(id, Completer.new);
     // A frame builds without yielding, so a microtask runs once it is done.
     if (!_scheduled) {
@@ -331,7 +333,7 @@ class MusicLookup {
       try {
         final found = await _api.lookup(chunk);
         for (final id in chunk) {
-          batch[id]!.complete(found.performances[id]);
+          batch[id]!.complete((found.performances[id], found.removed[id]));
         }
       } on Object catch (error, stack) {
         for (final id in chunk) {
