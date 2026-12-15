@@ -178,8 +178,8 @@ void main() {
     tester,
   ) async {
     final container = await _open(tester, musicWorkPath(_work));
-    expect(find.text('原唱 萧敬腾'), findsOneWidget);
-    expect(find.text('未注明日期'), findsOneWidget);
+    expect(find.text('原唱 萧敬腾（待确认）'), findsOneWidget);
+    expect(find.text('版本谱系'), findsOneWidget);
     final queue = container.read(musicAudioHandlerProvider) as _Queue;
     await tester.tap(find.text('播放全部'));
     expect(queue.requested.map((song) => song.id), ['3', '2', '4', '1']);
