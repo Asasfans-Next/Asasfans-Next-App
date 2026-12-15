@@ -1470,8 +1470,20 @@ void main() {
     await tester.tap(find.text('嘉然').last);
     await tester.pumpAndSettle();
     expect(api.songQueries.last.members, '嘉然,思诺');
-    expect(api.songQueries.last.allMembers, isTrue);
+    expect(api.songQueries.last.allMembers, isFalse);
     expect(api.songQueries.last.graduated, isTrue);
+
+    await tester.tap(find.text('更多筛选'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('选中的成员同时参与'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('选中的成员同时参与'));
+    await tester.pumpAndSettle();
+    expect(api.songQueries.last.allMembers, isFalse);
+    await tester.tap(find.text('应用筛选'));
+    await tester.pumpAndSettle();
+    expect(api.songQueries.last.allMembers, isTrue);
+    expect(api.songQueries.last.members, '嘉然,思诺');
   });
 
   testWidgets(
