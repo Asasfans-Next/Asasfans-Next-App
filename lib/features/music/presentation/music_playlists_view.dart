@@ -7,12 +7,20 @@ import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_pressable.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../../account/application/main_account_providers.dart';
 import '../../library/application/library_providers.dart';
 import '../application/music_browse.dart';
 import '../application/music_providers.dart';
+import '../data/asfm_api.dart';
 import 'music_browse_views.dart';
+import 'music_cards.dart';
+
+final musicPlaylistSearchProvider = StateProvider<String>((ref) {
+  ref.watch(musicPlaylistCategoryProvider);
+  return '';
+});
 
 /// 歌单: the places songs are kept for the listener, then the radio's
 /// playlists.
@@ -45,12 +53,19 @@ class MusicPlaylistsView extends ConsumerWidget {
       (
         AppIcons.downloaded,
         '已下载',
-        downloads.loaded ? '${downloads.items.length} 首' : '正在读取',
+        downloads.failed
+            ? '读取失败'
+            : downloads.loaded
+            ? '${downloads.items.length} 首'
+            : '正在读取',
         '贝拉',
         '/music/downloads',
       ),
     ];
+    final search = ref.watch(musicPlaylistSearchProvider);
+    final category = ref.watch(musicPlaylistCategoryProvider);
     return MusicSectionScroll(
+      resetKey: (search, category),
       section: MusicSection.playlists,
       header: header,
       onRefresh: () async => ref.invalidate(musicCatalogPlaylistsProvider),
@@ -58,12 +73,24 @@ class MusicPlaylistsView extends ConsumerWidget {
         SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 16),
-            child: _EntryCards(entries: entries),
+            child: Column(
+              spacing: 16,
+              children: [
+                _EntryCards(entries: entries),
+                MusicSearchField(
+                  value: search,
+                  hintText: '搜索歌单',
+                  onChanged: (value) =>
+                      ref.read(musicPlaylistSearchProvider.notifier).state =
+                          value,
+                ),
+              ],
+            ),
           ),
         ),
         SliverPadding(
           padding: EdgeInsets.symmetric(horizontal: gutter),
-          sliver: const MusicCatalogSliver(),
+          sliver: _CatalogSliver(search: search, category: category),
         ),
       ],
     );
@@ -145,5 +172,113 @@ class _EntryCards extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+class _CatalogSliver extends ConsumerWidget {
+  const _CatalogSliver({required this.search, required this.category});
+  final String search;
+  final String? category;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final term = musicSearchTerm(search)?.toLowerCase();
+    if (term == null) return SliverToBoxAdapter(child: musicTooManyWords());
+    return ref
+        .watch(musicCatalogPlaylistsProvider)
+        .when(
+          loading: () => const SliverToBoxAdapter(child: AppLoading.cards()),
+          error: (_, _) => SliverToBoxAdapter(
+            child: AppError(
+              message: '歌单加载失败',
+              onRetry: () => ref.invalidate(musicCatalogPlaylistsProvider),
+            ),
+          ),
+          data: (items) {
+            final groups = <String, List<FmCatalogPlaylist>>{};
+            for (final item in items) {
+              final group = groups[item.category] ??= [];
+              if ([
+                item.title,
+                item.description,
+                item.category,
+              ].any((text) => text.toLowerCase().contains(term))) {
+                group.add(item);
+              }
+            }
+            final selected = groups.containsKey(category) ? category : null;
+            final visible = groups.entries.where(
+              (group) =>
+                  group.value.isNotEmpty &&
+                  (selected == null || selected == group.key),
+            );
+            return SliverList.list(
+              children: [
+                musicToolRow(context, 0, [
+                  for (final key in <String?>[null, ...groups.keys])
+                    AppChoice(
+                      label: Text(
+                        key == null
+                            ? '全部'
+                            : key.isEmpty
+                            ? '其他'
+                            : key,
+                      ),
+                      selected: key == selected,
+                      onSelected: (_) {
+                        ref.read(musicPlaylistCategoryProvider.notifier).state =
+                            key;
+                        ref.read(musicPlaylistSearchProvider.notifier).state =
+                            search;
+                      },
+                    ),
+                ]),
+                if (visible.isEmpty)
+                  const AppEmpty(title: '没有找到歌单', detail: '试试其他歌单名称。'),
+                for (final group in visible) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 10),
+                    child: Text(
+                      group.key.isEmpty ? '其他' : group.key,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      const gap = AppTokens.itemGap;
+                      final columns =
+                          ((constraints.maxWidth + gap) ~/ (144 + gap)).clamp(
+                            1,
+                            items.length,
+                          );
+                      final width =
+                          (constraints.maxWidth + gap) / columns - gap;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: Wrap(
+                          spacing: gap,
+                          runSpacing: gap,
+                          children: [
+                            for (final item in group.value)
+                              SizedBox(
+                                width: width.clamp(0, 200),
+                                child: MusicPlaylistCard(
+                                  title: item.title,
+                                  detail: '${item.songCount} 首',
+                                  cover: item.cover,
+                                  onTap: () =>
+                                      context.push(musicCatalogPath(item.id)),
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ],
+            );
+          },
+        );
   }
 }

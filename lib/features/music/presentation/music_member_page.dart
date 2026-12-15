@@ -4,186 +4,259 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_list.dart';
+import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../../content/presentation/content_images.dart';
 import '../application/music_browse.dart';
+import '../data/asfm_api.dart';
+import '../domain/music_track.dart';
 import 'music_browse_views.dart';
+import 'music_cards.dart';
 import 'music_detail_views.dart';
+import 'music_playlist_detail.dart';
+
+final _popularTracks = FutureProvider.autoDispose
+    .family<List<MusicTrack>, FmMember>((ref, member) async {
+      final ids = [
+        for (final work in member.topWorks.take(20))
+          ?work.memberLatestPerformanceId,
+      ];
+      if (ids.isEmpty) return [];
+      final result = await ref.watch(asfmApiProvider).lookup(ids);
+      return {
+        for (final id in ids)
+          if (result.performances[id] case final song?) song.id: song.track,
+      }.values.toList();
+    });
+
+final _expanded = StateProvider.autoDispose.family<bool, String>(
+  (ref, name) => false,
+);
 
 class MusicMemberPage extends ConsumerWidget {
   const MusicMemberPage({super.key, required this.name});
   final String name;
 
   @override
-  Widget build(
-    BuildContext context,
-    WidgetRef ref,
-  ) => musicDetailPage(ref, '成员', musicMemberProvider(name), (member) {
-    final theme = Theme.of(context);
-    final tone = MemberTone.of(member.name, theme.brightness);
-    final maximum = member.byYear.fold(1, (n, item) => math.max(n, item.count));
-    final number = theme.textTheme.titleLarge?.copyWith(
-      fontFeatures: AppTheme.tabular,
-    );
-    const digits = TextStyle(fontFeatures: AppTheme.tabular);
-    const gap = EdgeInsets.only(top: 20);
-    return [
-      SliverToBoxAdapter(
-        child: AppCard(
+  Widget build(BuildContext context, WidgetRef ref) => musicLibraryDetail(
+    ref,
+    '成员',
+    musicMemberProvider(name),
+    const AppEmpty(title: '没有找到这位成员', detail: '返回电台首页查看成员。'),
+    (member) {
+      final theme = Theme.of(context);
+      final tone = MemberTone.of(member.name, theme.brightness);
+      final maximum = member.byYear.fold(
+        1,
+        (n, item) => math.max(n, item.count),
+      );
+      final years = member.byYear.toList()
+        ..sort((a, b) => a.year.compareTo(b.year));
+      final popular = ref.watch(_popularTracks(member));
+      final tracks = popular.asData?.value ?? const <MusicTrack>[];
+      final count = musicPlayableTracks(ref, tracks).length;
+      final expanded = ref.watch(_expanded(name));
+      final scale = MediaQuery.textScalerOf(context).scale(1);
+      const digits = TextStyle(fontFeatures: AppTheme.tabular);
+      const gap = EdgeInsets.only(top: 20);
+      Widget section(String title, Widget content) => SliverToBoxAdapter(
+        child: Padding(
+          padding: gap,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 14,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
             children: [
-              musicHeading(
-                context,
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: tone.color, width: 2),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: ContentAvatar(
-                      name: member.name,
-                      size: 60,
-                      image: member.avatar == null
-                          ? null
-                          : Uri.tryParse(member.avatar!),
-                    ),
-                  ),
-                ),
-                member.name,
-                [if (member.englishName.isNotEmpty) member.englishName],
-              ),
-              Row(
-                children: [
-                  for (final (label, count) in [
-                    ('演唱', member.performances),
-                    ('作品', member.works),
-                    ('场次', member.sessions),
-                    ('独唱', member.solos),
-                  ])
-                    Expanded(
-                      child: Column(
-                        children: [
-                          Text('$count', style: number),
-                          Text(label, style: theme.textTheme.bodySmall),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-              if (member.firstDate != null || member.lastDate != null)
-                musicDateRange(context, member.firstDate, member.lastDate),
+              Text(title, style: theme.textTheme.titleLarge),
+              content,
             ],
           ),
         ),
-      ),
-      if (member.byYear.isNotEmpty)
+      );
+      String date(DateTime value) => value.toIso8601String().substring(0, 10);
+      return [
         SliverToBoxAdapter(
-          child: AppSection(
-            header: '各年演唱',
-            margin: gap,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Table(
-                  defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                  columnWidths: const {
-                    0: IntrinsicColumnWidth(),
-                    2: IntrinsicColumnWidth(),
-                  },
-                  children: [
-                    for (final item in member.byYear)
-                      TableRow(
-                        children: [
-                          Text(
-                            '${item.year}',
-                            style: digits,
-                            semanticsLabel: '${item.year} 年',
-                          ),
-                          ExcludeSemantics(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 12,
-                              ),
-                              child: LinearProgressIndicator(
-                                value: item.count / maximum,
-                                color: tone.color,
-                                backgroundColor: tone.wash,
-                                minHeight: 8,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '${item.count}',
-                            style: digits,
-                            textAlign: TextAlign.end,
-                            semanticsLabel: '演唱 ${item.count} 次',
-                          ),
-                        ],
+          child: AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 14,
+              children: [
+                musicHeading(
+                  context,
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: tone.color, width: 2),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: ContentAvatar(
+                        name: member.name,
+                        size: 60,
+                        image: member.avatar == null
+                            ? null
+                            : Uri.tryParse(member.avatar!),
                       ),
+                    ),
+                  ),
+                  member.name,
+                  [
+                    if (member.firstDate != null && member.lastDate != null)
+                      '${date(member.firstDate!)} 至 ${date(member.lastDate!)}',
+                    '${member.sessions} 场直播',
+                    '唱过 ${member.works} 首歌',
                   ],
                 ),
-              ),
-            ],
-          ),
-        ),
-      if (member.topWorks.isNotEmpty)
-        SliverToBoxAdapter(
-          child: AppSection(
-            header: '唱得最多',
-            margin: gap,
-            children: [
-              for (final work in member.topWorks)
-                musicWorkRow(context, work, member: true),
-            ],
-          ),
-        ),
-      if (member.partners.isNotEmpty)
-        SliverToBoxAdapter(
-          child: AppSection(
-            header: '常合作',
-            margin: gap,
-            children: [
-              for (final partner in member.partners)
-                AppRow(
-                  title: Text(
-                    partner.name,
-                    style: TextStyle(
-                      color: MemberTone.of(partner.name, theme.brightness).text,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    AppButton.withIcon(
+                      primary: true,
+                      icon: const Icon(AppIcons.play),
+                      label: Text(
+                        '播放热门曲目',
+                        semanticsLabel: '播放热门曲目：${member.name}唱得最多的 $count 首',
+                      ),
+                      onPressed: count == 0
+                          ? null
+                          : () => playMusicAll(ref, tracks),
                     ),
-                  ),
-                  value: Text('${partner.count} 次', style: digits),
+                    AppButton.withIcon(
+                      tonal: true,
+                      icon: const Icon(AppIcons.shuffle),
+                      label: const Text('随机播放'),
+                      onPressed: count == 0
+                          ? null
+                          : () => playMusicAll(ref, tracks, shuffle: true),
+                    ),
+                  ],
                 ),
-            ],
+              ],
+            ),
           ),
         ),
-      if (member.recentSessions.isNotEmpty)
-        SliverToBoxAdapter(
-          child: AppSection(
-            header: '最近场次',
-            margin: gap,
-            children: [
-              for (final session in member.recentSessions)
-                musicSessionRow(context, session),
-            ],
+        if (popular.isLoading)
+          section('唱得最多', const Center(child: AppLoading.inline()))
+        else if (popular.hasError)
+          section(
+            '唱得最多',
+            AppError(
+              compact: true,
+              message: '热门曲目加载失败',
+              onRetry: () => ref.invalidate(_popularTracks(member)),
+            ),
+          )
+        else if (tracks.isNotEmpty) ...[
+          musicDetailSongs(
+            context,
+            tracks,
+            heading: '唱得最多',
+            count: expanded ? tracks.length : math.min(10, tracks.length),
           ),
-        ),
-      if (member.originalWorks.isNotEmpty)
-        SliverToBoxAdapter(
-          child: AppSection(
-            header: '原创作品',
-            margin: gap,
-            children: [
-              for (final work in member.originalWorks)
-                musicWorkRow(context, work),
-            ],
+          if (tracks.length > 10)
+            SliverToBoxAdapter(
+              child: Center(
+                child: AppButton(
+                  onPressed: () =>
+                      ref.read(_expanded(name).notifier).state = !expanded,
+                  child: Text(
+                    expanded ? '收起曲目' : '展开 ${tracks.length} 首',
+                    style: digits,
+                  ),
+                ),
+              ),
+            ),
+        ],
+        if (member.recentSessions.isNotEmpty)
+          section(
+            '最近的场次',
+            MusicShelfRow(
+              gutter: 0,
+              itemWidth: 260,
+              children: [
+                for (final session in member.recentSessions)
+                  MusicSessionCard(session: session),
+              ],
+            ),
           ),
-        ),
-    ];
-  });
+        if (member.originalWorks.isNotEmpty)
+          SliverToBoxAdapter(
+            child: AppSection(
+              header: '原唱作品',
+              margin: gap,
+              children: [
+                for (final work in member.originalWorks)
+                  musicWorkRow(context, work),
+              ],
+            ),
+          ),
+        if (member.partners.isNotEmpty)
+          section(
+            '合唱搭档',
+            MusicShelfRow(
+              gutter: 0,
+              itemWidth: 120 * scale,
+              children: [
+                for (final partner in member.partners)
+                  MusicMemberCard(
+                    name: partner.name,
+                    detail: '${partner.count} 次合唱',
+                  ),
+              ],
+            ),
+          ),
+        if (years.isNotEmpty)
+          section(
+            '按年份的演唱数',
+            AppCard(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = math.max(
+                    64 * scale,
+                    constraints.maxWidth / years.length,
+                  );
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        for (final year in years)
+                          SizedBox(
+                            width: width,
+                            child: Column(
+                              spacing: 6,
+                              children: [
+                                Text(
+                                  '${year.count}',
+                                  style: digits,
+                                  semanticsLabel: '演唱 ${year.count} 次',
+                                ),
+                                ColoredBox(
+                                  color: tone.color,
+                                  child: SizedBox(
+                                    width: 28,
+                                    height: 120 * year.count / maximum,
+                                  ),
+                                ),
+                                Text(
+                                  '${year.year}',
+                                  style: digits,
+                                  semanticsLabel: '${year.year} 年',
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+      ];
+    },
+  );
 }

@@ -4,10 +4,9 @@ import 'package:asasfans_next/app/theme/app_theme.dart';
 import 'package:asasfans_next/core/storage/storage_providers.dart';
 import 'package:asasfans_next/features/library/application/library_providers.dart';
 import 'package:asasfans_next/features/library/data/sqlite_library_repository.dart';
-import 'package:asasfans_next/features/library/domain/library_models.dart';
-import 'package:asasfans_next/features/library/domain/library_page.dart';
 import 'package:asasfans_next/features/music/application/music_browse.dart';
 import 'package:asasfans_next/features/music/data/asfm_api.dart';
+import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/features/music/presentation/music_favorites_page.dart';
 import 'package:asasfans_next/shared/widgets/app_states.dart';
 import 'package:dio/dio.dart';
@@ -21,13 +20,11 @@ class _PendingMusicRepository extends SqliteLibraryRepository {
   _PendingMusicRepository(super.db, {required this.pendingFavorites})
     : super(backgroundDecoding: false);
 
-  final Completer<LibraryPage<MusicFavorite>> pendingFavorites;
+  final Completer<List<MusicTrack>> pendingFavorites;
 
   @override
-  Future<LibraryPage<MusicFavorite>> musicFavoritePage({
-    LibraryCursor? cursor,
-    int limit = 40,
-  }) => pendingFavorites.future;
+  Future<List<MusicTrack>> musicFavorites({int limit = 200}) =>
+      pendingFavorites.future;
 }
 
 class _EmptyAsfmApi extends AsfmApi {
@@ -40,7 +37,7 @@ void main() {
   testWidgets('MusicFavoritesPage shows AppLoading.list() on initial load', (
     tester,
   ) async {
-    final pendingFavorites = Completer<LibraryPage<MusicFavorite>>();
+    final pendingFavorites = Completer<List<MusicTrack>>();
 
     Widget wrap(Widget home) => ProviderScope(
       overrides: [
@@ -60,14 +57,15 @@ void main() {
 
     await tester.pumpWidget(wrap(const MusicFavoritesPage()));
     await tester.pump();
+    expect(find.text('正在读取收藏'), findsOneWidget);
     expect(find.byType(AppLoading), findsOneWidget);
     expect(
       tester.widget<AppLoading>(find.byType(AppLoading)).variant,
       AppLoadingVariant.list,
     );
-    pendingFavorites.complete(LibraryPage(items: const []));
+    pendingFavorites.complete(const []);
     await tester.pumpAndSettle();
     expect(find.byType(AppLoading), findsNothing);
-    expect(find.text('还没有收藏的歌'), findsOneWidget);
+    expect(find.text('还没有收藏'), findsOneWidget);
   });
 }

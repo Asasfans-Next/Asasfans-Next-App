@@ -560,7 +560,8 @@ void main() {
     expect(handler.randomize, isTrue);
     await tester.tap(find.widgetWithText(AppButton, '播放全部'));
     await tester.pumpAndSettle();
-    expect(handler.requested, hasLength(MusicAudioHandler.maxQueue));
+    expect(handler.requested, hasLength(MusicAudioHandler.maxQueue + 1));
+    expect(handler.randomize, isFalse);
   });
 
   testWidgets('the player lists every day the song was sung', (tester) async {

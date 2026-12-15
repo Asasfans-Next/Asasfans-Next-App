@@ -450,68 +450,6 @@ Widget musicBrowseError(Object error, String noun, VoidCallback retry) =>
         onRetry: retry,
       );
 
-class MusicCatalogSliver extends ConsumerWidget {
-  const MusicCatalogSliver({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => ref
-      .watch(musicCatalogPlaylistsProvider)
-      .when(
-        loading: () => const SliverToBoxAdapter(child: AppLoading.list()),
-        error: (error, _) => SliverToBoxAdapter(
-          child: musicBrowseError(
-            error,
-            '歌单',
-            () => ref.invalidate(musicCatalogPlaylistsProvider),
-          ),
-        ),
-        data: (items) {
-          if (items.isEmpty) {
-            return const SliverToBoxAdapter(child: AppEmpty(title: '暂无歌单'));
-          }
-          final groups = <String, List<FmCatalogPlaylist>>{};
-          for (final item in items) {
-            (groups[item.category] ??= []).add(item);
-          }
-          return SliverList.list(
-            children: [
-              for (final group in groups.entries)
-                AppSection(
-                  header: group.key.isEmpty ? '其他' : group.key,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  children: [
-                    for (final item in group.value)
-                      AppRow(
-                        leadingWidth: 56,
-                        leading: musicArtwork(
-                          context,
-                          cover: item.cover,
-                          width: 56,
-                        ),
-                        title: _title(item.title),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (item.description.isNotEmpty)
-                              Text(
-                                item.description,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            Text(musicCatalogStats(item), style: _digits),
-                          ],
-                        ),
-                        showChevron: true,
-                        onTap: () => context.push(musicCatalogPath(item.id)),
-                      ),
-                  ],
-                ),
-            ],
-          );
-        },
-      );
-}
-
 const _digits = TextStyle(fontFeatures: AppTheme.tabular);
 Text _title(String value) => Text(
   value,
@@ -523,8 +461,17 @@ Text _title(String value) => Text(
   ),
 );
 
-String musicCatalogStats(FmCatalogPlaylist item) =>
-    '${item.songCount} 首 · ${musicLength(item.duration)}';
+String musicCatalogStats(FmCatalogPlaylist item) {
+  final ms = item.duration.inMilliseconds;
+  final minutes = (ms / Duration.millisecondsPerMinute).round();
+  final duration = switch (ms) {
+    >= Duration.millisecondsPerHour => '${minutes ~/ 60} 小时 ${minutes % 60} 分',
+    > 0 && < Duration.millisecondsPerMinute => '不足 1 分钟',
+    _ => '${minutes.clamp(0, 59)} 分钟',
+  };
+  return '${item.songCount} 首 · $duration';
+}
+
 String musicLength(Duration d) => d.inHours == 0
     ? musicDuration(d)
     : '${d.inHours}:${(d.inMinutes % 60).toString().padLeft(2, "0")}:${(d.inSeconds % 60).toString().padLeft(2, "0")}';
