@@ -28,9 +28,9 @@ abstract final class AppTheme {
   /// platform font.
   static const titleFamily = 'AsasfansTitle';
 
-  /// Every character a root title can show: the five root names in use and
+  /// Every character a root title can show: the root names in use and
   /// Today's date title ("12月14日 星期日").
-  static const titleGlyphs = '0123456789月日星期一二三四五六音乐历我的';
+  static const titleGlyphs = '0123456789月日星期一二三四五六电台历我的';
 
   /// Member colours, keyed by the calendar's member names.
   static const memberColors = <String, Color>{

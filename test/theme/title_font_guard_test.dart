@@ -27,7 +27,7 @@ void main() {
         }
       }
     }
-    expect(found, containsAll(['音乐', '日历', '我的']));
+    expect(found, containsAll(['电台', '日历', '我的']));
     expect(
       missing,
       isEmpty,

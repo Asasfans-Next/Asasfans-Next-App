@@ -247,7 +247,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
       appBar: AppPageBar.root(
-        title: const Text('音乐'),
+        title: const Text('电台'),
         actions: const [MusicStudioButton()],
       ),
       body: LayoutBuilder(
@@ -298,7 +298,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const RootHeading(title: '音乐', fadeOutOnScroll: true),
+                    const RootHeading(title: '电台', fadeOutOnScroll: true),
                     const SizedBox(height: 12),
                     if (showLatest && side == null) ...[
                       latest,
