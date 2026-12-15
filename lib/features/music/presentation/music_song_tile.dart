@@ -247,6 +247,7 @@ class MusicSongTile extends ConsumerWidget {
     this.availableWidth,
     this.place = MusicSongPlace.list,
     this.note,
+    this.menu = const [],
   });
   final MusicTrack track;
   final VoidCallback onPlay;
@@ -256,6 +257,9 @@ class MusicSongTile extends ConsumerWidget {
   /// Words after the date and version, such as where the song starts in the
   /// replay or the session a version was sung in.
   final String? note;
+
+  /// This page's own menu items, after the usual ones, such as 从最近播放中删除.
+  final List<AppMenuEntry> menu;
 
   /// What a search found this by, marked in the title.
   final String? keyword;
@@ -335,24 +339,27 @@ class MusicSongTile extends ConsumerWidget {
       await showAppContextMenu(
         context,
         position: position,
-        items: _songMenuItems(
-          context: context,
-          container: container,
-          track: track,
-          current: current,
-          canDownload: canDownload,
-          playable: isSaved || (current?.hasAudio ?? true),
-          kept: kept,
-          place: place,
-          handler: handler,
-          links: links,
-          downloads: downloads,
-          visibleMonth: visibleMonth,
-          selectedDay: selectedDay,
-          rootNavigator: rootNavigator,
-          router: router,
-          toast: toast,
-        ),
+        items: [
+          ..._songMenuItems(
+            context: context,
+            container: container,
+            track: track,
+            current: current,
+            canDownload: canDownload,
+            playable: isSaved || (current?.hasAudio ?? true),
+            kept: kept,
+            place: place,
+            handler: handler,
+            links: links,
+            downloads: downloads,
+            visibleMonth: visibleMonth,
+            selectedDay: selectedDay,
+            rootNavigator: rootNavigator,
+            router: router,
+            toast: toast,
+          ),
+          ...menu,
+        ],
       );
     }
 

@@ -12,6 +12,7 @@ import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import '../data/asfm_api.dart';
 import '../data/music_download_store.dart';
 import '../data/music_stream_repository.dart';
+import '../domain/listen_tally.dart';
 import '../domain/music_track.dart';
 
 /// Signed stream URLs never enter media metadata or the saved queue.
@@ -21,12 +22,17 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     MusicDownload? Function(String id)? offline,
     Future<void>? downloadsReady,
     this.onPlayModeRequest,
+    this.onListened,
   }) : _offline = offline ?? _none,
        _downloadsReady = downloadsReady;
   final Future<void>? _downloadsReady;
   final MusicStreamRepository _streams;
 
   final Future<void> Function(MusicPlayMode)? onPlayModeRequest;
+
+  /// Called with a song's id each time a round of it counts as heard.
+  final void Function(String id)? onListened;
+  final _tally = ListenTally();
   final _playedIds = <String>[];
   List<String> get playedIds => List.unmodifiable(_playedIds);
   List<MusicTrack> get played {
@@ -215,10 +221,26 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         _subscriptions.add(
           _player.playbackEventStream.listen((_) => _publish()),
         );
-        _subscriptions.add(_player.playingStream.listen((_) => _publish()));
+        _subscriptions.add(
+          _player.playingStream.listen((playing) {
+            final song = current;
+            if (!playing && song != null && !_loading) {
+              _heard(song, _tally.pause(song.id, _player.position));
+            }
+            _publish();
+          }),
+        );
         _subscriptions.add(
           _player.positionStream.listen((position) {
             _position.value = this.position;
+            final song = current;
+            if (song != null &&
+                !_loading &&
+                _resumeAt == null &&
+                _player.playing &&
+                _player.processingState == audio.ProcessingState.ready) {
+              _heard(song, _tally.progress(song.id, position));
+            }
           }),
         );
         _subscriptions.add(
@@ -411,6 +433,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     _holdPlay = false;
     _loadPlays = resume;
     _resetSource();
+    _tally.jump();
     _loading = true;
     mediaItem.add(_media(song));
     _publish();
@@ -590,8 +613,21 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     }
   }
 
+  void _heard(MusicTrack song, bool counted) {
+    if (counted) onListened?.call(song.id);
+  }
+
   Future<void> _completed() async {
-    if (current == null) return;
+    final song = current;
+    if (song == null) return;
+    _heard(
+      song,
+      _tally.finish(
+        song.id,
+        _player.position,
+        _player.duration ?? song.duration,
+      ),
+    );
     final repeat = playMode == MusicPlayMode.one || _tracks.length == 1;
     final end =
         !repeat &&
@@ -669,6 +705,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
 
   @override
   Future<void> seek(Duration position) async {
+    _tally.jump();
     if (current != null && (_engine == null || _resumeAt != null)) {
       _resumeAt = position;
       _publish();
@@ -693,6 +730,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   Future<void> skipToQueueItem(int index) async {
     if (index < 0 || index >= _tracks.length) return;
     _index = index;
+    _tally.reset();
     await _load();
   }
 

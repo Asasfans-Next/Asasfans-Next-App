@@ -15,6 +15,7 @@ import '../data/music_stream_repository.dart';
 import 'music_audio_handler.dart';
 import 'music_browse.dart';
 import 'music_downloads.dart';
+import 'music_recent.dart';
 
 final musicDioProvider = Provider<Dio>((ref) {
   final dio = Dio(
@@ -72,6 +73,7 @@ final musicAudioHandlerProvider = ChangeNotifierProvider<MusicAudioHandler>((
     downloadsReady: downloads.load(),
     onPlayModeRequest: (mode) =>
         ref.read(preferencesControllerProvider.notifier).setMusicPlayMode(mode),
+    onListened: (id) => unawaited(ref.read(musicRecentProvider)?.record(id)),
   );
   ref.listen(
     preferencesControllerProvider.select((s) => s.values.musicLoudnessEnabled),

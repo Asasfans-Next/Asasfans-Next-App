@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../shared/theme/app_icons.dart';
+import '../../../core/network/api_failure.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_pressable.dart';
@@ -53,14 +55,23 @@ class MusicFavoritesPage extends ConsumerWidget {
     final state = ref.watch(_favorites);
     final byDate = ref.watch(_byDate);
     final newest = ref.watch(_newestFirst);
+    final guest =
+        ref.watch(musicGuestFavoritesProvider).valueOrNull ?? const [];
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: const AppPageBar(title: Text('我的收藏')),
       body: Builder(
         builder: (context) => CustomScrollView(
           slivers: [
+            if (guest.isNotEmpty)
+              SliverPadding(
+                padding: pageInsets(context, top: 8).copyWith(bottom: 12),
+                sliver: SliverToBoxAdapter(child: _GuestSongs(songs: guest)),
+              ),
             SliverPadding(
-              padding: pageInsets(context, top: 8),
+              padding: guest.isEmpty
+                  ? pageInsets(context, top: 8)
+                  : pageInsets(context, top: 8).copyWith(top: 0),
               sliver: state.when(
                 skipLoadingOnReload: true,
                 loading: () => const SliverToBoxAdapter(
@@ -234,6 +245,116 @@ class _FavoriteSongs extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Songs kept here before signing in: brought into the account, or cleared.
+class _GuestSongs extends ConsumerStatefulWidget {
+  const _GuestSongs({required this.songs});
+  final List<MusicTrack> songs;
+
+  @override
+  ConsumerState<_GuestSongs> createState() => _GuestSongsState();
+}
+
+class _GuestSongsState extends ConsumerState<_GuestSongs> {
+  bool _merging = false;
+
+  /// Songs the last merge left here: removed, or unknown to the radio.
+  int _skipped = 0;
+
+  Future<void> _merge() async {
+    final repository = ref.read(libraryRepositoryProvider);
+    final api = ref.read(asfmApiProvider);
+    final toast = captureAppToast(context);
+    final songs = widget.songs;
+    setState(() => _merging = true);
+    try {
+      final found = <String, FmPerformance>{};
+      for (var start = 0; start < songs.length; start += 500) {
+        final result = await api.lookup([
+          for (final song in songs.skip(start).take(500)) song.id,
+        ]);
+        found.addAll(result.performances);
+      }
+      final adopted = [
+        for (final song in songs)
+          if (found[song.id] case final current?) (song.id, current.track),
+      ];
+      final stored = await libraryWrite(
+        toast,
+        () => repository.adoptGuestMusicFavorites(adopted),
+        done: adopted.isEmpty ? null : '已把 ${adopted.length} 首合并到账号',
+      );
+      if (stored && mounted) {
+        setState(() => _skipped = songs.length - adopted.length);
+      }
+    } on ApiFailure {
+      toast('查询曲库失败，请重试');
+    } finally {
+      if (mounted) setState(() => _merging = false);
+    }
+  }
+
+  Future<void> _clear() async {
+    final repository = ref.read(libraryRepositoryProvider);
+    final toast = captureAppToast(context);
+    final confirmed = await showAppConfirm(
+      context,
+      title: '清空本机收藏？',
+      message: '本机 ${widget.songs.length} 首没登录时收藏的歌会被删掉，不能恢复。账号里的收藏不受影响。',
+      confirmLabel: '清空',
+      destructive: true,
+    );
+    if (confirmed) {
+      await libraryWrite(
+        toast,
+        repository.clearGuestMusicFavorites,
+        done: '已清空本机收藏',
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Text(
+            '本机还有 ${widget.songs.length} 首没登录时收藏的歌',
+            style: theme.textTheme.titleSmall,
+          ),
+          if (_skipped > 0)
+            Text(
+              '其中 $_skipped 首已下架或曲库里查不到，没有合并。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              AppButton(
+                primary: true,
+                onPressed: _merging ? null : _merge,
+                child: _merging
+                    ? const AppLoading.inline()
+                    : const Text('合并到账号'),
+              ),
+              AppButton(
+                tonal: true,
+                onPressed: _merging ? null : _clear,
+                child: const Text('清空本机收藏'),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

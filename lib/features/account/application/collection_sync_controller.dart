@@ -1,22 +1,29 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import '../../../core/storage/local_database.dart';
 import '../../library/data/cloud_collections.dart';
 import '../../library/data/cloud_music.dart';
-import '../../library/data/library_codec.dart';
 import '../../library/domain/library_repository.dart';
+import '../../music/data/asfm_api.dart';
+import '../../music/domain/music_track.dart';
 import '../domain/main_account.dart';
 import 'main_account_controller.dart';
 
 class CollectionSyncController extends ChangeNotifier {
-  CollectionSyncController(this.account, this.db, this.library) {
+  CollectionSyncController(this.account, this.db, this.library, this.lookup) {
     _subscription = library.collectionChanges.listen((_) => schedule());
   }
   final MainAccountController account;
   final LocalDatabase db;
   final LibraryRepository library;
+
+  /// The radio's current records for kept song ids, 500 at most a call.
+  final Future<FmLookup> Function(List<String> ids) lookup;
+
+  /// Kept song ids looked up in this run: each is checked once for a new
+  /// number in the radio's catalogue.
+  final _checked = <String>{};
   late final StreamSubscription<int> _subscription;
   Timer? _timer;
   bool busy = false;
@@ -102,41 +109,66 @@ class CollectionSyncController extends ChangeNotifier {
   ) async {
     final api = account.api;
     final music = CloudMusic(db, owner);
-    final songs = await music.pending('song');
-    // In small calls: at most 100 changes and about 40 KB each.
-    for (var offset = 0; offset < songs.length;) {
-      final batch = <SqlRow>[];
-      final ops = <Map<String, Object?>>[];
-      var bytes = 0;
-      while (offset < songs.length && batch.length < 100 && bytes < 40000) {
-        final row = songs[offset++];
-        batch.add(row);
-        final id = (row['key'] as String).substring(5);
-        if (row['op'] == 'remove') {
-          ops.add({'op': 'remove', 'id': id});
-        } else if (row['snapshot'] case final String snapshot) {
-          // A song that cannot be synced stays on the device only.
-          final song = cloudSong(LibraryCodec.decodeSong(snapshot));
-          if (song != null) {
-            ops.add({
-              'op': 'add',
-              'song': song,
-              'addedAt': DateTime.fromMillisecondsSinceEpoch(
-                row['added_at'] as int,
-                isUtc: true,
-              ).toIso8601String(),
-            });
-            bytes += utf8.encode(jsonEncode(ops.last)).length;
-          }
-        }
-      }
-      if (ops.isNotEmpty) await api.pushSongs(token, ops);
+    final songs = await music.pending();
+    for (var offset = 0; offset < songs.length; offset += 100) {
+      final batch = songs.sublist(offset, min(offset + 100, songs.length));
+      await api.fmSyncFavorites(token, [
+        for (final row in batch)
+          (op: row['op'] as String, id: (row['key'] as String).substring(5)),
+      ]);
       if (!active()) return;
       await music.acknowledge(batch);
     }
-    final kept = await api.songs(token);
+    var remote = await api.fmFavorites(token);
     if (!active()) return;
-    await music.reconcileSongs(kept);
+    // A song new to this device needs its record; one the radio has since
+    // renumbered moves to its new id, oldest first so the order holds.
+    final local = await music.ids();
+    final asked = [
+      for (final entry in remote.reversed)
+        if (!local.contains(entry.id) || !_checked.contains(entry.id)) entry.id,
+    ];
+    final found = <String, MusicTrack>{};
+    final renumbered = <FmOp>[];
+    for (var start = 0; start < asked.length; start += 500) {
+      final chunk = asked.sublist(start, min(start + 500, asked.length));
+      final result = await lookup(chunk);
+      if (!active()) return;
+      for (final id in chunk) {
+        _checked.add(id);
+        if (result.performances[id] case final song?) {
+          found[song.id] = song.track;
+          if (song.id != id) {
+            renumbered.addAll([
+              (op: 'remove', id: id),
+              (op: 'add', id: song.id),
+            ]);
+          }
+        } else if (result.removed[id] case final removal?
+            when removal.title.trim().isNotEmpty) {
+          found[id] = MusicTrack(
+            id: id,
+            date: null,
+            title: removal.title,
+            members: const [],
+            duration: Duration.zero,
+            status: '',
+          );
+        }
+      }
+    }
+    for (var offset = 0; offset < renumbered.length; offset += 100) {
+      await api.fmSyncFavorites(
+        token,
+        renumbered.sublist(offset, min(offset + 100, renumbered.length)),
+      );
+      if (!active()) return;
+    }
+    if (renumbered.isNotEmpty) {
+      remote = await api.fmFavorites(token);
+      if (!active()) return;
+    }
+    await music.reconcile(remote, found);
   }
 
   @override

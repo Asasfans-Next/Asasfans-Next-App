@@ -13,6 +13,7 @@ import '../../account/application/main_account_providers.dart';
 import '../../library/application/library_providers.dart';
 import '../application/music_browse.dart';
 import '../application/music_providers.dart';
+import '../application/music_recent.dart';
 import '../data/asfm_api.dart';
 import 'music_browse_views.dart';
 import 'music_cards.dart';
@@ -30,6 +31,8 @@ class MusicPlaylistsView extends ConsumerWidget {
     final signedIn = ref.watch(
       mainAccountControllerProvider.select((state) => state.session != null),
     );
+    final recent = ref.watch(musicRecentProvider);
+    final recentItems = recent?.items;
     final entries = [
       (
         AppIcons.favoriteOn,
@@ -42,9 +45,21 @@ class MusicPlaylistsView extends ConsumerWidget {
         '嘉然',
         '/music/favorites',
       ),
-      // Recent plays are an account's; until they are read from it, only a
-      // guest is shown the way to them.
-      if (!signedIn) (AppIcons.history, '最近播放', '登录后记录', '乃琳', '/music/recent'),
+      (
+        AppIcons.history,
+        '最近播放',
+        !signedIn
+            ? '登录后记录'
+            : recent == null
+            ? '绑定邮箱后记录'
+            : recentItems != null
+            ? '${recentItems.length} 首'
+            : recent.status == MusicRecentStatus.error
+            ? '读取失败'
+            : '正在读取',
+        '乃琳',
+        '/music/recent',
+      ),
       (
         AppIcons.downloaded,
         '已下载',

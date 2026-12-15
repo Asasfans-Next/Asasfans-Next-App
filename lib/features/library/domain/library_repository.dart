@@ -141,5 +141,14 @@ abstract interface class LibraryRepository {
   Future<List<MusicTrack>> musicFavorites({int limit = 200});
   Future<void> setMusicFavorite(MusicTrack track, bool favorite);
 
+  /// Songs kept on this device while nobody was signed in, oldest first.
+  /// Empty while nobody is signed in.
+  Future<List<MusicTrack>> guestMusicFavorites();
+
+  /// Keeps [songs] in this account and queues them oldest first, removing
+  /// each guest copy: a pair is the guest's id and the song kept for it.
+  Future<void> adoptGuestMusicFavorites(List<(String, MusicTrack)> songs);
+  Future<void> clearGuestMusicFavorites();
+
   Future<void> close();
 }

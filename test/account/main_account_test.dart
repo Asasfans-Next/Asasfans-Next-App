@@ -7,6 +7,7 @@ import 'package:asasfans_next/features/library/data/cloud_collections.dart';
 import 'package:asasfans_next/features/library/data/cloud_music.dart';
 import 'package:asasfans_next/features/library/data/sqlite_library_repository.dart';
 import 'package:asasfans_next/features/library/domain/library_models.dart';
+import 'package:asasfans_next/features/music/data/asfm_api.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/core/domain/content_identity.dart';
 import 'package:flutter/material.dart';
@@ -98,28 +99,50 @@ class FakeMainApi implements MainAccountApi {
   Future<List<CloudFavorite>> favorites(String token) async =>
       pull == null ? [] : await pull!.future;
 
-  /// The account's kept songs, changed as a client asks.
-  final cloudSongs = <String, CloudSong>{};
-  final songOps = <Map<String, Object?>>[];
+  final cloudSongs = <String, int>{};
+  final songOps = <List<FmOp>>[];
+  int _addedAt = 0;
+
   @override
-  Future<void> pushSongs(String token, List<Map<String, Object?>> ops) async {
-    songOps.addAll(ops);
+  Future<void> fmSyncFavorites(String token, List<FmOp> ops) async {
+    songOps.add(ops);
     for (final op in ops) {
-      if (op['op'] == 'remove') {
-        cloudSongs.remove(op['id']);
+      if (op.op == 'remove') {
+        cloudSongs.remove(op.id);
       } else {
-        final track = cloudTrack(op['song']);
-        cloudSongs[track.id] = CloudSong(
-          track,
-          DateTime.parse(op['addedAt']! as String).millisecondsSinceEpoch,
-        );
+        cloudSongs[op.id] = ++_addedAt;
       }
     }
   }
 
   @override
-  Future<List<CloudSong>> songs(String token) async => [...cloudSongs.values];
+  Future<List<FmEntry>> fmFavorites(String token) async =>
+      [for (final entry in cloudSongs.entries) (id: entry.key, at: entry.value)]
+        ..sort((a, b) => b.at.compareTo(a.at));
+
+  @override
+  Future<({List<FmEntry> items, bool historyEnabled})> fmRecent(
+    String token,
+  ) async => (items: <FmEntry>[], historyEnabled: true);
+  @override
+  Future<bool> fmRecord(String token, String id) async => true;
+  @override
+  Future<void> fmForget(String token, String id) async {}
+  @override
+  Future<void> fmForgetAll(String token) async {}
+  @override
+  Future<bool> fmKeepHistory(String token, bool enabled) async => enabled;
 }
+
+class _Performance extends Fake implements FmPerformance {
+  _Performance(this.track);
+  @override
+  final MusicTrack track;
+  @override
+  String get id => track.id;
+}
+
+Future<FmLookup> emptyLookup(List<String> ids) async => const FmLookup({}, {});
 
 void main() {
   testWidgets('a code sent to one address does not bind another typed '
@@ -250,7 +273,7 @@ void main() {
       backgroundDecoding: false,
     );
     addTearDown(library.close);
-    final sync = CollectionSyncController(controller, db, library);
+    final sync = CollectionSyncController(controller, db, library, emptyLookup);
     addTearDown(sync.dispose);
     await sync.sync();
     expect(controller.session, isNull);
@@ -274,7 +297,12 @@ void main() {
         backgroundDecoding: false,
       );
       addTearDown(library.close);
-      final sync = CollectionSyncController(controller, db, library);
+      final sync = CollectionSyncController(
+        controller,
+        db,
+        library,
+        emptyLookup,
+      );
       addTearDown(sync.dispose);
       final work = sync.sync();
       await Future<void>.delayed(Duration.zero);
@@ -296,7 +324,7 @@ void main() {
     );
 
     const undated = MusicTrack(
-      id: '42',
+      id: 'vtb:A000042',
       date: null,
       title: '发行版',
       members: ['嘉然'],
@@ -307,6 +335,7 @@ void main() {
     /// One device of account a, syncing through [api].
     Future<(SqliteLibraryRepository, CollectionSyncController)> device(
       FakeMainApi api, {
+      Future<FmLookup> Function(List<String>) lookup = emptyLookup,
       bool importLocal = false,
       MemoryLocalDatabase? on,
     }) async {
@@ -326,52 +355,83 @@ void main() {
         backgroundDecoding: false,
       );
       addTearDown(library.close);
-      final sync = CollectionSyncController(controller, db, library);
+      final sync = CollectionSyncController(controller, db, library, lookup);
       addTearDown(sync.dispose);
       return (library, sync);
     }
 
-    test('travel between two devices of one account', () async {
+    test('another device gets the current radio snapshot', () async {
       final api = FakeMainApi();
       final (phone, phoneSync) = await device(api);
-      final (desk, deskSync) = await device(api);
-      await phone.setMusicFavorite(song('1'), true);
+      final (desk, deskSync) = await device(
+        api,
+        lookup: (ids) async =>
+            FmLookup({for (final id in ids) id: _Performance(song(id))}, {}),
+      );
+      await phone.setMusicFavorite(undated, true);
       await phoneSync.sync();
       expect(phoneSync.error, isNull);
-      expect(api.cloudSongs.keys, ['1']);
-
       await deskSync.sync();
-      expect(await desk.musicFavoriteIds(), {'1'});
-      await desk.setMusicFavorite(song('1'), false);
+      expect(deskSync.error, isNull);
+      final track = (await desk.musicFavorites()).single;
+      expect((track.id, track.title), (undated.id, song(undated.id).title));
+      await desk.setMusicFavorite(track, false);
       await deskSync.sync();
       await phoneSync.sync();
       expect(await phone.musicFavoriteIds(), isEmpty);
     });
 
-    test(
-      'six-field replies preserve radio snapshots for the same id',
-      () async {
-        final api = FakeMainApi();
-        final (phone, sync) = await device(api);
-        final rich = MusicTrack(
-          id: '7',
-          date: DateTime(2026, 9, 17),
-          title: '现场',
-          members: const ['嘉然'],
-          duration: Duration.zero,
-          status: '',
-          workId: 'w_7',
-          frame: 'f-7',
-        );
-        await phone.setMusicFavorite(rich, true);
-        await sync.sync();
-        expect(sync.error, isNull);
-        final track = (await phone.musicFavorites()).single;
-        expect((track.id, track.workId, track.frame), ('7', 'w_7', 'f-7'));
-      },
-    );
+    test('a new number replaces the old one on both sides', () async {
+      final api = FakeMainApi();
+      final (phone, sync) = await device(
+        api,
+        lookup: (ids) async =>
+            FmLookup({ids.single: _Performance(song('2'))}, {}),
+      );
+      await phone.setMusicFavorite(song('1'), true);
+      await sync.sync();
+      expect(sync.error, isNull);
+      expect(api.songOps.last, [(op: 'remove', id: '1'), (op: 'add', id: '2')]);
+      expect(api.cloudSongs.keys, ['2']);
+      expect((await phone.musicFavorites()).single.id, '2');
+    });
 
-    test('a guest brings songs into the account once', () async {
+    test('removed songs keep a title and unknown ids stay online', () async {
+      final api = FakeMainApi()..cloudSongs.addAll({'1': 1, '2': 2});
+      final (phone, sync) = await device(
+        api,
+        lookup: (_) async =>
+            const FmLookup({}, {'1': FmRemoval('1', '旧歌', '下架')}),
+      );
+      await sync.sync();
+      expect(sync.error, isNull);
+      final track = (await phone.musicFavorites()).single;
+      expect((track.id, track.title, track.date), ('1', '旧歌', null));
+      expect(track.members, isEmpty);
+      expect(track.duration, Duration.zero);
+      expect(api.cloudSongs.keys, contains('2'));
+    });
+
+    test('a failed lookup leaves local favorites intact', () async {
+      final api = FakeMainApi()..cloudSongs['1'] = 1;
+      final (phone, sync) = await device(
+        api,
+        lookup: (ids) async {
+          if (ids.contains('2')) throw StateError('offline');
+          return FmLookup({'1': _Performance(song('1'))}, {});
+        },
+      );
+      await sync.sync();
+      expect(await phone.musicFavoriteIds(), {'1'});
+      api.cloudSongs
+        ..clear()
+        ..['2'] = 2;
+      await sync.sync();
+      expect(sync.error, isNotNull);
+      expect(await phone.musicFavoriteIds(), {'1'});
+    });
+
+    test('guest songs move only when adopted and sync oldest first', () async {
       final db = MemoryLocalDatabase();
       final guest = SqliteLibraryRepository(db, backgroundDecoding: false);
       addTearDown(guest.close);
@@ -379,39 +439,23 @@ void main() {
       await guest.setMusicFavorite(undated, true);
       final api = FakeMainApi();
       final (account, sync) = await device(api, importLocal: true, on: db);
+      expect(await account.musicFavoriteIds(), isEmpty);
+      await sync.sync();
+      expect(api.songOps, isEmpty);
+      final songs = await account.guestMusicFavorites();
+      expect(songs.map((track) => track.id), ['1', undated.id]);
+      await account.adoptGuestMusicFavorites([
+        (songs.first.id, song('2')),
+        (songs.last.id, undated),
+      ]);
+      expect(await guest.musicFavoriteIds(), isEmpty);
+      expect(await account.musicFavoriteIds(), {'2', undated.id});
       await sync.sync();
       expect(sync.error, isNull);
-      expect(await account.musicFavoriteIds(), {'1', undated.id});
-      expect(api.cloudSongs.keys, ['1']);
-      // The guest's own copy stays for when nobody is signed in.
-      await account.setMusicFavorite(song('1'), false);
-      expect(await guest.musicFavoriteIds(), {'1', undated.id});
-    });
-
-    test('a song that cannot be synced stays on the device', () async {
-      final api = FakeMainApi();
-      final db = MemoryLocalDatabase();
-      final (phone, sync) = await device(api, on: db);
-      await phone.setMusicFavorite(song('0123'), true);
-      await phone.setMusicFavorite(undated, true);
-      await phone.setMusicFavorite(
-        MusicTrack(
-          id: '7',
-          date: DateTime(2026, 9, 17),
-          title: '长' * 300,
-          members: const ['嘉然'],
-          duration: const Duration(minutes: 4),
-          status: '',
-        ),
-        true,
-      );
-      await sync.sync();
-      expect(sync.error, isNull);
-      expect(await phone.musicFavoriteIds(), {'0123', undated.id, '7'});
-      expect(api.cloudSongs.keys, ['7']);
-      expect(api.cloudSongs['7']!.track.title, hasLength(200));
-      await phone.setMusicFavorite(undated, false);
-      expect(await CloudMusic(db, 'a').pending('song'), isEmpty);
+      expect(api.songOps.single, [
+        (op: 'add', id: '2'),
+        (op: 'add', id: undated.id),
+      ]);
     });
   });
 }

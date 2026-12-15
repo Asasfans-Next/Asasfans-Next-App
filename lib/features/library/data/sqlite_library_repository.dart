@@ -12,7 +12,6 @@ import '../domain/library_models.dart';
 import '../domain/library_page.dart';
 import 'library_codec.dart';
 import 'cloud_collections.dart';
-import 'cloud_music.dart';
 
 class SqliteLibraryRepository implements LibraryRepository {
   SqliteLibraryRepository(
@@ -1115,12 +1114,12 @@ class SqliteLibraryRepository implements LibraryRepository {
   }
 
   /// Leaves the change to be synced, the latest one per key.
-  List<SqlStatement> _queueMusic(String key, String op) => [
+  List<SqlStatement> _queueMusic(String key, String op, {int? at}) => [
     if (owner != 'local')
       SqlStatement(
         'INSERT INTO cloud_outbox(owner,key,op,queued_at) VALUES(?,?,?,?) '
         'ON CONFLICT(owner,key) DO UPDATE SET op=excluded.op,queued_at=MAX(cloud_outbox.queued_at+1,excluded.queued_at)',
-        [owner, key, op, _clock().microsecondsSinceEpoch],
+        [owner, key, op, at ?? _clock().microsecondsSinceEpoch],
       ),
   ];
 
@@ -1135,13 +1134,45 @@ class SqliteLibraryRepository implements LibraryRepository {
             'DELETE FROM music_favorites WHERE owner=? AND song_id=?',
             [owner, track.id],
           ),
-    if (cloudSong(track) != null)
-      ..._queueMusic('song:${track.id}', favorite ? 'add' : 'remove')
-    else if (owner != 'local')
-      SqlStatement('DELETE FROM cloud_outbox WHERE owner=? AND key=?', [
-        owner,
-        'song:${track.id}',
-      ]),
+    ..._queueMusic('song:${track.id}', favorite ? 'add' : 'remove'),
+  ], collections: true);
+
+  @override
+  Future<List<MusicTrack>> guestMusicFavorites() async => owner == 'local'
+      ? const []
+      : [
+          for (final row in (await _batch([
+            const SqlStatement(
+              "SELECT song_id,snapshot FROM music_favorites WHERE owner='local' ORDER BY added_at,song_id",
+              [],
+              true,
+            ),
+          ])).single)
+            _song(row),
+        ];
+
+  @override
+  Future<void> adoptGuestMusicFavorites(List<(String, MusicTrack)> songs) {
+    final kept = _now;
+    final queued = _clock().microsecondsSinceEpoch;
+    return _write([
+      for (final (index, (guest, track)) in songs.indexed) ...[
+        SqlStatement(
+          'INSERT INTO music_favorites VALUES(?,?,?,?) ON CONFLICT DO NOTHING',
+          [owner, track.id, LibraryCodec.encodeSong(track), kept + index],
+        ),
+        ..._queueMusic('song:${track.id}', 'add', at: queued + index),
+        SqlStatement(
+          "DELETE FROM music_favorites WHERE owner='local' AND song_id=?",
+          [guest],
+        ),
+      ],
+    ], collections: true);
+  }
+
+  @override
+  Future<void> clearGuestMusicFavorites() => _write([
+    const SqlStatement("DELETE FROM music_favorites WHERE owner='local'"),
   ], collections: true);
 }
 

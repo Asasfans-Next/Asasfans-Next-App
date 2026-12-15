@@ -38,9 +38,22 @@ abstract interface class MainAccountApi {
   Future<Set<String>> push(String token, List<Map<String, Object?>> ops);
   Future<List<CloudFavorite>> favorites(String token);
 
-  /// Kept songs: changes applied in order, each `add` carrying the song.
-  Future<void> pushSongs(String token, List<Map<String, Object?>> ops);
-  Future<List<CloudSong>> songs(String token);
+  /// The account's radio favorites, newest first.
+  Future<List<FmEntry>> fmFavorites(String token);
+
+  /// Applies [ops] in order, 100 at most; a later `add` is kept later.
+  Future<void> fmSyncFavorites(String token, List<FmOp> ops);
+
+  /// Recent plays, latest first, and whether new plays are kept.
+  Future<({List<FmEntry> items, bool historyEnabled})> fmRecent(String token);
+
+  /// Keeps one play of [id]; false when the account keeps no new plays.
+  Future<bool> fmRecord(String token, String id);
+  Future<void> fmForget(String token, String id);
+  Future<void> fmForgetAll(String token);
+
+  /// Turns keeping new plays on or off; returns what the account now does.
+  Future<bool> fmKeepHistory(String token, bool enabled);
 }
 
 /// Dedicated first-party transport. Public feeds, feedback and media use their own clients.
@@ -76,9 +89,6 @@ class HttpMainAccountApi implements MainAccountApi {
       }
       final data = error.response?.data;
       final status = error.response?.statusCode ?? 500;
-      if (data is Map && data['code'] == 'MUSIC_FAVORITES_LIMIT') {
-        throw const MainAccountFailure('收藏的歌超过账号上限，请先取消一些');
-      }
       if (data is Map && data['error'] is String && status < 500) {
         throw MainAccountFailure(
           data['error'] as String,
@@ -251,31 +261,69 @@ class HttpMainAccountApi implements MainAccountApi {
     return result;
   }
 
-  @override
-  Future<void> pushSongs(String token, List<Map<String, Object?>> ops) =>
-      _request('music/favorites/sync', token: token, body: {'ops': ops});
+  static List<FmEntry> _entries(Object? items, String time) => [
+    for (final raw in items! as List)
+      (
+        id: (raw as Map<String, dynamic>)['performanceId'] as String,
+        at: raw[time] as int,
+      ),
+  ];
 
   @override
-  Future<List<CloudSong>> songs(String token) async {
-    final result = <CloudSong>[];
-    String? cursor;
-    do {
-      final json = await _request(
-        'music/favorites',
-        token: token,
-        query: {'limit': 200, 'cursor': ?cursor},
-      );
-      for (final raw in json['items'] as List) {
-        final row = raw as Map<String, dynamic>;
-        result.add(
-          CloudSong(
-            cloudTrack(row['song']),
-            DateTime.parse(row['addedAt'] as String).millisecondsSinceEpoch,
-          ),
-        );
-      }
-      cursor = json['nextCursor'] as String?;
-    } while (cursor != null);
-    return result;
+  Future<List<FmEntry>> fmFavorites(String token) async => _entries(
+    (await _request('fm/favorites', token: token))['items'],
+    'addedAt',
+  );
+
+  @override
+  Future<void> fmSyncFavorites(String token, List<FmOp> ops) => _request(
+    'fm/favorites/sync',
+    token: token,
+    body: {
+      'ops': [
+        for (final op in ops) {'op': op.op, 'performanceId': op.id},
+      ],
+    },
+  );
+
+  @override
+  Future<({List<FmEntry> items, bool historyEnabled})> fmRecent(
+    String token,
+  ) async {
+    final json = await _request('fm/recent', token: token);
+    return (
+      items: _entries(json['items'], 'playedAt'),
+      historyEnabled: json['historyEnabled'] as bool,
+    );
   }
+
+  @override
+  Future<bool> fmRecord(String token, String id) async =>
+      (await _request(
+            'fm/recent',
+            token: token,
+            body: {'performanceId': id},
+          ))['recorded']
+          as bool;
+
+  @override
+  Future<void> fmForget(String token, String id) => _request(
+    'fm/recent/${Uri.encodeComponent(id)}',
+    token: token,
+    method: 'DELETE',
+  );
+
+  @override
+  Future<void> fmForgetAll(String token) =>
+      _request('fm/recent', token: token, method: 'DELETE');
+
+  @override
+  Future<bool> fmKeepHistory(String token, bool enabled) async =>
+      (await _request(
+            'fm/preferences',
+            token: token,
+            body: {'historyEnabled': enabled},
+            method: 'PUT',
+          ))['historyEnabled']
+          as bool;
 }

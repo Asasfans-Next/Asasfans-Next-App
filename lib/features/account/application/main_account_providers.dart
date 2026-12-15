@@ -6,6 +6,7 @@ import '../../../app/providers.dart';
 import '../../../core/config/app_version.dart';
 import '../../../core/storage/storage_providers.dart';
 import '../../library/application/library_providers.dart';
+import '../../music/application/music_browse.dart';
 import '../domain/main_account.dart';
 import '../data/main_account_api.dart';
 import '../data/main_account_vault.dart';
@@ -58,6 +59,7 @@ final collectionSyncProvider =
         ref.read(mainAccountControllerProvider),
         ref.watch(localDatabaseProvider),
         ref.watch(libraryRepositoryProvider),
+        ref.watch(asfmApiProvider).lookup,
       );
       final lifecycle = AppLifecycleListener(
         onResume: () => controller.schedule(delay: Duration.zero),
