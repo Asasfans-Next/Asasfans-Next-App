@@ -18,7 +18,63 @@ import '../../content/presentation/content_images.dart';
 import '../application/music_browse.dart';
 import '../application/music_providers.dart';
 import '../data/asfm_api.dart';
+import '../domain/music_track.dart';
 import 'music_browse_views.dart';
+
+/// Whether [track] can play: a copy on this device, or the radio's last
+/// word on it in this run. A track the radio has not described yet counts as
+/// playable and the player finds out.
+bool musicTrackPlayable(WidgetRef ref, MusicTrack track) =>
+    ref.read(musicDownloadsProvider).of(track.id) != null ||
+    (ref.read(asfmApiProvider).seen(track.id)?.hasAudio ?? true);
+
+/// The tracks of [tracks] that [musicTrackPlayable] lets through, in order.
+List<MusicTrack> musicPlayableTracks(
+  WidgetRef ref,
+  Iterable<MusicTrack> tracks,
+) => [
+  for (final track in tracks)
+    if (musicTrackPlayable(ref, track)) track,
+];
+
+/// Plays the list a row sits in from that row, as the web radio's rows do:
+/// the playable tracks of [tracks] become the queue, from [index]. The track
+/// that is on pauses or resumes instead; one that cannot play does nothing.
+Future<void> playMusicList(
+  WidgetRef ref,
+  List<MusicTrack> tracks,
+  int index, {
+  bool fromReplay = false,
+}) async {
+  final handler = ref.read(musicAudioHandlerProvider);
+  final tapped = tracks[index];
+  if (handler.current?.id == tapped.id) {
+    return handler.playing ? handler.pause() : handler.play();
+  }
+  if (!musicTrackPlayable(ref, tapped)) return;
+  final playable = musicPlayableTracks(ref, tracks);
+  await handler.playTracks(
+    playable,
+    start: playable.indexOf(tapped),
+    fromReplay: fromReplay,
+  );
+}
+
+/// 播放全部 and 随机播放: the playable tracks of [tracks] from the first, or
+/// shuffled into a new queue without changing the play mode. Does nothing
+/// when none can play; callers disable the button then.
+Future<void> playMusicAll(
+  WidgetRef ref,
+  Iterable<MusicTrack> tracks, {
+  bool shuffle = false,
+  bool fromReplay = false,
+}) async {
+  final playable = musicPlayableTracks(ref, tracks);
+  if (playable.isEmpty) return;
+  await ref
+      .read(musicAudioHandlerProvider)
+      .playTracks(playable, shuffle: shuffle, fromReplay: fromReplay);
+}
 
 /// Whether [session] has anything its play button could start: a preview
 /// song with audio, a loaded song with audio, or a replay.
