@@ -1049,11 +1049,7 @@ class _MusicDay extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final more = ref.watch(musicMoreMembersProvider);
-    final tracks = musicVisible(
-      session.performances.map((item) => item.track),
-      more: more,
-    );
+    final tracks = [for (final item in session.performances) item.track];
     if (tracks.isEmpty) return const _EmptySection('暂时没有歌回');
     final currentId = ref.watch(
       musicAudioHandlerProvider.select((h) => h.current?.id),
@@ -1065,10 +1061,8 @@ class _MusicDay extends ConsumerWidget {
     final today = ref.watch(localDateProvider);
     final history = ref.watch(todayMusicHistoryProvider).valueOrNull;
     final anniversaries = <int, List<MusicTrack>>{};
-    for (final track in musicVisible(
-      (history?.items ?? const <FmPerformance>[]).map((item) => item.track),
-      more: more,
-    )) {
+    for (final item in history?.items ?? const <FmPerformance>[]) {
+      final track = item.track;
       if (track.date case final date? when date.year < today.year) {
         (anniversaries[date.year] ??= []).add(track);
       }

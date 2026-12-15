@@ -17,7 +17,6 @@ class MusicTrack {
     this.versionType,
     this.cover,
     this.frame,
-    this.graduated = false,
   });
   final String id;
 
@@ -46,11 +45,6 @@ class MusicTrack {
   /// generic one; resolved with [musicImageUrl].
   final String? frame;
 
-  /// A member who has since left sang in it.
-  final bool graduated;
-
-  bool get hasMoreMembers =>
-      graduated || members.any(const {'向晚', '珈乐'}.contains);
   bool get isLive => status.toLowerCase().contains('live');
   String get singers => members.join('、');
   String get dateLabel => switch (date) {

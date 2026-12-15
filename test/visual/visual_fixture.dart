@@ -638,7 +638,7 @@ class FixtureAsfmApi extends AsfmApi {
         isOriginal: false,
         date: track.date,
         members: track.members,
-        graduated: track.hasMoreMembers,
+        graduated: track.members.any(const {'向晚', '珈乐'}.contains),
         duration: track.duration,
         status: track.status,
         versionType: index == 1 ? 'studio_remix' : 'live_clip',

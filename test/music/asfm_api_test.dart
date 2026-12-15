@@ -213,13 +213,13 @@ void main() {
       versionType: 'live_replay',
       cover: 'https://i1.hdslb.com/bfs/archive/a.jpg',
       frame: 'f-1',
-      graduated: true,
     );
-    final back = LibraryCodec.decodeSong(LibraryCodec.encodeSong(track));
+    final snapshot = jsonDecode(LibraryCodec.encodeSong(track)) as Map;
+    snapshot['graduated'] = 'ignored';
+    final back = LibraryCodec.decodeSong(jsonEncode(snapshot));
     expect(back.id, track.id);
     expect(back.date, isNull);
     expect(back.frame, 'f-1');
-    expect(back.graduated, isTrue);
     final old = LibraryCodec.decodeSong(
       jsonEncode({
         'v': 1,

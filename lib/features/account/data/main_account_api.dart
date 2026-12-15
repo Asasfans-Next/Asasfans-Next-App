@@ -40,19 +40,6 @@ abstract interface class MainAccountApi {
   /// Kept songs: changes applied in order, each `add` carrying the song.
   Future<void> pushSongs(String token, List<Map<String, Object?>> ops);
   Future<List<CloudSong>> songs(String token);
-
-  /// Playlists without their songs, then one with them; null once deleted.
-  Future<List<CloudPlaylist>> playlists(String token);
-  Future<CloudPlaylist?> playlist(String token, String id);
-
-  /// Stores the whole playlist over what was there; the new version comes back.
-  Future<int> putPlaylist(
-    String token,
-    String id,
-    String name,
-    List<Map<String, Object?>> songs,
-  );
-  Future<void> deletePlaylist(String token, String id);
 }
 
 /// Dedicated first-party transport. Public feeds, feedback and media use their own clients.
@@ -90,9 +77,6 @@ class HttpMainAccountApi implements MainAccountApi {
       final status = error.response?.statusCode ?? 500;
       if (data is Map && data['code'] == 'MUSIC_FAVORITES_LIMIT') {
         throw const MainAccountFailure('收藏的歌超过账号上限，请先取消一些');
-      }
-      if (data is Map && data['code'] == 'MUSIC_PLAYLIST_LIMIT') {
-        throw const MainAccountFailure('歌单数量超过账号上限，请先删除一些');
       }
       if (data is Map && data['error'] is String && status < 500) {
         throw MainAccountFailure(
@@ -272,53 +256,4 @@ class HttpMainAccountApi implements MainAccountApi {
     } while (cursor != null);
     return result;
   }
-
-  static CloudPlaylist _playlist(Map<String, dynamic> json) => CloudPlaylist(
-    id: json['id'] as String,
-    name: json['name'] as String,
-    version: json['version'] as int,
-    createdAt: DateTime.parse(
-      json['createdAt'] as String,
-    ).millisecondsSinceEpoch,
-    updatedAt: DateTime.parse(
-      json['updatedAt'] as String,
-    ).millisecondsSinceEpoch,
-    tracks: [for (final song in json['songs'] as List? ?? []) cloudTrack(song)],
-  );
-
-  @override
-  Future<List<CloudPlaylist>> playlists(String token) async => [
-    for (final raw
-        in (await _request('music/playlists', token: token))['items'] as List)
-      _playlist(raw as Map<String, dynamic>),
-  ];
-
-  @override
-  Future<CloudPlaylist?> playlist(String token, String id) async {
-    try {
-      return _playlist(await _request('music/playlists/$id', token: token));
-    } on MainAccountFailure catch (failure) {
-      if (failure.missing) return null;
-      rethrow;
-    }
-  }
-
-  @override
-  Future<int> putPlaylist(
-    String token,
-    String id,
-    String name,
-    List<Map<String, Object?>> songs,
-  ) async =>
-      (await _request(
-            'music/playlists/$id',
-            token: token,
-            method: 'PUT',
-            body: {'name': name, 'songs': songs},
-          ))['version']
-          as int;
-
-  @override
-  Future<void> deletePlaylist(String token, String id) =>
-      _request('music/playlists/$id', token: token, method: 'DELETE');
 }

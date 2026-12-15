@@ -1,7 +1,6 @@
 import '../helpers/library_fixture.dart';
 import '../helpers/today_fixture.dart';
 import 'package:asasfans_next/features/music/application/music_browse.dart';
-import 'package:asasfans_next/features/music/application/music_providers.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/app/providers.dart';
 import 'package:asasfans_next/core/network/api_failure.dart';
@@ -154,16 +153,10 @@ void main() {
       expect(find.text('场次 a'), findsOneWidget);
       expect(find.text('歌曲1'), findsOneWidget);
       expect(find.text('歌曲2'), findsOneWidget);
-      expect(find.text('歌曲3'), findsNothing);
       expect(
         find.text('歌曲4'),
         member == 'A-SOUL' ? findsOneWidget : findsNothing,
       );
-      ProviderScope.containerOf(
-        tester.element(find.byType(CalendarEventDetail)),
-        listen: false,
-      ).read(musicMoreMembersProvider.notifier).state = true;
-      await tester.pumpAndSettle();
       expect(find.text('歌曲3'), findsOneWidget);
     });
   }

@@ -108,32 +108,20 @@ List<Override> _musicOverrides({bool activeQueue = false}) {
   );
 }
 
-Future<(String, String)> _seedMusicLibrary(
+Future<void> _seedMusicLibrary(
   WidgetTester tester,
   ProviderContainer container,
 ) async {
   final library = container.read(libraryRepositoryProvider);
-  late String autumnId;
-  late String duetId;
   await tester.runAsync(() async {
     await library.setMusicFavorite(fixtureSongs[0], true);
     await library.setMusicFavorite(fixtureSongs[2], true);
     await library.setMusicFavorite(fixtureSongs[5], true);
-    autumnId = await library.createMusicPlaylist(
-      '秋日歌单',
-      fixtureSongs.take(3).toList(),
-    );
-    duetId = await library.createMusicPlaylist('双人合唱', [
-      fixtureSongs[2],
-      fixtureSongs[7],
-    ]);
   });
   container
     ..invalidate(musicFavoriteIdsProvider)
-    ..invalidate(musicFavoritesProvider)
-    ..invalidate(musicPlaylistsProvider);
+    ..invalidate(musicFavoritesProvider);
   await settleVisual(tester, rounds: 4);
-  return (autumnId, duetId);
 }
 
 /// The pages as they are, rendered from the real widgets with the fixture.
@@ -363,31 +351,6 @@ void main() {
     }
   }
 
-  // Playlists list & Playlist detail page.
-  for (final view in [
-    VisualView.phone,
-    VisualView.phone.dark,
-    VisualView.wide,
-  ]) {
-    testVisual('music playlists and detail ${view.name}', (tester) async {
-      final container = await pumpVisualApp(
-        tester,
-        view: view,
-        location: '/music',
-        overrides: _musicOverrides(),
-      );
-      final (autumnId, _) = await _seedMusicLibrary(tester, container);
-
-      visualRouter(tester).go('/music/playlists');
-      await settleVisual(tester);
-      await shoot(tester, 'music-playlists', view);
-
-      visualRouter(tester).go('/music/playlists/$autumnId');
-      await settleVisual(tester);
-      await shoot(tester, 'music-playlist-detail', view);
-    });
-  }
-
   // Favorite songs page.
   for (final view in [
     VisualView.phone,
@@ -504,36 +467,6 @@ void main() {
       await settleVisual(tester);
       await shoot(tester, 'sheet-content-actions', view);
       Navigator.of(tester.element(find.text('稍后看')), rootNavigator: true).pop();
-      await settleVisual(tester, rounds: 2);
-    });
-  }
-
-  // Open state: confirm dialog (delete playlist confirmation).
-  for (final view in [
-    VisualView.phone,
-    VisualView.phone.dark,
-    VisualView.wide,
-  ]) {
-    testVisual('confirm dialog open ${view.name}', (tester) async {
-      final container = await pumpVisualApp(
-        tester,
-        view: view,
-        location: '/music',
-        overrides: _musicOverrides(),
-      );
-      final (autumnId, _) = await _seedMusicLibrary(tester, container);
-      visualRouter(tester).go('/music/playlists/$autumnId');
-      await settleVisual(tester);
-      await tester.tap(find.byTooltip('歌单操作'));
-      await settleVisual(tester, rounds: 3);
-      await tester.tap(find.text('删除歌单'));
-      await settleVisual(tester, rounds: 3);
-      await shoot(tester, 'dialog-confirm', view);
-      if (find.text('取消').evaluate().isNotEmpty) {
-        await tester.tap(find.text('取消'));
-      } else {
-        await tester.tapAt(const Offset(16, 16));
-      }
       await settleVisual(tester, rounds: 2);
     });
   }

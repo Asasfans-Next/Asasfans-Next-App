@@ -228,7 +228,6 @@ abstract final class LibraryCodec {
       'versionType': ?track.versionType,
       'cover': ?publicUri(track.cover)?.toString(),
       'frame': ?track.frame,
-      if (track.graduated) 'graduated': true,
     });
     decodeSong(encoded);
     return encoded;
@@ -280,8 +279,6 @@ abstract final class LibraryCodec {
       if (versionType != null && !musicVersionLabels.containsKey(versionType)) {
         throw _invalid;
       }
-      final graduated = raw['graduated'] ?? false;
-      if (graduated is! bool) throw _invalid;
       return MusicTrack(
         id: id,
         date: day,
@@ -296,7 +293,6 @@ abstract final class LibraryCodec {
             ? null
             : (publicUri(raw['cover']) ?? (throw _invalid)).toString(),
         frame: frame,
-        graduated: graduated,
       );
     } catch (_) {
       throw _invalid;

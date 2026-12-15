@@ -136,13 +136,6 @@ class _MusicPageState extends ConsumerState<MusicPage> {
     if (mounted && _q != next) setState(() => _q = next);
   }
 
-  Future<void> _toggleMore() async {
-    final open = ref.read(musicMoreMembersProvider);
-    if (!open && !await confirmMoreMembers(context)) return;
-    if (!mounted) return;
-    ref.read(musicMoreMembersProvider.notifier).state = !open;
-  }
-
   Future<void> _openFilterPanel(BuildContext anchorContext) async {
     final wide = MediaQuery.sizeOf(context).width >= AppTokens.expanded;
     final current = (
@@ -190,13 +183,11 @@ class _MusicPageState extends ConsumerState<MusicPage> {
       musicKeywordRequestProvider,
       (_, keyword) => setState(() => _takeKeyword(keyword)),
     );
-    final more = ref.watch(musicMoreMembersProvider);
     final latestSession = ref.watch(musicLatestSessionProvider);
     final currentId = ref.watch(
       musicAudioHandlerProvider.select((h) => h.current?.id),
     );
     final kept = ref.watch(musicFavoriteIdsProvider).valueOrNull?.length;
-    final playlists = ref.watch(musicPlaylistsProvider).valueOrNull?.length;
     final downloaded = ref.watch(
       musicDownloadsProvider.select((d) => d.loaded ? d.items.length : null),
     );
@@ -209,7 +200,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
       members: _membersParam,
       year: _year,
       sort: _songSort,
-      graduated: more,
+      graduated: true,
       versionType: _versionType,
       language: null,
       genre: null,
@@ -228,7 +219,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
         ? ref.watch(musicSongListProvider(songQuery))
         : null;
     final facets = (_tab == _MusicTab.songs || _tab == _MusicTab.sessions)
-        ? ref.watch(musicFacetsProvider(more)).valueOrNull
+        ? ref.watch(musicFacetsProvider).valueOrNull
         : null;
     final years = [
       for (final entry in facets?.byYear ?? const <({int year, int count})>[])
@@ -314,14 +305,6 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                           '/music/favorites',
                         ),
                         (
-                          AppIcons.playlists,
-                          '歌单',
-                          '歌单',
-                          playlists == null ? null : '$playlists 个',
-                          '心宜',
-                          '/music/playlists',
-                        ),
-                        (
                           AppIcons.history,
                           '最近播放',
                           '最近',
@@ -390,12 +373,6 @@ class _MusicPageState extends ConsumerState<MusicPage> {
                           ? ({..._members}..remove(name))
                           : {..._members, name};
                     }),
-                  ),
-                if (_tab == _MusicTab.songs)
-                  AppChoice(
-                    label: const Text('更多成员'),
-                    selected: more,
-                    onSelected: (_) => unawaited(_toggleMore()),
                   ),
               ],
             ),
@@ -648,7 +625,7 @@ class _MusicPageState extends ConsumerState<MusicPage> {
               edgeOffset: MediaQuery.paddingOf(context).top,
               onRefresh: () async {
                 ref.invalidate(musicLatestSessionProvider);
-                ref.invalidate(musicFacetsProvider(more));
+                ref.invalidate(musicFacetsProvider);
                 switch (_tab) {
                   case _MusicTab.songs:
                     ref.invalidate(musicSongListProvider(songQuery));
@@ -922,7 +899,6 @@ class _LibraryShortcuts extends StatelessWidget {
       builder: (context, constraints) {
         bool fits(int abreast) =>
             constraints.maxWidth / abreast >= 100 * scale + gap;
-        // All in one row, or two rows of two on a phone, or one a row.
         final abreast = fits(entries.length)
             ? entries.length
             : entries.length.isEven && fits(2)
@@ -971,12 +947,9 @@ class _LatestSession extends ConsumerWidget {
     final colors = theme.colorScheme;
     final session = this.session;
     final today = ref.watch(localDateProvider);
-    final more = ref.watch(musicMoreMembersProvider);
     final tracks = session == null
         ? const <MusicTrack>[]
-        : musicVisible([
-            for (final performance in session.performances) performance.track,
-          ], more: more);
+        : [for (final performance in session.performances) performance.track];
     final count = session == null
         ? 0
         : (session.performances.isNotEmpty ? tracks.length : session.songCount);

@@ -95,8 +95,6 @@ class CollectionSyncController extends ChangeNotifier {
     }
   }
 
-  /// Kept songs go as changes and come back whole; a playlist goes whole,
-  /// the last one sent standing, and comes back when its version moved.
   Future<void> _syncMusic(
     String token,
     String owner,
@@ -139,33 +137,6 @@ class CollectionSyncController extends ChangeNotifier {
     final kept = await api.songs(token);
     if (!active()) return;
     await music.reconcileSongs(kept);
-
-    for (final row in await music.pending('playlist')) {
-      final id = (row['key'] as String).substring(9);
-      final local = row['op'] == 'add' ? await music.playlist(id) : null;
-      if (row['op'] == 'remove') {
-        await api.deletePlaylist(token, id);
-      } else if (local != null) {
-        final version = await api.putPlaylist(token, id, local.name, [
-          for (final track in local.tracks) ?cloudSong(track),
-        ]);
-        if (!active()) return;
-        await music.pushed(row, id, version);
-        continue;
-      }
-      if (!active()) return;
-      await music.acknowledge([row]);
-    }
-    final remote = await api.playlists(token);
-    if (!active()) return;
-    final settled = await music.settledVersions();
-    for (final playlist in remote) {
-      if (settled[playlist.id] == playlist.version) continue;
-      final whole = await api.playlist(token, playlist.id);
-      if (!active()) return;
-      if (whole != null) await music.replace(whole);
-    }
-    await music.keepOnly(remote.map((playlist) => playlist.id));
   }
 
   @override
