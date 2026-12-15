@@ -101,7 +101,7 @@ class _MusicSessionPageState extends ConsumerState<MusicSessionPage> {
     final tracks = musicDetailTracks(ref, session.performances);
     final replay = _replayLink(session, _source(session), null);
     final duration = session.replayDuration ?? Duration.zero;
-    final timed = replay != null && duration > Duration.zero;
+    final timed = duration > Duration.zero;
     final blocks = timed ? _songBlocks(session) : const <_Block>[];
     final starts = <String, int>{};
     for (final block in blocks) {
@@ -109,9 +109,9 @@ class _MusicSessionPageState extends ConsumerState<MusicSessionPage> {
     }
     return [
       SliverToBoxAdapter(child: _header(session, tracks)),
-      // The replay opens even when its length is unknown; only the
-      // timeline needs the length.
-      if (replay != null)
+      // As on the web: the replay opens even when its length is unknown,
+      // and the timeline needs only the length.
+      if (replay != null || timed)
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.only(top: 20),
@@ -132,12 +132,13 @@ class _MusicSessionPageState extends ConsumerState<MusicSessionPage> {
                     Wrap(
                       spacing: 8,
                       children: [
-                        AppButton.withIcon(
-                          tonal: true,
-                          icon: const Icon(AppIcons.externalLink),
-                          label: const Text('看录播'),
-                          onPressed: () => _open(replay),
-                        ),
+                        if (replay != null)
+                          AppButton.withIcon(
+                            tonal: true,
+                            icon: const Icon(AppIcons.externalLink),
+                            label: const Text('看录播'),
+                            onPressed: () => _open(replay),
+                          ),
                         if (session.replays.length > 1)
                           Builder(
                             builder: (anchor) => AppButton(

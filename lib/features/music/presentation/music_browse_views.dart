@@ -479,7 +479,10 @@ AppRow musicWorkRow(BuildContext context, FmWork work, {bool member = false}) =>
       title: _title(work.title),
       subtitle: Text(
         [
-          work.originalArtist == null ? '原唱未登记' : '原唱 ${work.originalArtist}',
+          switch (work.originalArtist) {
+            final artist? when artist.isNotEmpty => '原唱 $artist',
+            _ => '原唱未登记',
+          },
           if (member && work.memberCount != null)
             '她唱过 ${work.memberCount} 次'
           else
