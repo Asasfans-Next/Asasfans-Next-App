@@ -224,8 +224,14 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         _subscriptions.add(
           _player.playingStream.listen((playing) {
             final song = current;
-            if (!playing && song != null && !_loading) {
-              _heard(song, _tally.pause(song.id, _player.position));
+            if (song != null && !_loading && _resumeAt == null) {
+              if (!playing) {
+                _heard(song, _tally.pause(song.id, _player.position));
+              } else if (_player.processingState ==
+                  audio.ProcessingState.ready) {
+                // Where playing starts counts from, not the next tick.
+                _heard(song, _tally.progress(song.id, _player.position));
+              }
             }
             _publish();
           }),
@@ -299,6 +305,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     _shuffleBag.clear();
     _playedIds.clear();
     _resetSource();
+    _tally.reset();
     failure = null;
     _publishQueue();
     await _load();
@@ -334,6 +341,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     _tracks = [];
     _shuffleBag.clear();
     _playedIds.clear();
+    _tally.reset();
     failure = null;
     _index = -1;
     _resumeAt = null;
@@ -449,6 +457,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     if (outcome == _Open.playing) {
       mediaItem.add(_media(song).copyWith(duration: duration));
       _holdPlay = false;
+      _heard(song, _tally.progress(song.id, _player.position));
     } else {
       failure = _initFailed
           ? '播放器初始化失败'
@@ -616,6 +625,9 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   void _heard(MusicTrack song, bool counted) {
     if (counted) onListened?.call(song.id);
   }
+
+  /// Someone else listens now: the round under way starts over for them.
+  void restartListening() => _tally.reset();
 
   Future<void> _completed() async {
     final song = current;

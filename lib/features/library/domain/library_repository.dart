@@ -145,8 +145,9 @@ abstract interface class LibraryRepository {
   /// Empty while nobody is signed in.
   Future<List<MusicTrack>> guestMusicFavorites();
 
-  /// Keeps [songs] in this account and queues them oldest first, removing
-  /// each guest copy: a pair is the guest's id and the song kept for it.
+  /// Keeps [songs], which the account already took, in this account oldest
+  /// first, removing each guest copy: a pair is the guest's id and the song
+  /// kept for it.
   Future<void> adoptGuestMusicFavorites(List<(String, MusicTrack)> songs);
   Future<void> clearGuestMusicFavorites();
 

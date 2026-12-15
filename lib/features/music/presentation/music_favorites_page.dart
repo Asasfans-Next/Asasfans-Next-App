@@ -14,6 +14,7 @@ import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/member_tone.dart';
+import '../../account/application/main_account_providers.dart';
 import '../../library/application/library_providers.dart';
 import '../../library/presentation/library_common.dart';
 import '../application/music_browse.dart';
@@ -265,10 +266,11 @@ class _GuestSongsState extends ConsumerState<_GuestSongs> {
   int _skipped = 0;
 
   Future<void> _merge() async {
-    final repository = ref.read(libraryRepositoryProvider);
+    final sync = ref.read(collectionSyncProvider);
     final api = ref.read(asfmApiProvider);
     final toast = captureAppToast(context);
     final songs = widget.songs;
+    if (sync == null) return;
     setState(() => _merging = true);
     try {
       final found = <String, FmPerformance>{};
@@ -282,14 +284,13 @@ class _GuestSongsState extends ConsumerState<_GuestSongs> {
         for (final song in songs)
           if (found[song.id] case final current?) (song.id, current.track),
       ];
-      final stored = await libraryWrite(
-        toast,
-        () => repository.adoptGuestMusicFavorites(adopted),
-        done: adopted.isEmpty ? null : '已把 ${adopted.length} 首合并到账号',
-      );
-      if (stored && mounted) {
-        setState(() => _skipped = songs.length - adopted.length);
+      final (:moved, :error) = await sync.adoptGuestSongs(adopted);
+      if (error != null) {
+        toast(error);
+      } else if (moved > 0) {
+        toast('已把 $moved 首合并到账号');
       }
+      if (mounted) setState(() => _skipped = songs.length - adopted.length);
     } on ApiFailure {
       toast('查询曲库失败，请重试');
     } finally {

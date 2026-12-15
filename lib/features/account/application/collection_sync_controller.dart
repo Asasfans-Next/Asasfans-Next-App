@@ -129,21 +129,18 @@ class CollectionSyncController extends ChangeNotifier {
         if (!local.contains(entry.id) || !_checked.contains(entry.id)) entry.id,
     ];
     final found = <String, MusicTrack>{};
-    final renumbered = <FmOp>[];
+    // Old id to current id, for songs the radio renumbered.
+    final renamed = <String, String>{};
+    // Neither found nor removed: kept in the account, not shown.
+    final unknown = <String>{};
     for (var start = 0; start < asked.length; start += 500) {
       final chunk = asked.sublist(start, min(start + 500, asked.length));
       final result = await lookup(chunk);
       if (!active()) return;
       for (final id in chunk) {
-        _checked.add(id);
         if (result.performances[id] case final song?) {
           found[song.id] = song.track;
-          if (song.id != id) {
-            renumbered.addAll([
-              (op: 'remove', id: id),
-              (op: 'add', id: song.id),
-            ]);
-          }
+          if (song.id != id) renamed[id] = song.id;
         } else if (result.removed[id] case final removal?
             when removal.title.trim().isNotEmpty) {
           found[id] = MusicTrack(
@@ -154,9 +151,17 @@ class CollectionSyncController extends ChangeNotifier {
             duration: Duration.zero,
             status: '',
           );
+        } else {
+          unknown.add(id);
         }
       }
     }
+    final renumbered = [
+      for (final MapEntry(key: old, value: current) in renamed.entries) ...[
+        (op: 'remove', id: old),
+        (op: 'add', id: current),
+      ],
+    ];
     for (var offset = 0; offset < renumbered.length; offset += 100) {
       await api.fmSyncFavorites(
         token,
@@ -168,7 +173,51 @@ class CollectionSyncController extends ChangeNotifier {
       remote = await api.fmFavorites(token);
       if (!active()) return;
     }
-    await music.reconcile(remote, found);
+    await music.reconcile(remote, found, hidden: unknown, renamed: renamed);
+    // Marked only now: a run that failed on the way looks them up again.
+    _checked.addAll(asked);
+  }
+
+  /// Brings guest [songs] (guest id, current record) into the account as
+  /// the web does: oldest first, a batch at a time, each batch moved off
+  /// the guest only once the account took it; the first failure stops the
+  /// rest. Returns how many guest songs moved and, when it stopped, why.
+  Future<({int moved, String? error})> adoptGuestSongs(
+    List<(String, MusicTrack)> songs,
+  ) async {
+    final session = account.session;
+    if (_closed || session == null) return (moved: 0, error: '登录状态已变化，请重试');
+    // Two guest ids may now name one song.
+    final byId = <String, List<(String, MusicTrack)>>{};
+    for (final song in songs) {
+      (byId[song.$2.id] ??= []).add(song);
+    }
+    final ids = byId.keys.toList();
+    var moved = 0;
+    for (var offset = 0; offset < ids.length; offset += 100) {
+      final batch = ids.sublist(offset, min(offset + 100, ids.length));
+      try {
+        await account.api.fmSyncFavorites(session.token, [
+          for (final id in batch) (op: 'add', id: id),
+        ]);
+        if (_closed || account.session?.token != session.token) {
+          return (moved: moved, error: '登录状态已变化，请重试');
+        }
+        final rows = [for (final id in batch) ...byId[id]!];
+        await library.adoptGuestMusicFavorites(rows);
+        moved += rows.length;
+      } on Object catch (failure) {
+        if (failure is MainAccountFailure && failure.expired) {
+          await account.expire(session.token);
+        }
+        final reason = failure is MainAccountFailure
+            ? failure.message
+            : '收藏保存失败';
+        return (moved: moved, error: '合并中断：$reason。已合并 $moved 首。');
+      }
+    }
+    schedule(delay: Duration.zero);
+    return (moved: moved, error: null);
   }
 
   @override

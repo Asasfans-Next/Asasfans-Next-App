@@ -8,6 +8,7 @@ import 'package:path/path.dart' as path;
 
 import '../../../core/config/app_version.dart';
 import '../../../core/storage/storage_providers.dart';
+import '../../account/application/main_account_providers.dart';
 import '../../preferences/application/preferences_controller.dart';
 import '../data/music_download_store.dart';
 import '../data/music_queue_store.dart';
@@ -75,6 +76,7 @@ final musicAudioHandlerProvider = ChangeNotifierProvider<MusicAudioHandler>((
         ref.read(preferencesControllerProvider.notifier).setMusicPlayMode(mode),
     onListened: (id) => unawaited(ref.read(musicRecentProvider)?.record(id)),
   );
+  ref.listen(collectionOwnerProvider, (_, _) => handler.restartListening());
   ref.listen(
     preferencesControllerProvider.select((s) => s.values.musicLoudnessEnabled),
     (_, enabled) {

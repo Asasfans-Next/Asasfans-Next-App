@@ -1114,12 +1114,12 @@ class SqliteLibraryRepository implements LibraryRepository {
   }
 
   /// Leaves the change to be synced, the latest one per key.
-  List<SqlStatement> _queueMusic(String key, String op, {int? at}) => [
+  List<SqlStatement> _queueMusic(String key, String op) => [
     if (owner != 'local')
       SqlStatement(
         'INSERT INTO cloud_outbox(owner,key,op,queued_at) VALUES(?,?,?,?) '
         'ON CONFLICT(owner,key) DO UPDATE SET op=excluded.op,queued_at=MAX(cloud_outbox.queued_at+1,excluded.queued_at)',
-        [owner, key, op, at ?? _clock().microsecondsSinceEpoch],
+        [owner, key, op, _clock().microsecondsSinceEpoch],
       ),
   ];
 
@@ -1154,14 +1154,12 @@ class SqliteLibraryRepository implements LibraryRepository {
   @override
   Future<void> adoptGuestMusicFavorites(List<(String, MusicTrack)> songs) {
     final kept = _now;
-    final queued = _clock().microsecondsSinceEpoch;
     return _write([
       for (final (index, (guest, track)) in songs.indexed) ...[
         SqlStatement(
           'INSERT INTO music_favorites VALUES(?,?,?,?) ON CONFLICT DO NOTHING',
           [owner, track.id, LibraryCodec.encodeSong(track), kept + index],
         ),
-        ..._queueMusic('song:${track.id}', 'add', at: queued + index),
         SqlStatement(
           "DELETE FROM music_favorites WHERE owner='local' AND song_id=?",
           [guest],

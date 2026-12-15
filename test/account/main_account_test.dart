@@ -103,8 +103,19 @@ class FakeMainApi implements MainAccountApi {
   final songOps = <List<FmOp>>[];
   int _addedAt = 0;
 
+  /// How many songs the account keeps before it refuses more.
+  int songLimit = 10000;
+
+  /// Runs before a batch is taken, as a listener acting meanwhile would.
+  Future<void> Function(List<FmOp> ops)? beforeSongOps;
+
   @override
   Future<void> fmSyncFavorites(String token, List<FmOp> ops) async {
+    await beforeSongOps?.call(ops);
+    final adds = ops.where((op) => op.op == 'add').length;
+    if (cloudSongs.length + adds > songLimit) {
+      throw const MainAccountFailure('收藏的歌已达上限');
+    }
     songOps.add(ops);
     for (final op in ops) {
       if (op.op == 'remove') {
@@ -396,20 +407,41 @@ void main() {
       expect((await phone.musicFavorites()).single.id, '2');
     });
 
-    test('removed songs keep a title and unknown ids stay online', () async {
+    test('taking a song out while it is renumbered keeps it out', () async {
+      final api = FakeMainApi();
+      final (phone, sync) = await device(
+        api,
+        lookup: (ids) async =>
+            FmLookup({for (final id in ids) id: _Performance(song('2'))}, {}),
+      );
+      await phone.setMusicFavorite(song('1'), true);
+      api.beforeSongOps = (ops) async {
+        if (ops.first.op == 'remove') {
+          await phone.setMusicFavorite(song('1'), false);
+        }
+      };
+      await sync.sync();
+      expect(sync.error, isNull);
+      expect(await phone.musicFavoriteIds(), isEmpty);
+      await sync.sync();
+      expect(api.cloudSongs, isEmpty);
+    });
+
+    test('removed songs keep a title; unknown ones stay online only', () async {
       final api = FakeMainApi()..cloudSongs.addAll({'1': 1, '2': 2});
       final (phone, sync) = await device(
         api,
         lookup: (_) async =>
             const FmLookup({}, {'1': FmRemoval('1', '旧歌', '下架')}),
       );
+      await phone.setMusicFavorite(song('3'), true);
       await sync.sync();
       expect(sync.error, isNull);
       final track = (await phone.musicFavorites()).single;
       expect((track.id, track.title, track.date), ('1', '旧歌', null));
       expect(track.members, isEmpty);
       expect(track.duration, Duration.zero);
-      expect(api.cloudSongs.keys, contains('2'));
+      expect(api.cloudSongs.keys, containsAll(['2', '3']));
     });
 
     test('a failed lookup leaves local favorites intact', () async {
@@ -431,31 +463,44 @@ void main() {
       expect(await phone.musicFavoriteIds(), {'1'});
     });
 
-    test('guest songs move only when adopted and sync oldest first', () async {
-      final db = MemoryLocalDatabase();
-      final guest = SqliteLibraryRepository(db, backgroundDecoding: false);
-      addTearDown(guest.close);
-      await guest.setMusicFavorite(song('1'), true);
-      await guest.setMusicFavorite(undated, true);
-      final api = FakeMainApi();
-      final (account, sync) = await device(api, importLocal: true, on: db);
-      expect(await account.musicFavoriteIds(), isEmpty);
-      await sync.sync();
-      expect(api.songOps, isEmpty);
-      final songs = await account.guestMusicFavorites();
-      expect(songs.map((track) => track.id), ['1', undated.id]);
-      await account.adoptGuestMusicFavorites([
-        (songs.first.id, song('2')),
-        (songs.last.id, undated),
-      ]);
-      expect(await guest.musicFavoriteIds(), isEmpty);
-      expect(await account.musicFavoriteIds(), {'2', undated.id});
-      await sync.sync();
-      expect(sync.error, isNull);
-      expect(api.songOps.single, [
-        (op: 'add', id: '2'),
-        (op: 'add', id: undated.id),
-      ]);
-    });
+    test(
+      'guest songs move a batch at a time once the account takes them',
+      () async {
+        final db = MemoryLocalDatabase();
+        final guest = SqliteLibraryRepository(db, backgroundDecoding: false);
+        addTearDown(guest.close);
+        await guest.setMusicFavorite(song('1'), true);
+        await guest.setMusicFavorite(undated, true);
+        final api = FakeMainApi();
+        final (account, sync) = await device(
+          api,
+          importLocal: true,
+          on: db,
+          lookup: (ids) async => FmLookup({
+            for (final id in ids)
+              id: _Performance(id == undated.id ? undated : song(id)),
+          }, {}),
+        );
+        expect(await account.musicFavoriteIds(), isEmpty);
+        await sync.sync();
+        expect(api.songOps, isEmpty);
+        final songs = await account.guestMusicFavorites();
+        expect(songs.map((track) => track.id), ['1', undated.id]);
+        final adopted = [(songs.first.id, song('2')), (songs.last.id, undated)];
+        api.songLimit = 1;
+        final stopped = await sync.adoptGuestSongs(adopted);
+        expect(stopped.moved, 0);
+        expect(stopped.error, '合并中断：收藏的歌已达上限。已合并 0 首。');
+        expect(await account.guestMusicFavorites(), hasLength(2));
+        api.songLimit = 10000;
+        expect(await sync.adoptGuestSongs(adopted), (moved: 2, error: null));
+        expect(api.songOps.last, [
+          (op: 'add', id: '2'),
+          (op: 'add', id: undated.id),
+        ]);
+        expect(await guest.musicFavoriteIds(), isEmpty);
+        expect(await account.musicFavoriteIds(), {'2', undated.id});
+      },
+    );
   });
 }

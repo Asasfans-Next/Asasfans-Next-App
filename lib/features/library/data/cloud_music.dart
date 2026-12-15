@@ -56,11 +56,17 @@ class CloudMusic {
 
   /// The account decides which songs are kept and when. A song new to this
   /// device is stored as [found] has it; one [found] lacks stays in the
-  /// account only. Rows with a change still queued are left alone.
+  /// account only, as do the [hidden] ones the radio does not know, which
+  /// leave this device. Rows with a change still queued are left alone.
+  /// [renamed] songs (old id to current id) now stand under their current
+  /// id in the account: a row here and a change queued while that happened
+  /// move to it too, so taking a song out meanwhile still takes it out.
   Future<void> reconcile(
     List<FmEntry> remote,
-    Map<String, MusicTrack> found,
-  ) async {
+    Map<String, MusicTrack> found, {
+    Set<String> hidden = const {},
+    Map<String, String> renamed = const {},
+  }) async {
     final local = (await db.batch([
       SqlStatement(
         'SELECT song_id,snapshot FROM music_favorites WHERE owner=?',
@@ -69,11 +75,25 @@ class CloudMusic {
       ),
     ])).single;
     final kept = {for (final row in local) row['song_id'] as String};
-    final ids = {for (final entry in remote) entry.id};
+    final ids = {
+      for (final entry in remote)
+        if (!hidden.contains(entry.id)) entry.id,
+    };
     const guard =
         'NOT EXISTS(SELECT 1 FROM cloud_outbox WHERE owner=? AND key=?)';
     await db.batch([
-      for (final entry in remote)
+      for (final MapEntry(key: old, value: current) in renamed.entries) ...[
+        SqlStatement(
+          'UPDATE OR REPLACE cloud_outbox SET key=? WHERE owner=? AND key=?',
+          ['song:$current', owner, 'song:$old'],
+        ),
+        if (found[current] case final track?)
+          SqlStatement(
+            'UPDATE OR IGNORE music_favorites SET song_id=?,snapshot=? WHERE owner=? AND song_id=?',
+            [current, LibraryCodec.encodeSong(track), owner, old],
+          ),
+      ],
+      for (final entry in remote.where((entry) => ids.contains(entry.id)))
         if (kept.contains(entry.id))
           SqlStatement(
             'UPDATE music_favorites SET added_at=? WHERE owner=? AND song_id=? AND $guard',
