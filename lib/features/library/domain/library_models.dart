@@ -232,23 +232,3 @@ class MusicFavorite {
   final MusicTrack track;
   final DateTime addedAt;
 }
-
-/// A playlist as the list of playlists shows it. [first] is its first song,
-/// whose singers colour the cover.
-class MusicPlaylist {
-  const MusicPlaylist({
-    required this.id,
-    required this.name,
-    required this.count,
-    this.first,
-  });
-  final String id;
-  final String name;
-  final int count;
-  final MusicTrack? first;
-
-  /// A playlist's bounds, the same signed in or not.
-  static const limit = 50;
-  static const songLimit = 500;
-  static const nameLimit = 40;
-}

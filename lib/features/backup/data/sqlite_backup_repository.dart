@@ -24,8 +24,6 @@ class SqliteBackupRepository implements BackupRepository {
     'collection_folders',
     'collection_items',
     'music_favorites',
-    'music_playlists',
-    'music_playlist_songs',
   };
 
   (String, List<Object?>) _filter(String table) => switch (table) {
@@ -108,13 +106,7 @@ class SqliteBackupRepository implements BackupRepository {
     if (backup is! ValidatedBackup) {
       throw const BackupFailure(BackupFailureKind.invalid);
     }
-    final commands = <SqlStatement>[
-      // A playlist already on the device keeps its own songs.
-      SqlStatement(
-        'CREATE TEMP TABLE backup_playlists AS SELECT id FROM music_playlists WHERE owner=?',
-        [owner],
-      ),
-    ];
+    final commands = <SqlStatement>[];
     // The fixed table order places content and folders before their relations.
     // No SQL identifiers or clauses are read from the file.
     for (final entry in BackupCodec.columns.entries) {
@@ -148,22 +140,15 @@ class SqliteBackupRepository implements BackupRepository {
       };
       final owned = _owned.contains(entry.key);
       final columns = [if (owned) 'owner', ...entry.value];
-      final songs = entry.key == 'music_playlist_songs';
       for (final row in backup.tables[entry.key]!) {
         commands.add(
           SqlStatement(
-            'INSERT INTO ${entry.key}(${columns.join(',')}) SELECT ${columns.map((_) => '?').join(',')} '
-            'WHERE ${songs ? 'NOT EXISTS(SELECT 1 FROM backup_playlists WHERE id=?)' : '1'} $conflict',
-            [
-              if (owned) owner,
-              ...entry.value.map((key) => row[key]),
-              if (songs) row['playlist_id'],
-            ],
+            'INSERT INTO ${entry.key}(${columns.join(',')}) VALUES(${columns.map((_) => '?').join(',')}) $conflict',
+            [if (owned) owner, ...entry.value.map((key) => row[key])],
           ),
         );
       }
     }
-    commands.add(const SqlStatement('DROP TABLE backup_playlists'));
     if (owner != 'local') {
       commands.add(CloudCollections.queueCurrent(owner));
       commands.addAll(CloudMusic.queueCurrent(owner));

@@ -28,7 +28,6 @@ import '../domain/music_track.dart';
 import 'music_browse_views.dart';
 import 'music_catalog_pages.dart';
 import 'music_player_route.dart';
-import 'music_playlist_pages.dart';
 import 'music_widgets.dart';
 
 enum _PlayerSide { lyrics, queue }
@@ -557,7 +556,6 @@ class _PlayerContent extends ConsumerWidget {
               style: theme.textTheme.titleLarge,
             );
             final actions = [
-              MusicPlaylistButton(track: track),
               MusicDownloadButton(track: track),
               MusicFavoriteButton(track: track),
             ];

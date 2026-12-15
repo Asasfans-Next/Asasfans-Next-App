@@ -32,7 +32,6 @@ import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
 import 'music_browse_views.dart';
 import 'music_cover.dart';
-import 'music_playlist_pages.dart';
 
 Future<void> _openExternalLink(
   ExternalLinkService links,
@@ -265,7 +264,6 @@ class MusicSongTile extends ConsumerWidget {
       // Capture every dependency before awaiting so menu actions keep working
       // even if this row unmounts while the menu is open.
       final container = ProviderScope.containerOf(context, listen: false);
-      final moreMembers = ref.read(musicMoreMembersProvider);
       final handler = ref.read(musicAudioHandlerProvider);
       final links = ref.read(externalLinkServiceProvider);
       final downloads = ref.read(musicDownloadsProvider);
@@ -293,7 +291,9 @@ class MusicSongTile extends ConsumerWidget {
           progress != null ||
           isSaved ||
           (current != null &&
-              await downloads.canDownload(track).catchError((Object _) => false));
+              await downloads
+                  .canDownload(track)
+                  .catchError((Object _) => false));
 
       if (!context.mounted) return;
       await showAppContextMenu(
@@ -305,7 +305,6 @@ class MusicSongTile extends ConsumerWidget {
           track: track,
           current: current,
           canDownload: canDownload,
-          moreMembers: moreMembers,
           handler: handler,
           links: links,
           downloads: downloads,
@@ -639,7 +638,6 @@ List<AppMenuEntry> _songMenuItems({
   required MusicTrack track,
   required FmPerformance? current,
   required bool canDownload,
-  required bool moreMembers,
   required MusicAudioHandler handler,
   required ExternalLinkService links,
   required MusicDownloads downloads,
@@ -649,9 +647,6 @@ List<AppMenuEntry> _songMenuItems({
   required GoRouter? router,
   required AppToastCallback toast,
 }) {
-  // A song kept while 更多成员 was open: its session stays hidden with them,
-  // as the music page hides it.
-  final hidden = track.hasMoreMembers && !moreMembers;
   final workId = track.workId ?? current?.workId;
   final sessionId = track.sessionId ?? current?.sessionId;
   final replayLink = current?.replayLink;
@@ -708,16 +703,6 @@ List<AppMenuEntry> _songMenuItems({
       label: '加入队列',
       onSelected: () => unawaited(handler.enqueue(track)),
     ),
-    AppMenuItem(
-      icon: AppIcons.addToPlaylist,
-      label: '加入歌单',
-      onSelected: () {
-        final target = liveContext();
-        if (target != null) {
-          unawaited(showMusicPlaylistPicker(target, track));
-        }
-      },
-    ),
     if (workId != null)
       AppMenuItem(
         icon: AppIcons.music,
@@ -739,28 +724,22 @@ List<AppMenuEntry> _songMenuItems({
       AppMenuItem(
         icon: AppIcons.playDay,
         label: '播放这天',
-        enabled: !hidden,
-        onSelected: hidden
-            ? null
-            : () => unawaited(() async {
-                try {
-                  final session = await container.read(
-                    musicSessionProvider(sessionId).future,
-                  );
-                  final visible = musicVisible(
-                    [for (final p in session.performances) p.track],
-                    more: moreMembers,
-                  );
-                  final day = visible.isEmpty ? [track] : visible;
-                  final start = math.max(
-                    0,
-                    day.indexWhere((song) => song.id == track.id),
-                  );
-                  await handler.playTracks(day, start: start);
-                } on Object {
-                  toast('暂时无法读取这场歌回');
-                }
-              }()),
+        onSelected: () => unawaited(() async {
+          try {
+            final session = await container.read(
+              musicSessionProvider(sessionId).future,
+            );
+            final visible = [for (final p in session.performances) p.track];
+            final day = visible.isEmpty ? [track] : visible;
+            final start = math.max(
+              0,
+              day.indexWhere((song) => song.id == track.id),
+            );
+            await handler.playTracks(day, start: start);
+          } on Object {
+            toast('暂时无法读取这场歌回');
+          }
+        }()),
       ),
     ],
     if (track.date case final date?)

@@ -11,7 +11,6 @@ import '../../content/application/content_providers.dart';
 import '../../content/domain/dynamic_repository.dart';
 import '../../content/domain/fanart_repository.dart';
 import '../../music/application/music_browse.dart';
-import '../../music/application/music_providers.dart';
 import '../../music/data/asfm_api.dart';
 import '../../music/domain/music_track.dart';
 import '../../novels/application/novel_providers.dart';
@@ -61,7 +60,7 @@ final searchSongsProvider = FutureProvider.autoDispose
       final api = ref.watch(asfmApiProvider);
       final page = await api.songs((
         q: keyword,
-        graduated: ref.watch(musicMoreMembersProvider),
+        graduated: true,
         members: musicSongQuery.members,
         year: musicSongQuery.year,
         sort: musicSongQuery.sort,

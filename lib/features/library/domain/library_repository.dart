@@ -141,27 +141,5 @@ abstract interface class LibraryRepository {
   Future<List<MusicTrack>> musicFavorites({int limit = 200});
   Future<void> setMusicFavorite(MusicTrack track, bool favorite);
 
-  /// The owner's playlists, the newest made first.
-  Future<List<MusicPlaylist>> musicPlaylists();
-
-  /// A playlist's songs in its own order; empty when it is gone.
-  Future<List<MusicTrack>> musicPlaylistTracks(String id);
-
-  /// Which playlists already hold the song.
-  Future<Set<String>> musicPlaylistsWith(String songId);
-  Future<String> createMusicPlaylist(
-    String name, [
-    List<MusicTrack> tracks = const [],
-  ]);
-  Future<void> renameMusicPlaylist(String id, String name);
-  Future<void> deleteMusicPlaylist(String id);
-
-  /// Appends the songs the playlist does not hold yet and says how many
-  /// those were.
-  Future<int> addToMusicPlaylist(String id, List<MusicTrack> tracks);
-  Future<void> removeFromMusicPlaylist(String id, String songId);
-
-  /// Puts the playlist's songs in the order of [songIds].
-  Future<void> orderMusicPlaylist(String id, List<String> songIds);
   Future<void> close();
 }

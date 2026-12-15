@@ -81,10 +81,7 @@ Widget musicDetailPage<T>(
 }
 
 List<MusicTrack> musicDetailTracks(WidgetRef ref, List<FmPerformance> items) =>
-    musicVisible(
-      items.map((item) => item.track),
-      more: ref.watch(musicMoreMembersProvider),
-    );
+    [for (final item in items) item.track];
 
 Widget musicHeading(
   BuildContext context,

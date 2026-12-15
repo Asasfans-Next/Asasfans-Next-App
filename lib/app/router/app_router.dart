@@ -12,7 +12,6 @@ import '../../features/music/presentation/music_downloads_page.dart';
 import '../../features/music/presentation/music_favorites_page.dart';
 import '../../features/music/presentation/music_member_page.dart';
 import '../../features/music/presentation/music_page.dart';
-import '../../features/music/presentation/music_playlist_pages.dart';
 import '../../features/music/presentation/music_session_page.dart';
 import '../../features/music/presentation/music_work_page.dart';
 import '../../features/music/presentation/music_player_page.dart';
@@ -162,17 +161,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'recent',
                     builder: (_, _) => const MusicRecentPage(),
-                  ),
-                  GoRoute(
-                    path: 'playlists',
-                    builder: (_, _) => const MusicPlaylistsPage(),
-                    routes: [
-                      GoRoute(
-                        path: ':id',
-                        builder: (_, state) =>
-                            MusicPlaylistPage(id: state.pathParameters['id']!),
-                      ),
-                    ],
                   ),
                 ],
               ),

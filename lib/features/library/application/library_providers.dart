@@ -7,7 +7,6 @@ import '../../../core/domain/content_identity.dart';
 import '../../../core/storage/storage_providers.dart';
 import '../../../core/time/local_date_provider.dart';
 import '../data/sqlite_library_repository.dart';
-import '../../music/domain/music_track.dart';
 import '../domain/library_models.dart';
 import '../domain/library_page.dart';
 import 'library_pager.dart';
@@ -145,23 +144,3 @@ final musicFavoriteIdsProvider = FutureProvider<Set<String>>((ref) {
   _watchChanges(ref);
   return ref.watch(libraryRepositoryProvider).musicFavoriteIds();
 });
-
-/// The owner's playlists, the newest made first.
-final musicPlaylistsProvider = FutureProvider<List<MusicPlaylist>>((ref) {
-  _watchChanges(ref);
-  return ref.watch(libraryRepositoryProvider).musicPlaylists();
-});
-
-/// One playlist's songs in its own order.
-final musicPlaylistTracksProvider = FutureProvider.autoDispose
-    .family<List<MusicTrack>, String>((ref, id) {
-      _watchChanges(ref);
-      return ref.watch(libraryRepositoryProvider).musicPlaylistTracks(id);
-    });
-
-/// The playlists that already hold a song.
-final musicPlaylistsWithProvider = FutureProvider.autoDispose
-    .family<Set<String>, String>((ref, songId) {
-      _watchChanges(ref);
-      return ref.watch(libraryRepositoryProvider).musicPlaylistsWith(songId);
-    });

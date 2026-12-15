@@ -80,7 +80,7 @@ class CloudCollections {
 
   Future<List<SqlRow>> pending({bool all = false}) async => (await db.batch([
     SqlStatement(
-      "SELECT key,op,queued_at FROM cloud_outbox WHERE owner=? AND key NOT LIKE 'song:%' AND key NOT LIKE 'playlist:%' "
+      "SELECT key,op,queued_at FROM cloud_outbox WHERE owner=? AND key NOT LIKE 'song:%' "
       "ORDER BY queued_at,key ${all ? '' : 'LIMIT 200'}",
       [owner],
       true,

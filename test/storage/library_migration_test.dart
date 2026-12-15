@@ -3,6 +3,8 @@ import 'package:asasfans_next/core/storage/library_schema.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import '../helpers/sqlite_fixture.dart';
+
 void _v1(Database database) {
   database.execute(
     'CREATE TABLE preferences (key TEXT NOT NULL PRIMARY KEY,value TEXT NOT NULL) WITHOUT ROWID',
@@ -19,6 +21,32 @@ void _v1(Database database) {
 }
 
 void main() {
+  test('v12 favorites remain local for an initialized account in v13', () {
+    final db = historicalDatabase(12);
+    addTearDown(db.dispose);
+    db.execute(
+      "INSERT INTO preferences VALUES('account.collections.initialized.a','true')",
+    );
+    db.execute("INSERT INTO music_favorites VALUES('123','snapshot',5)");
+    SqliteExecutor.initialize(db);
+    expect(db.userVersion, 13);
+    expect(db.select('SELECT * FROM music_favorites').single, {
+      'owner': 'local',
+      'song_id': '123',
+      'snapshot': 'snapshot',
+      'added_at': 5,
+    });
+    expect(
+      db.select("SELECT key FROM cloud_outbox WHERE key LIKE 'song:%'"),
+      isEmpty,
+    );
+    expect(
+      db.select(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('music_playlists','music_playlist_songs')",
+      ),
+      isEmpty,
+    );
+  });
   test(
     'version 1 upgrades to personal assets without losing preferences or cached calendars',
     () {

@@ -86,7 +86,7 @@ void main() {
     expect(find.text('重试'), findsNothing);
     expect(find.textContaining(RegExp('^二创')), findsOneWidget);
     expect(container.read(songs).requireValue.total, 12);
-    expect(radio.queries, [('晴天', false, 5), ('晴天', false, 5)]);
+    expect(radio.queries, [('晴天', true, 5), ('晴天', true, 5)]);
   });
 
   testVisual('one search covers every source and leads on to music', (
@@ -116,7 +116,7 @@ void main() {
       );
       await settleVisual(tester);
     }
-    expect(radio.queries, [('晴天', false, 5)]);
+    expect(radio.queries, [('晴天', true, 5)]);
     expect(
       tester.widget<MusicSongTile>(find.byType(MusicSongTile)).track.title,
       '晴天',

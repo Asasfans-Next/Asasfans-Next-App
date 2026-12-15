@@ -414,8 +414,6 @@ class _AppShellState extends ConsumerState<AppShell>
                 favoriteSongs:
                     ref.watch(musicFavoriteIdsProvider).valueOrNull?.length ??
                     0,
-                playlists:
-                    ref.watch(musicPlaylistsProvider).valueOrNull?.length ?? 0,
                 savedItems:
                     ref.watch(libraryCountsProvider).valueOrNull?.kept ?? 0,
                 watchLater:

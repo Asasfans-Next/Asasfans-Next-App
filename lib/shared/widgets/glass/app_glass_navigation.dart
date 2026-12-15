@@ -367,13 +367,11 @@ class _AppGlassNavigationState extends State<AppGlassNavigation> {
 class SidebarCounts {
   const SidebarCounts({
     this.favoriteSongs = 0,
-    this.playlists = 0,
     this.savedItems = 0,
     this.watchLater = 0,
   });
 
   final int favoriteSongs;
-  final int playlists;
   final int savedItems;
   final int watchLater;
 }
@@ -440,7 +438,6 @@ class AppSidebar extends StatelessWidget {
   bool get _isMusicRoot =>
       selected == 2 &&
       !_startsWith('/music/favorites') &&
-      !_startsWith('/music/playlists') &&
       !_startsWith('/music/recent') &&
       !_startsWith('/music/downloads');
 
@@ -936,14 +933,6 @@ class AppSidebar extends StatelessWidget {
         count: counts.favoriteSongs,
         active: _startsWith('/music/favorites'),
         onPressed: () => _go('/music/favorites'),
-      ),
-      _row(
-        context,
-        icon: AppIcons.playlists,
-        label: '歌单',
-        count: counts.playlists,
-        active: _startsWith('/music/playlists'),
-        onPressed: () => _go('/music/playlists'),
       ),
       _row(
         context,

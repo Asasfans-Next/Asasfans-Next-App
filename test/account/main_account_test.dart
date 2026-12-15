@@ -98,9 +98,8 @@ class FakeMainApi implements MainAccountApi {
   Future<List<CloudFavorite>> favorites(String token) async =>
       pull == null ? [] : await pull!.future;
 
-  /// The account's kept songs and playlists, changed as a client asks.
+  /// The account's kept songs, changed as a client asks.
   final cloudSongs = <String, CloudSong>{};
-  final cloudPlaylists = <String, CloudPlaylist>{};
   final songOps = <Map<String, Object?>>[];
   @override
   Future<void> pushSongs(String token, List<Map<String, Object?>> ops) async {
@@ -120,35 +119,6 @@ class FakeMainApi implements MainAccountApi {
 
   @override
   Future<List<CloudSong>> songs(String token) async => [...cloudSongs.values];
-  @override
-  Future<List<CloudPlaylist>> playlists(String token) async => [
-    ...cloudPlaylists.values,
-  ];
-  @override
-  Future<CloudPlaylist?> playlist(String token, String id) async =>
-      cloudPlaylists[id];
-  @override
-  Future<int> putPlaylist(
-    String token,
-    String id,
-    String name,
-    List<Map<String, Object?>> songs,
-  ) async {
-    final version = (cloudPlaylists[id]?.version ?? 0) + 1;
-    cloudPlaylists[id] = CloudPlaylist(
-      id: id,
-      name: name,
-      version: version,
-      createdAt: 1,
-      updatedAt: version,
-      tracks: songs.map(cloudTrack).toList(),
-    );
-    return version;
-  }
-
-  @override
-  Future<void> deletePlaylist(String token, String id) async =>
-      cloudPlaylists.remove(id);
 }
 
 void main() {
@@ -315,7 +285,7 @@ void main() {
     },
   );
 
-  group('kept songs and playlists', () {
+  group('kept songs', () {
     MusicTrack song(String id) => MusicTrack(
       id: id,
       date: DateTime(2026, 9, 17),
@@ -366,97 +336,16 @@ void main() {
       final (phone, phoneSync) = await device(api);
       final (desk, deskSync) = await device(api);
       await phone.setMusicFavorite(song('1'), true);
-      final id = await phone.createMusicPlaylist('夜里听', [song('1'), song('2')]);
       await phoneSync.sync();
       expect(phoneSync.error, isNull);
       expect(api.cloudSongs.keys, ['1']);
-      expect(api.cloudPlaylists[id]?.version, 1);
 
       await deskSync.sync();
       expect(await desk.musicFavoriteIds(), {'1'});
-      final playlist = (await desk.musicPlaylists()).single;
-      expect((playlist.id, playlist.name, playlist.count), (id, '夜里听', 2));
-      expect(playlist.first?.id, '1');
-
-      // The desk reorders, renames and unkeeps; the phone follows.
-      await desk.orderMusicPlaylist(id, ['2', '1']);
-      await desk.renameMusicPlaylist(id, '白天听');
       await desk.setMusicFavorite(song('1'), false);
       await deskSync.sync();
-      expect(api.cloudPlaylists[id]?.version, 2);
       await phoneSync.sync();
       expect(await phone.musicFavoriteIds(), isEmpty);
-      expect((await phone.musicPlaylists()).single.name, '白天听');
-      expect((await phone.musicPlaylistTracks(id)).map((t) => t.id), [
-        '2',
-        '1',
-      ]);
-
-      // With nothing to send, a sync leaves the account's copy alone.
-      final version = api.cloudPlaylists[id]!.version;
-      await phoneSync.sync();
-      expect(api.cloudPlaylists[id]!.version, version);
-
-      await phone.deleteMusicPlaylist(id);
-      await phoneSync.sync();
-      expect(api.cloudPlaylists, isEmpty);
-      await deskSync.sync();
-      expect(await desk.musicPlaylists(), isEmpty);
-    });
-
-    test('a change still to send is not undone by what comes back', () async {
-      final api = FakeMainApi();
-      final (phone, phoneSync) = await device(api);
-      final (desk, deskSync) = await device(api);
-      final id = await phone.createMusicPlaylist('歌单', [song('1')]);
-      await phone.setMusicFavorite(song('1'), true);
-      await phoneSync.sync();
-      await deskSync.sync();
-
-      // The desk edits while the phone's later edit is already there: the
-      // last one sent stands, and a kept song unkept here stays unkept.
-      await phone.addToMusicPlaylist(id, [song('2')]);
-      await phoneSync.sync();
-      await desk.addToMusicPlaylist(id, [song('3')]);
-      await desk.setMusicFavorite(song('1'), false);
-      await deskSync.sync();
-      expect((await desk.musicPlaylistTracks(id)).map((t) => t.id), ['1', '3']);
-      expect(api.cloudPlaylists[id]!.tracks.map((t) => t.id), ['1', '3']);
-      expect(api.cloudSongs, isEmpty);
-      await phoneSync.sync();
-      expect((await phone.musicPlaylistTracks(id)).map((t) => t.id), [
-        '1',
-        '3',
-      ]);
-    });
-
-    test('a new playlist version appends local songs once in order', () async {
-      final api = FakeMainApi();
-      final (phone, sync) = await device(api);
-      final clip = song('bili:BV113eGeXEwT');
-      final id = await phone.createMusicPlaylist('现场', [
-        clip,
-        song('1'),
-        undated,
-        song('2'),
-      ]);
-      await sync.sync();
-      expect(api.cloudPlaylists[id]!.tracks.map((t) => t.id), ['1', '2']);
-      await api.putPlaylist('token', id, '新版', [
-        cloudSong(song('2'))!,
-        cloudSong(song('3'))!,
-      ]);
-      await sync.sync();
-      expect(sync.error, isNull);
-      expect((await phone.musicPlaylistTracks(id)).map((t) => t.id), [
-        '2',
-        '3',
-        clip.id,
-        undated.id,
-      ]);
-      await sync.sync();
-      expect(sync.error, isNull);
-      expect(api.cloudPlaylists[id]!.version, 2);
     });
 
     test(
@@ -475,42 +364,28 @@ void main() {
           frame: 'f-7',
         );
         await phone.setMusicFavorite(rich, true);
-        final id = await phone.createMusicPlaylist('歌单', [rich]);
-        await sync.sync();
-        await api.putPlaylist('token', id, '改名', [cloudSong(song('7'))!]);
         await sync.sync();
         expect(sync.error, isNull);
-        expect((await phone.musicPlaylists()).single.name, '改名');
-        for (final track in [
-          (await phone.musicFavorites()).single,
-          (await phone.musicPlaylistTracks(id)).single,
-        ]) {
-          expect((track.id, track.workId, track.frame), ('7', 'w_7', 'f-7'));
-        }
+        final track = (await phone.musicFavorites()).single;
+        expect((track.id, track.workId, track.frame), ('7', 'w_7', 'f-7'));
       },
     );
 
-    test('a guest brings songs and playlists into the account once', () async {
+    test('a guest brings songs into the account once', () async {
       final db = MemoryLocalDatabase();
       final guest = SqliteLibraryRepository(db, backgroundDecoding: false);
       addTearDown(guest.close);
       await guest.setMusicFavorite(song('1'), true);
       await guest.setMusicFavorite(undated, true);
-      final id = await guest.createMusicPlaylist('游客歌单', [song('2'), undated]);
       final api = FakeMainApi();
       final (account, sync) = await device(api, importLocal: true, on: db);
       await sync.sync();
       expect(sync.error, isNull);
       expect(await account.musicFavoriteIds(), {'1', undated.id});
-      expect((await account.musicPlaylistTracks(id)).map((t) => t.id), [
-        '2',
-        undated.id,
-      ]);
       expect(api.cloudSongs.keys, ['1']);
-      expect(api.cloudPlaylists[id]?.name, '游客歌单');
       // The guest's own copy stays for when nobody is signed in.
-      await account.deleteMusicPlaylist(id);
-      expect((await guest.musicPlaylists()).single.id, id);
+      await account.setMusicFavorite(song('1'), false);
+      expect(await guest.musicFavoriteIds(), {'1', undated.id});
     });
 
     test('a song that cannot be synced stays on the device', () async {

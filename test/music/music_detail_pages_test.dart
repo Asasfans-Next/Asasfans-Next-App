@@ -164,17 +164,13 @@ void main() {
     expect(page.done, isTrue);
   });
 
-  testWidgets('work queues visible versions by year with undated songs last', (
+  testWidgets('work queues all versions by year with undated songs last', (
     tester,
   ) async {
     final container = await _open(tester, musicWorkPath(_work));
     expect(find.text('原唱 萧敬腾'), findsOneWidget);
     expect(find.text('未注明日期'), findsOneWidget);
     final queue = container.read(musicAudioHandlerProvider) as _Queue;
-    await tester.tap(find.text('播放全部'));
-    expect(queue.played.map((song) => song.id), ['3', '2', '1']);
-    container.read(musicMoreMembersProvider.notifier).state = true;
-    await tester.pumpAndSettle();
     await tester.tap(find.text('播放全部'));
     expect(queue.played.map((song) => song.id), ['3', '2', '4', '1']);
   });

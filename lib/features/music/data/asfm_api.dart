@@ -237,7 +237,6 @@ class FmPerformance {
     versionType: versionType,
     cover: cover,
     frame: frame,
-    graduated: graduated,
   );
 
   /// The anchor to open the replay at: the most trusted kind, a main range

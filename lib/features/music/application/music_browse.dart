@@ -119,9 +119,8 @@ final musicSessionListProvider = ChangeNotifierProvider.autoDispose
       return MusicPagedList((cursor) => api.sessions(query, cursor: cursor));
     });
 
-/// Counts for the filters, with or without songs of members who have left.
-final musicFacetsProvider = FutureProvider.autoDispose.family<FmFacets, bool>(
-  (ref, graduated) => ref.watch(asfmApiProvider).facets(graduated: graduated),
+final musicFacetsProvider = FutureProvider.autoDispose<FmFacets>(
+  (ref) => ref.watch(asfmApiProvider).facets(graduated: true),
 );
 
 /// One performance in full: sources, other versions, where to watch it.
@@ -194,15 +193,6 @@ final musicCatalogPlaylistProvider = FutureProvider.autoDispose
     .family<FmCatalogPlaylist, String>(
       (ref, id) => ref.watch(asfmApiProvider).playlist(id),
     );
-
-/// [tracks] without songs of members who have left, unless 更多成员 is on.
-List<MusicTrack> musicVisible(
-  Iterable<MusicTrack> tracks, {
-  required bool more,
-}) => [
-  for (final track in tracks)
-    if (more || !track.hasMoreMembers) track,
-];
 
 /// Lyrics of the song now playing, timed to the audio being played; null
 /// when there are none.

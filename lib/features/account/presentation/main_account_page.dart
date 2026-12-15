@@ -76,7 +76,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
 
   Future<bool> _chooseImport() => showAppConfirm(
     context,
-    title: '本机收藏和歌单',
+    title: '本机收藏的歌',
     confirmLabel: '把它们带进这个账号',
     cancelLabel: '从空白开始',
     barrierDismissible: false,
@@ -544,14 +544,14 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
     final (icon, status) = sync == null
         ? (null, null)
         : sync.busy
-        ? (AppIcons.sync, '正在同步收藏和歌单…')
+        ? (AppIcons.sync, '正在同步收藏的歌…')
         : sync.error != null
         ? (AppIcons.error, sync.error)
         : sync.syncedAt == null
         ? (null, null)
         : sync.unknownCount > 0
         ? (AppIcons.syncPending, '${sync.unknownCount} 项收藏等待云端收录')
-        : (AppIcons.synced, '收藏和歌单已同步');
+        : (AppIcons.synced, '收藏的歌已同步');
     final message = _changingEmail ? null : _message();
     return [
       Row(

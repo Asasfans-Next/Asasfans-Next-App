@@ -935,7 +935,6 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
 }) {
   final date = beijingDay.toIso8601String().substring(0, 10);
   final day = ref.watch(musicDaySessionsProvider(date)).valueOrNull;
-  final more = ref.watch(musicMoreMembersProvider);
   final sessions = <FmSession>[];
   final songs = <MusicTrack>[];
   for (final session in day ?? const <FmSession>[]) {
@@ -944,13 +943,9 @@ class _CalendarEventDetailState extends ConsumerState<CalendarEventDetail> {
         !session.members.any(members.contains)) {
       continue;
     }
-    final visible = musicVisible(
-      session.performances.map((item) => item.track),
-      more: more,
-    );
-    if (visible.isEmpty) continue;
+    if (session.performances.isEmpty) continue;
     sessions.add(session);
-    songs.addAll(visible);
+    songs.addAll(session.performances.map((item) => item.track));
   }
   return (sessions: sessions, songs: songs);
 }

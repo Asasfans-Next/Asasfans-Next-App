@@ -84,8 +84,6 @@ abstract final class AppIcons {
   static const IconData clearQueue = Symbols.clear_all_rounded;
   static const IconData playNext = Symbols.playlist_play_rounded;
   static const IconData enqueue = Symbols.playlist_add_rounded;
-  static const IconData addToPlaylist = Symbols.library_add_rounded;
-  static const IconData playlists = Symbols.library_music_rounded;
   static const IconData favorite = Symbols.favorite_rounded;
   static const IconData favoriteOn = Icons.favorite_rounded;
   static const IconData download = Symbols.download_rounded;

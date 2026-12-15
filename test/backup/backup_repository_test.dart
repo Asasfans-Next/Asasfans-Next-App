@@ -94,52 +94,66 @@ void main() {
     ], write: true);
   }
 
-  test(
-    'v10 restores radio favorites and playlist songs by stored id',
-    () async {
-      const track = MusicTrack(
-        id: 'sweep:BV1na1gzcEj4:p1:8160900',
-        date: null,
-        title: '沦陷讯号',
-        members: [],
-        duration: Duration.zero,
-        status: '',
-        workId: 'w_1',
-        sessionId: 's',
-        versionType: 'live_replay',
-        cover: 'https://i1.hdslb.com/bfs/archive/a.jpg',
-        frame: 'f-1',
-        graduated: true,
-      );
-      await library.setMusicFavorite(track, true);
-      final id = await library.createMusicPlaylist('现场', [track]);
-      final bytes = await backup.export();
-      expect(object(bytes)['version'], 10);
-      await library.setMusicFavorite(track, false);
-      await library.deleteMusicPlaylist(id);
-      await backup.merge(await backup.inspect(bytes));
-      for (final saved in [
-        (await library.musicFavorites()).single,
-        (await library.musicPlaylistTracks(id)).single,
-      ]) {
-        expect(
-          (saved.id, saved.date, saved.members.length, saved.duration),
-          (track.id, null, 0, Duration.zero),
-        );
-        expect(
-          (
-            saved.workId,
-            saved.sessionId,
-            saved.versionType,
-            saved.cover,
-            saved.frame,
-            saved.graduated,
-          ),
-          ('w_1', 's', 'live_replay', track.cover, 'f-1', true),
-        );
-      }
-    },
-  );
+  test('v9 restores radio favorites and music preferences', () async {
+    const track = MusicTrack(
+      id: 'sweep:BV1na1gzcEj4:p1:8160900',
+      date: null,
+      title: '沦陷讯号',
+      members: [],
+      duration: Duration.zero,
+      status: '',
+      workId: 'w_1',
+      sessionId: 's',
+      versionType: 'live_replay',
+      cover: 'https://i1.hdslb.com/bfs/archive/a.jpg',
+      frame: 'f-1',
+    );
+    await library.setMusicFavorite(track, true);
+    final bytes = await backup.export();
+    final root = object(bytes);
+    expect(root['version'], 9);
+    final data = root['data'] as Map;
+    expect(data.keys, unorderedEquals(BackupCodec.columnsV8.keys));
+    final row = (data['music_favorites'] as List).single as Map;
+    expect(row['snapshot'] as Map, isNot(contains('graduated')));
+    const preferences = {
+      'music.playMode': 'shuffle',
+      'music.listEnd': 'stop',
+      'music.source': 'studio',
+    };
+    data['preferences'] = [
+      for (final entry in preferences.entries)
+        {'key': entry.key, 'value': entry.value},
+    ];
+    await library.setMusicFavorite(track, false);
+    await backup.merge(await backup.inspect(encode(root)));
+    final restored = object(await backup.export());
+    expect(
+      restored['data']['preferences'],
+      unorderedEquals(data['preferences'] as List),
+    );
+    for (final pref in data['preferences'] as List) {
+      final value = pref['value'];
+      pref['value'] = 'invalid';
+      expect(() => BackupCodec.decode(encode(root)), invalid());
+      pref['value'] = value;
+    }
+    final saved = (await library.musicFavorites()).single;
+    expect(
+      (saved.id, saved.date, saved.members.length, saved.duration),
+      (track.id, null, 0, Duration.zero),
+    );
+    expect(
+      (
+        saved.workId,
+        saved.sessionId,
+        saved.versionType,
+        saved.cover,
+        saved.frame,
+      ),
+      ('w_1', 's', 'live_replay', track.cover, 'f-1'),
+    );
+  });
 
   test('v1 through v9 remain readable with legacy song snapshots', () async {
     await library.setMusicFavorite(

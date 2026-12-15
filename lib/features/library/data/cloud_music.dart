@@ -2,31 +2,13 @@ import 'dart:convert';
 
 import '../../../core/storage/local_database.dart';
 import '../../music/domain/music_track.dart';
-import '../domain/library_models.dart';
 import 'library_codec.dart';
 
-/// A kept song or a playlist as the account holds it.
+/// A kept song as the account holds it.
 class CloudSong {
   const CloudSong(this.track, this.addedAt);
   final MusicTrack track;
   final int addedAt;
-}
-
-class CloudPlaylist {
-  const CloudPlaylist({
-    required this.id,
-    required this.name,
-    required this.version,
-    required this.createdAt,
-    required this.updatedAt,
-    this.tracks = const [],
-  });
-  final String id;
-  final String name;
-  final int version;
-  final int createdAt;
-  final int updatedAt;
-  final List<MusicTrack> tracks;
 }
 
 final _control = RegExp(r'[\u0000-\u001f\u007f-\u009f]');
@@ -76,9 +58,7 @@ MusicTrack cloudTrack(Object? json) => LibraryCodec.decodeSong(
   jsonEncode({'v': 1, ...json as Map<String, dynamic>}),
 );
 
-/// Kept songs and playlists of one account, moved between the device and
-/// the account through the same outbox as collections: keys `song:<id>`
-/// and `playlist:<id>`, `add` meaning the row as it now is.
+/// Kept songs share the collections outbox using keys of the form `song:<id>`.
 class CloudMusic {
   CloudMusic(this.db, this.owner);
   final LocalDatabase db;
@@ -90,19 +70,10 @@ class CloudMusic {
       "INSERT INTO music_favorites SELECT ?,song_id,snapshot,added_at FROM music_favorites WHERE owner='local' ON CONFLICT DO NOTHING",
       [owner],
     ),
-    SqlStatement(
-      "INSERT INTO music_playlists SELECT ?,id,name,created_at,updated_at,0 FROM music_playlists WHERE owner='local' ON CONFLICT DO NOTHING",
-      [owner],
-    ),
-    SqlStatement(
-      "INSERT INTO music_playlist_songs SELECT ?,playlist_id,position,song_id,snapshot FROM music_playlist_songs s WHERE owner='local' "
-      'AND EXISTS(SELECT 1 FROM music_playlists p WHERE p.owner=? AND p.id=s.playlist_id AND p.version=0) ON CONFLICT DO NOTHING',
-      [owner, owner],
-    ),
     ...queueCurrent(owner),
   ];
 
-  /// Queues every kept song and every playlist not yet synced.
+  /// Queues every kept song.
   static List<SqlStatement> queueCurrent(String owner) {
     final at = DateTime.now().microsecondsSinceEpoch;
     const merge =
@@ -111,11 +82,6 @@ class CloudMusic {
       SqlStatement(
         "INSERT INTO cloud_outbox(owner,key,op,queued_at) SELECT owner,'song:'||song_id,'add',? "
         "FROM music_favorites WHERE owner=? AND owner<>'local' $merge",
-        [at, owner],
-      ),
-      SqlStatement(
-        "INSERT INTO cloud_outbox(owner,key,op,queued_at) SELECT owner,'playlist:'||id,'add',? "
-        "FROM music_playlists WHERE owner=? AND owner<>'local' AND version=0 $merge",
         [at, owner],
       ),
     ];
@@ -184,122 +150,4 @@ class CloudMusic {
           ),
     ], write: true);
   }
-
-  /// A playlist as it now stands on the device, or null once deleted.
-  Future<({String name, List<MusicTrack> tracks})?> playlist(String id) async {
-    final [names, songs] = await db.batch([
-      SqlStatement('SELECT name FROM music_playlists WHERE owner=? AND id=?', [
-        owner,
-        id,
-      ], true),
-      SqlStatement(
-        'SELECT snapshot FROM music_playlist_songs WHERE owner=? AND playlist_id=? ORDER BY position',
-        [owner, id],
-        true,
-      ),
-    ]);
-    if (names.isEmpty) return null;
-    return (
-      name: names.single['name'] as String,
-      tracks: [
-        for (final row in songs)
-          LibraryCodec.decodeSong(row['snapshot'] as String),
-      ],
-    );
-  }
-
-  /// The playlist was stored as [sent], at [version].
-  Future<void> pushed(SqlRow sent, String id, int version) => db.batch([
-    SqlStatement(
-      'UPDATE music_playlists SET version=? WHERE owner=? AND id=?',
-      [version, owner, id],
-    ),
-    SqlStatement(
-      'DELETE FROM cloud_outbox WHERE owner=? AND key=? AND queued_at=?',
-      [owner, sent['key'], sent['queued_at']],
-    ),
-  ], write: true);
-
-  /// The version each playlist on the device last agreed with the main
-  /// site, leaving out those with a change still to send.
-  Future<Map<String, int>> settledVersions() async => {
-    for (final row in (await db.batch([
-      SqlStatement(
-        'SELECT id,version FROM music_playlists p WHERE owner=? '
-        "AND NOT EXISTS(SELECT 1 FROM cloud_outbox WHERE owner=p.owner AND key='playlist:'||p.id)",
-        [owner],
-        true,
-      ),
-    ])).single)
-      row['id'] as String: row['version'] as int,
-  };
-
-  /// Takes the account's copy of a playlist, unless a change to it was
-  /// made here meanwhile.
-  Future<void> replace(CloudPlaylist remote) async {
-    final local = await playlist(remote.id);
-    final remaining = {
-      for (final track in local?.tracks ?? const <MusicTrack>[])
-        track.id: track,
-    };
-    // Songs only this device holds go after the account's, within the
-    // playlist limit that backups also check.
-    final tracks = [
-      for (final track in remote.tracks) remaining.remove(track.id) ?? track,
-      for (final track in remaining.values)
-        if (cloudSong(track) == null) track,
-    ].take(MusicPlaylist.songLimit);
-    final guard =
-        'NOT EXISTS(SELECT 1 FROM cloud_outbox WHERE owner=? AND key=?)';
-    final key = [owner, 'playlist:${remote.id}'];
-    await db.batch([
-      SqlStatement(
-        'INSERT INTO music_playlists(owner,id,name,created_at,updated_at,version) SELECT ?,?,?,?,?,? WHERE $guard '
-        'ON CONFLICT(owner,id) DO UPDATE SET name=excluded.name,created_at=excluded.created_at,'
-        'updated_at=excluded.updated_at,version=excluded.version',
-        [
-          owner,
-          remote.id,
-          remote.name,
-          remote.createdAt,
-          remote.updatedAt,
-          remote.version,
-          ...key,
-        ],
-      ),
-      SqlStatement(
-        'DELETE FROM music_playlist_songs WHERE owner=? AND playlist_id=? AND $guard',
-        [owner, remote.id, ...key],
-      ),
-      for (final (position, track) in tracks.indexed)
-        SqlStatement(
-          'INSERT INTO music_playlist_songs(owner,playlist_id,position,song_id,snapshot) SELECT ?,?,?,?,? WHERE $guard',
-          [
-            owner,
-            remote.id,
-            position,
-            track.id,
-            LibraryCodec.encodeSong(track),
-            ...key,
-          ],
-        ),
-    ], write: true);
-  }
-
-  /// Drops playlists the account no longer has, unless one waits to be
-  /// sent.
-  Future<void> keepOnly(Iterable<String> remoteIds) => db.batch([
-    const SqlStatement(
-      'CREATE TEMP TABLE sync_playlists(id TEXT PRIMARY KEY) WITHOUT ROWID',
-    ),
-    for (final id in remoteIds)
-      SqlStatement('INSERT OR IGNORE INTO sync_playlists VALUES(?)', [id]),
-    SqlStatement(
-      'DELETE FROM music_playlists AS p WHERE owner=? '
-      'AND NOT EXISTS(SELECT 1 FROM sync_playlists WHERE id=p.id) '
-      "AND NOT EXISTS(SELECT 1 FROM cloud_outbox WHERE owner=p.owner AND key='playlist:'||p.id)",
-      [owner],
-    ),
-    const SqlStatement('DROP TABLE sync_playlists'),
-  ], write: true);
 }
