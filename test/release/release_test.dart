@@ -24,7 +24,7 @@ Map<String, Object?> _json(
 }) => {
   'tag_name': tag,
   'name': 'Asasfans Next $tag',
-  'html_url': 'https://github.com/LEN5010/Asasfans-Next/releases/tag/$tag',
+  'html_url': 'https://github.com/Asasfans-Next/Asasfans-Next-App/releases/tag/$tag',
   'body': '## 更新\r\n\r\n- **新**功能',
   'draft': draft,
   'prerelease': prerelease,
@@ -104,7 +104,7 @@ void main() {
             'version': '3.0.0-beta.2',
             'title': 'Asasfans Next v3.0.0-beta.2',
             'page':
-                'https://github.com/LEN5010/Asasfans-Next/releases/tag/v3.0.0-beta.2',
+                'https://github.com/Asasfans-Next/Asasfans-Next-App/releases/tag/v3.0.0-beta.2',
             'notes': 'notes',
             'prerelease': true,
             'publishedAt': '2026-10-20T08:00:00Z',

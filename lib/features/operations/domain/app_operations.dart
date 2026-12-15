@@ -139,7 +139,7 @@ class AppSupport {
   final Uri? contact, help;
 
   static final defaults = AppSupport(
-    feedback: Uri.parse('https://github.com/LEN5010/Asasfans-Next/issues'),
+    feedback: Uri.parse('https://github.com/Asasfans-Next/Asasfans-Next-App/issues'),
     contact: Uri.parse('https://space.bilibili.com/107261543'),
     help: Uri.parse('https://len5010.top/download'),
   );

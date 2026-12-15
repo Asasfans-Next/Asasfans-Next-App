@@ -13,7 +13,7 @@ class ReleaseSource {
   final Dio _github;
 
   static final githubUrl = Uri.parse(
-    'https://api.github.com/repos/LEN5010/Asasfans-Next/releases?per_page=20',
+    'https://api.github.com/repos/Asasfans-Next/Asasfans-Next-App/releases?per_page=20',
   );
 
   Future<List<AppRelease>> releases() async {

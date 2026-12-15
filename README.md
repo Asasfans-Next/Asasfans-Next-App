@@ -4,15 +4,15 @@
 </picture>
 
 <p align="center">
-  <a href="https://github.com/LEN5010/Asasfans-Next/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/LEN5010/Asasfans-Next?label=%E7%89%88%E6%9C%AC&color=E799B0" /></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Android%20%7C%20iOS%20%7C%20macOS%20%7C%20Windows-8A3E59" />
+  <a href="https://github.com/Asasfans-Next/Asasfans-Next-App/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Asasfans-Next/Asasfans-Next-App?label=%E7%89%88%E6%9C%AC&color=E3157B" /></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Android%20%7C%20iOS%20%7C%20macOS%20%7C%20Windows-BA0062" />
   <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.47.3-02569B?logo=flutter" />
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/LEN5010/Asasfans-Next?label=%E8%AE%B8%E5%8F%AF%E8%AF%81" /></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/Asasfans-Next/Asasfans-Next-App?label=%E8%AE%B8%E5%8F%AF%E8%AF%81" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/LEN5010/Asasfans-Next/releases/latest"><b>下载</b></a> ·
-  <a href="https://github.com/LEN5010/Asasfans-Next/issues">反馈</a> ·
+  <a href="https://github.com/Asasfans-Next/Asasfans-Next-App/releases/latest"><b>下载</b></a> ·
+  <a href="https://github.com/Asasfans-Next/Asasfans-Next-App/issues">反馈</a> ·
   <a href="https://fan.asoul.us.kg/">项目官网</a> ·
   <a href="HISTORY.md">项目历史</a>
 </p>
@@ -48,7 +48,7 @@
 
 ## 下载
 
-在 [Releases](https://github.com/LEN5010/Asasfans-Next/releases/latest) 页面下载对应平台的文件；访问不了 GitHub 时到 [len5010.top/download](https://len5010.top/download) 下载，同样的文件和校验值。
+在 [Releases](https://github.com/Asasfans-Next/Asasfans-Next-App/releases/latest) 页面下载对应平台的文件；访问不了 GitHub 时到 [len5010.top/download](https://len5010.top/download) 下载，同样的文件和校验值。
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
@@ -61,7 +61,7 @@
 
 Windows 安装器安装到当前用户目录，提供开始菜单入口、可选桌面快捷方式和卸载入口。之后收到更新提示，点「前往下载」打开 [len5010.top/download](https://len5010.top/download) 下载新版安装器，关闭应用后运行即可覆盖更新。收藏与设置保存在应用数据目录，安装和卸载均不删除它们。
 
-3.0 是用 Flutter 重写的版本。原生 Android 版的最后一版是 [v2.0.0](https://github.com/LEN5010/Asasfans-Next/releases/tag/v2.0.0)，源码保存在该标签和 `old` 分支里。2.0 里的收藏和订阅不会迁移到 3.0，屏蔽规则也不会。
+3.0 是用 Flutter 重写的版本。原生 Android 版的最后一版是 [v2.0.0](https://github.com/Asasfans-Next/Asasfans-Next-App/releases/tag/v2.0.0)，源码保存在该标签和 `old` 分支里。2.0 里的收藏和订阅不会迁移到 3.0，屏蔽规则也不会。
 
 ## 从源码构建
 
@@ -103,7 +103,7 @@ Android 开发包的包名是 `asasfans.next.flutterdev`，可以和正式版同
 
 ## 反馈
 
-问题反馈和功能建议请提交到 [GitHub Issues](https://github.com/LEN5010/Asasfans-Next/issues)。
+问题反馈和功能建议请提交到 [GitHub Issues](https://github.com/Asasfans-Next/Asasfans-Next-App/issues)。
 
 ## 声明与许可证
 

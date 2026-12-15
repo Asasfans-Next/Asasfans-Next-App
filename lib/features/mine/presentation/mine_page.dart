@@ -664,7 +664,7 @@ class AboutPage extends ConsumerWidget {
                     ),
                     (
                       '项目仓库',
-                      'https://github.com/LEN5010/Asasfans-Next',
+                      'https://github.com/Asasfans-Next/Asasfans-Next-App',
                       AppIcons.repository,
                     ),
                   ]),
