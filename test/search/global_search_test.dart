@@ -108,7 +108,7 @@ void main() {
     await settleVisual(tester);
     // Each source in turn down the page, the list built as it scrolls; a
     // heading reads its count after its name.
-    for (final heading in ['二创', '动态', '小说', '歌回']) {
+    for (final heading in ['二创', '动态', '小说', '曲库']) {
       await tester.scrollUntilVisible(
         find.textContaining(RegExp('^$heading')),
         300,
@@ -122,7 +122,7 @@ void main() {
       '晴天',
     );
 
-    // The last 查看全部 is the songs'; the music page opens on the title.
+    // The last 查看全部 is the songs'; 曲库 opens on the title.
     await tester.tap(find.text('查看全部').last);
     await settleVisual(tester);
     expect(find.widgetWithText(TextField, '晴天'), findsOneWidget);

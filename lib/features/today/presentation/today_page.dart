@@ -52,6 +52,7 @@ import '../../music/application/music_browse.dart';
 import '../../music/application/music_providers.dart';
 import '../../music/data/asfm_api.dart';
 import '../../music/presentation/music_browse_views.dart';
+import '../../music/presentation/music_cards.dart';
 import '../../music/domain/music_track.dart';
 import '../../music/presentation/music_widgets.dart';
 
@@ -1020,15 +1021,15 @@ class _MusicSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeading(
-          title: '最新歌回',
-          action: '音乐',
+          title: '最近的场次',
+          action: '电台',
           onAction: () => context.go('/music'),
         ),
         AppFadeSwitcher(
           phase: _sectionPhase(latest),
           child: latest.hasValue
               ? latest.requireValue == null
-                    ? const _EmptySection('暂时没有歌回')
+                    ? const _EmptySection('暂时没有场次')
                     : _MusicDay(session: latest.requireValue!)
               : latest.isLoading
               ? const AppLoading.list(itemCount: 3)
@@ -1050,7 +1051,7 @@ class _MusicDay extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final tracks = [for (final item in session.performances) item.track];
-    if (tracks.isEmpty) return const _EmptySection('暂时没有歌回');
+    if (tracks.isEmpty) return const _EmptySection('暂时没有场次');
     final currentId = ref.watch(
       musicAudioHandlerProvider.select((h) => h.current?.id),
     );
@@ -1063,7 +1064,7 @@ class _MusicDay extends ConsumerWidget {
     final anniversaries = <int, List<MusicTrack>>{};
     for (final item in history?.items ?? const <FmPerformance>[]) {
       final track = item.track;
-      if (track.date case final date? when date.year < today.year) {
+      if (track.date case final date?) {
         (anniversaries[date.year] ??= []).add(track);
       }
     }
@@ -1129,9 +1130,11 @@ class _MusicDay extends ConsumerWidget {
                               const SizedBox(height: 14),
                               AppButton.withIcon(
                                 primary: true,
-                                onPressed: () => play(0),
+                                onPressed: () => unawaited(
+                                  playMusicSession(context, ref, session),
+                                ),
                                 icon: const Icon(AppIcons.play),
-                                label: const Text('播放这天'),
+                                label: const Text('播放本场'),
                               ),
                             ],
                           ),
@@ -1185,7 +1188,7 @@ class _MusicDay extends ConsumerWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          '往年今天',
+                          '那年今天',
                           style: theme.textTheme.labelLarge?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),

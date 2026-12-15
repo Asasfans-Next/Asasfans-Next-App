@@ -33,9 +33,11 @@ import '../../calendar/presentation/calendar_event_widgets.dart';
 import '../../content/presentation/fanart_detail_page.dart';
 import '../../handoff/domain/return_context.dart';
 import '../../library/presentation/library_pages.dart';
+import '../../music/application/music_browse.dart';
 import '../../music/application/music_providers.dart';
 import '../../music/data/asfm_api.dart';
 import '../../music/domain/music_track.dart';
+import '../../music/presentation/music_browse_views.dart';
 import '../../music/presentation/music_widgets.dart';
 import '../../novels/application/novel_providers.dart';
 import '../../novels/domain/novel_repository.dart';
@@ -44,7 +46,7 @@ import '../../rules/application/feed_visibility.dart';
 import '../../rules/presentation/rule_filter_scope.dart';
 import '../application/search_providers.dart';
 
-/// One field over 二创, 动态, 小说, 歌回 and 日程: the first results of each,
+/// One field over 二创, 动态, 小说, 曲库 and 日程: the first results of each,
 /// in that order, each with a way on to its own channel. Videos are left
 /// out: their index cannot search titles.
 class GlobalSearchPage extends ConsumerStatefulWidget {
@@ -134,7 +136,7 @@ class _GlobalSearchPageState extends ConsumerState<GlobalSearchPage> {
       controller: _field,
       focusNode: _focus,
       autofocus: true,
-      hintText: '搜索二创、动态、小说、歌回和日程',
+      hintText: '搜索二创、动态、小说、曲库和日程',
       onSubmitted: _search,
       onClear: () => setState(() => _keyword = ''),
     );
@@ -562,15 +564,35 @@ class _SongResults extends ConsumerWidget {
       musicAudioHandlerProvider.select((h) => h.current?.id),
     );
     return _Group(
-      title: '歌回',
+      title: '曲库',
       value: songs,
       loading: const AppLoading.list(itemCount: 3),
       count: songs.valueOrNull?.total,
       onRetry: () => ref.invalidate(searchSongsProvider(keyword)),
-      onAll: () {
-        ref.read(musicKeywordRequestProvider.notifier).state = keyword;
-        context.go('/music');
-      },
+      onAll: () => openMusicSection(
+        context,
+        ref,
+        MusicSection.songs,
+        songs: (
+          q: keyword,
+          scope: 'all',
+          allMembers: false,
+          members: '',
+          year: null,
+          sort: 'newest',
+          graduated: true,
+          versionType: null,
+          language: null,
+          genre: null,
+          mood: null,
+          singing: null,
+          source: null,
+          playableOnly: false,
+          biliOnly: false,
+          lyricsOnly: false,
+          studioOnly: false,
+        ),
+      ),
       builder: () {
         final tracks = songs.requireValue.items;
         if (tracks.isEmpty) return const _Nothing();

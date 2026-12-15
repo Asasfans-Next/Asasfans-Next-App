@@ -236,7 +236,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
           builder: () => this,
           config: const AudioServiceConfig(
             androidNotificationChannelId: 'asasfans.music',
-            androidNotificationChannelName: '歌回播放',
+            androidNotificationChannelName: '电台播放',
             androidNotificationOngoing: false,
             androidStopForegroundOnPause: false,
           ),
@@ -423,7 +423,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       _holdPlay = false;
     } else {
       failure = _initFailed
-          ? '音乐播放初始化失败'
+          ? '播放器初始化失败'
           : outcome == _Open.unavailable
           ? '这首歌暂无可播音源'
           : '音频加载失败，请重试或切换下一首';

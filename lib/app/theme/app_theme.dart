@@ -100,10 +100,7 @@ abstract final class AppTheme {
     final onSurface = dark ? AppTokens.textDark : AppTokens.textLight;
     final outline = dark ? const Color(0xFF8A8692) : const Color(0xFF88838D);
     final colors =
-        ColorScheme.fromSeed(
-          seedColor: brand,
-          brightness: brightness,
-        ).copyWith(
+        ColorScheme.fromSeed(seedColor: brand, brightness: brightness).copyWith(
           primary: dark ? accentDark : accent,
           onPrimary: dark ? onAccentDark : Colors.white,
           primaryContainer: dark

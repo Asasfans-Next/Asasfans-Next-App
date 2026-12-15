@@ -216,7 +216,7 @@ class PreferencesControls extends ConsumerWidget {
     HomeSection.fanart => '首页二创',
     HomeSection.clips => '首页切片',
     HomeSection.history => '历史上的今天',
-    HomeSection.music => '首页歌回',
+    HomeSection.music => '首页电台',
   };
   static IconData _sectionIcon(HomeSection value) => switch (value) {
     HomeSection.calendar => AppIcons.calendar,

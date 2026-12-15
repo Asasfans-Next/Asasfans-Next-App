@@ -34,7 +34,9 @@ void main() {
         tester.state<ScrollableState>(find.byType(Scrollable).first).position;
 
     // Another section scrolled, then left: its place is its own.
-    await tester.tap(find.text('音乐').last);
+    await tester.tap(find.text('电台').last);
+    await settleVisual(tester);
+    await tester.tap(find.text('曲库'));
     await settleVisual(tester);
     await tester.drag(find.text('小幸运').first, const Offset(0, -200));
     await settleVisual(tester);
@@ -53,7 +55,7 @@ void main() {
     await settleVisual(tester);
     expect(today().pixels, 0);
 
-    await tester.tap(find.text('音乐').last);
+    await tester.tap(find.text('电台').last);
     await settleVisual(tester);
     expect(
       tester
@@ -95,9 +97,9 @@ void main() {
     }
 
     await chord(LogicalKeyboardKey.digit3);
-    expect(find.text('搜索歌名'), findsOneWidget);
+    expect(find.text('搜索曲库'), findsOneWidget);
     await chord(LogicalKeyboardKey.keyF);
-    expect(find.text('搜索二创、动态、小说、歌回和日程'), findsOneWidget);
+    expect(find.text('搜索二创、动态、小说、曲库和日程'), findsOneWidget);
     // An input method still composing keeps Esc for itself.
     final field = tester.widget<EditableText>(find.byType(EditableText));
     field.controller.value = const TextEditingValue(
@@ -114,7 +116,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settleVisual(tester);
     expect(find.byType(GlobalSearchPage), findsNothing);
-    expect(find.text('搜索歌名'), findsOneWidget);
+    expect(find.text('搜索曲库'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 

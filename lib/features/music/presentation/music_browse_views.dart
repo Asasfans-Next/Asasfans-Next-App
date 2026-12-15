@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,13 +9,310 @@ import '../../../app/theme/app_tokens.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
+import '../../../shared/widgets/app_fields.dart';
 import '../../../shared/widgets/app_list.dart';
+import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/auto_fill_viewport.dart';
 import '../../../shared/widgets/media_image_policy.dart';
+import '../../content/presentation/content_images.dart';
 import '../application/music_browse.dart';
 import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
 import 'music_cover.dart';
+
+/// The radio page at [section]; the 电台 section is the bare `/music`.
+String musicSectionPath(MusicSection section) =>
+    section == MusicSection.radio ? '/music' : '/music?tab=${section.name}';
+
+/// Opens [section] of the radio page. A jump that brings conditions
+/// ([songs], [sessions], [works] or [category]) replaces whatever that
+/// section was set to; without them the section shows as it was left.
+void openMusicSection(
+  BuildContext context,
+  WidgetRef ref,
+  MusicSection section, {
+  MusicSongQuery? songs,
+  MusicSessionQuery? sessions,
+  MusicWorkQuery? works,
+  String? category,
+}) {
+  if (songs != null) ref.read(musicSongQueryProvider.notifier).state = songs;
+  if (sessions != null) {
+    ref.read(musicSessionQueryProvider.notifier).state = sessions;
+  }
+  if (works != null) ref.read(musicWorkQueryProvider.notifier).state = works;
+  if (category != null) {
+    ref.read(musicPlaylistCategoryProvider.notifier).state = category;
+  }
+  context.go(musicSectionPath(section));
+}
+
+/// One section of the radio page: the page's [header], then the section's
+/// slivers in the page's margins, pulled to refresh and read on before the
+/// end. Each section keeps its own scroll offset for the run.
+class MusicSectionScroll extends StatefulWidget {
+  const MusicSectionScroll({
+    super.key,
+    required this.section,
+    required this.header,
+    required this.slivers,
+    this.onRefresh,
+    this.canLoadMore = false,
+    this.onLoadMore,
+    this.resetKey,
+  });
+
+  final MusicSection section;
+  final Widget header;
+
+  /// The section's slivers, given the page's side margin.
+  final List<Widget> Function(BuildContext context, double gutter) slivers;
+  final Future<void> Function()? onRefresh;
+  final bool canLoadMore;
+  final VoidCallback? onLoadMore;
+
+  /// Changes when what the section lists changes: the page returns to the
+  /// top and reading ahead starts over.
+  final Object? resetKey;
+
+  @override
+  State<MusicSectionScroll> createState() => _MusicSectionScrollState();
+}
+
+class _MusicSectionScrollState extends State<MusicSectionScroll> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final gutter = AppTokens.gutter(constraints.maxWidth);
+        Widget scroll = CustomScrollView(
+          key: PageStorageKey('music-${widget.section.name}'),
+          controller: _controller,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(child: widget.header),
+            ...widget.slivers(context, gutter),
+            SliverToBoxAdapter(child: SizedBox(height: mq.padding.bottom + 24)),
+          ],
+        );
+        if (widget.onRefresh case final onRefresh?) {
+          scroll = RefreshIndicator(
+            edgeOffset: mq.padding.top,
+            onRefresh: onRefresh,
+            child: scroll,
+          );
+        }
+        return AutoFillViewport(
+          controller: _controller,
+          resetKey: (widget.section, widget.resetKey),
+          scrollResetKey: widget.resetKey,
+          canLoadMore: widget.canLoadMore,
+          onLoadMore: widget.onLoadMore ?? () {},
+          child: scroll,
+        );
+      },
+    );
+  }
+}
+
+/// A radio search box bound to a section's query: it shows [value], and
+/// reports what was typed once typing pauses or on submit. A change of
+/// [value] from elsewhere (a jump, a reset) replaces the text.
+class MusicSearchField extends StatefulWidget {
+  const MusicSearchField({
+    super.key,
+    required this.value,
+    required this.hintText,
+    required this.onChanged,
+    this.onSubmitted,
+  });
+
+  final String value;
+  final String hintText;
+  final ValueChanged<String> onChanged;
+
+  /// Instead of [onChanged] on submit, as the 电台 section's box does.
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  State<MusicSearchField> createState() => _MusicSearchFieldState();
+}
+
+class _MusicSearchFieldState extends State<MusicSearchField> {
+  late final _controller = TextEditingController(text: widget.value);
+  Timer? _debounce;
+
+  @override
+  void didUpdateWidget(MusicSearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != oldWidget.value &&
+        widget.value != _controller.text.trim()) {
+      _debounce?.cancel();
+      _controller.value = TextEditingValue(
+        text: widget.value,
+        selection: TextSelection.collapsed(offset: widget.value.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _send(String raw) {
+    _debounce?.cancel();
+    final next = raw.trim();
+    if (next != widget.value) widget.onChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context) => AppSearchField(
+    controller: _controller,
+    hintText: widget.hintText,
+    onChanged: widget.onSubmitted != null
+        ? null
+        : (raw) {
+            _debounce?.cancel();
+            if (raw.trim().isEmpty) return _send('');
+            _debounce = Timer(AppTokens.emphasisMotion, () => _send(raw));
+          },
+    onSubmitted: (raw) => widget.onSubmitted != null
+        ? widget.onSubmitted!(raw.trim())
+        : _send(raw),
+    onClear: () => widget.onSubmitted != null ? null : _send(''),
+  );
+}
+
+/// Shown in place of a list whose search words the radio would refuse.
+Widget musicTooManyWords() => const AppEmpty(
+  icon: AppIcons.noResults,
+  title: '搜索词太多了',
+  detail: '最多 16 个词，删掉一些再试。',
+);
+
+/// The member filter: everyone, or any of the five members together.
+/// [members] is comma-joined in [asfmMembers] order, as the queries take it.
+class MusicMembersMenu extends StatelessWidget {
+  const MusicMembersMenu({
+    super.key,
+    required this.members,
+    required this.onChanged,
+    this.counts = const {},
+  });
+
+  final String members;
+  final ValueChanged<String> onChanged;
+
+  /// How many each member has under the other conditions, when known.
+  final Map<String, int> counts;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = [
+      for (final name in asfmMembers)
+        if (members.split(',').contains(name)) name,
+    ];
+    String toggled(String name) => [
+      for (final other in asfmMembers)
+        if (other == name ? !selected.contains(name) : selected.contains(other))
+          other,
+    ].join(',');
+    final label = selected.isEmpty
+        ? '全部成员'
+        : selected.length <= 2
+        ? selected.join('、')
+        : '${selected.take(2).join('、')} 等 ${selected.length} 位';
+    return AppMenu(
+      items: [
+        AppMenuItem(
+          label: '全部成员',
+          selected: selected.isEmpty,
+          onSelected: () => onChanged(''),
+        ),
+        for (final name in asfmMembers)
+          AppMenuItem(
+            label: counts[name] == null ? name : '$name  ${counts[name]}',
+            selected: selected.contains(name),
+            onSelected: () => onChanged(toggled(name)),
+          ),
+      ],
+      builder: (context, toggle, open) => selected.isEmpty
+          ? AppButton.withIcon(
+              tonal: true,
+              selected: open,
+              onPressed: toggle,
+              icon: const Icon(AppIcons.user),
+              label: Text(label),
+            )
+          : MemberChoiceButton(
+              label: label,
+              members: selected,
+              selected: true,
+              onPressed: toggle,
+            ),
+    );
+  }
+}
+
+/// A tonal button that opens a one-choice menu of [options] (key, label),
+/// marked while [selected] is not the first option.
+Widget musicSortMenu({
+  required List<(String, String)> options,
+  required String selected,
+  required ValueChanged<String> onSelected,
+  IconData icon = AppIcons.sortOrder,
+}) {
+  final label = options
+      .firstWhere((entry) => entry.$1 == selected, orElse: () => options.first)
+      .$2;
+  return AppMenu(
+    items: [
+      for (final (key, text) in options)
+        AppMenuItem(
+          label: text,
+          selected: key == selected,
+          onSelected: () => onSelected(key),
+        ),
+    ],
+    builder: (context, toggle, open) => AppButton.withIcon(
+      tonal: true,
+      selected: open || selected != options.first.$1,
+      onPressed: toggle,
+      icon: Icon(icon),
+      label: Text(label),
+    ),
+  );
+}
+
+/// A row of controls under a section's search box: one line sliding
+/// sideways on a phone, wrapped lines on a wider page.
+Widget musicToolRow(
+  BuildContext context,
+  double gutter,
+  List<Widget> controls,
+) => MediaQuery.sizeOf(context).width < AppTokens.compact
+    ? SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 12),
+        child: Row(spacing: 8, children: controls),
+      )
+    : Padding(
+        padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 12),
+        child: Wrap(spacing: 8, runSpacing: 8, children: controls),
+      );
 
 /// Pages a song, session, work or curated playlist opens; ids are encoded
 /// as one path segment.
@@ -133,7 +432,7 @@ class MusicCatalogSliver extends ConsumerWidget {
         ),
         data: (items) {
           if (items.isEmpty) {
-            return const SliverToBoxAdapter(child: AppEmpty(title: '暂无精选歌单'));
+            return const SliverToBoxAdapter(child: AppEmpty(title: '暂无歌单'));
           }
           final groups = <String, List<FmCatalogPlaylist>>{};
           for (final item in items) {
@@ -256,6 +555,7 @@ Widget musicArtwork(
   String? frame,
   List<String> members = const [],
   bool wide = false,
+  double radius = AppTokens.smallRadius,
 }) {
   final height = wide ? width * 9 / 16 : width;
   final ratio = MediaQuery.devicePixelRatioOf(context);
@@ -271,7 +571,7 @@ Widget musicArtwork(
     width: width,
     height: height,
     child: AppShape.clip(
-      AppTokens.smallRadius,
+      radius,
       url == null
           ? fallback
           : Image(

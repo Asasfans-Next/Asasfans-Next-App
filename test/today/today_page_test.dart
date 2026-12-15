@@ -183,7 +183,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getRect(schedule), pinned);
     expect(find.text('今日歌会').hitTestable(), findsOneWidget);
-    expect(find.text('音乐').hitTestable(), findsOneWidget);
+    expect(find.text('最近的场次').hitTestable(), findsOneWidget);
 
     // With less headroom the whole column follows its lower edge.
     tester.view.physicalSize = const Size(1440, 260);
@@ -247,7 +247,7 @@ void main() {
         find.widgetWithText(SectionHeading, '日历'),
       );
       final musicHeading = tester.getRect(
-        find.widgetWithText(SectionHeading, '音乐'),
+        find.widgetWithText(SectionHeading, '最近的场次'),
       );
       final tiles = [
         for (final e in find.byType(FanartCard).evaluate())

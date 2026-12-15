@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/calendar/presentation/calendar_page.dart';
+import '../../features/music/application/music_browse.dart';
 import '../../features/music/presentation/music_catalog_pages.dart';
 import '../../features/music/presentation/music_downloads_page.dart';
 import '../../features/music/presentation/music_favorites_page.dart';
@@ -67,7 +68,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ReturnRestorer(
               child: AppShell(
                 navigationShell: navigationShell,
-                location: state.uri.path,
+                location: state.uri.toString(),
                 isTabRoot: const {
                   '/today',
                   '/calendar',
@@ -126,9 +127,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           StatefulShellBranch(
             routes: [
+              // Sections are one page updated in place, like the content
+              // channels: the same page key and no route transition.
               GoRoute(
                 path: '/music',
-                builder: (context, state) => const MusicPage(),
+                pageBuilder: (context, state) => NoTransitionPage(
+                  key: const ValueKey('music'),
+                  child: MusicPage(
+                    section: MusicSection.fromName(
+                      state.uri.queryParameters['tab'],
+                    ),
+                  ),
+                ),
                 routes: [
                   GoRoute(
                     path: 'catalog/:id',

@@ -1198,7 +1198,7 @@ class _Agenda extends StatelessWidget {
         ],
         // A day that has been also offers what was sung on it.
         if (!week && !day.isAfter(today))
-          _DaySongs(day: day, header: subheading('这天的歌回')),
+          _DaySongs(day: day, header: subheading('这天的场次')),
         if (later.isNotEmpty) ...[
           const SizedBox(height: 20),
           CalendarAgendaCard(
@@ -1214,7 +1214,7 @@ class _Agenda extends StatelessWidget {
   }
 }
 
-/// The 歌回 the song catalogue dates to [day], as one line with a button
+/// The sessions the radio dates to [day], as one line with a button
 /// that plays them; nothing when there are none or the list is not read.
 class _DaySongs extends ConsumerWidget {
   const _DaySongs({required this.day, required this.header});
@@ -1239,7 +1239,7 @@ class _DaySongs extends ConsumerWidget {
       tonal: true,
       onPressed: () => handler.playTracks(songs),
       icon: const Icon(AppIcons.play),
-      label: const Text('播放这天'),
+      label: const Text('播放全部'),
     );
     // Large text moves the button to a line of its own.
     final stacked = MediaQuery.textScalerOf(context).scale(14) > 19;

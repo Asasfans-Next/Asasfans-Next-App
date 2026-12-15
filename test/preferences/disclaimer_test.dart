@@ -6,12 +6,12 @@ import 'package:asasfans_next/core/storage/storage_failure.dart';
 import 'package:asasfans_next/features/backup/data/sqlite_backup_repository.dart';
 import 'package:asasfans_next/features/preferences/data/sqlite_preferences_repository.dart';
 import 'package:asasfans_next/features/preferences/domain/app_preferences.dart';
+import 'package:asasfans_next/features/mine/presentation/mine_page.dart';
 import 'package:asasfans_next/features/preferences/presentation/disclaimer_page.dart';
 import 'package:asasfans_next/features/today/presentation/today_page.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:asasfans_next/features/preferences/presentation/preferences_controls.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/preferences_fixture.dart';
@@ -56,14 +56,17 @@ void main() {
       await tester.scrollUntilVisible(
         find.text('免责声明'),
         200,
-        // The page's own list, not the short one of Today's sections.
+        // The page's own list, not the short one of Today's sections; its
+        // first rows leave the tree as it scrolls.
         scrollable: find
-            .ancestor(
-              of: find.byType(PreferencesControls),
+            .descendant(
+              of: find.byType(SettingsPage),
               matching: find.byType(Scrollable),
             )
             .first,
       );
+      // The last step jumps the list without a frame.
+      await tester.pumpAndSettle();
       await tester.tap(find.text('免责声明'));
       await tester.pumpAndSettle();
       expect(find.byType(DisclaimerPage), findsOneWidget);

@@ -21,7 +21,7 @@ class MusicCatalogPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => musicDetailPage(
     ref,
-    '精选歌单',
+    '歌单',
     musicCatalogPlaylistProvider(id),
     (playlist) {
       final tracks = musicDetailTracks(ref, playlist.items);

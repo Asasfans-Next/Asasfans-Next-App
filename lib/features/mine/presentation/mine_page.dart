@@ -1,3 +1,4 @@
+import '../../music/presentation/music_play_settings.dart';
 import '../../music/presentation/music_widgets.dart';
 import 'dart:io' show Platform;
 
@@ -6,7 +7,6 @@ import '../../../shared/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 
 import '../../tools/presentation/tools_sheet.dart';
-import '../../preferences/application/preferences_controller.dart';
 import '../../calendar/presentation/calendar_reminder_settings.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -568,7 +568,7 @@ class SettingsPage extends StatelessWidget {
               const PreferencesControls(),
               const SizedBox(height: AppTokens.sectionGap),
               AppSection(
-                header: '音乐',
+                header: '电台',
                 dividerIndent: _textStart,
                 children: [
                   const Padding(
@@ -576,29 +576,7 @@ class SettingsPage extends StatelessWidget {
                     padding: EdgeInsets.fromLTRB(16, 16, 12, 0),
                     child: MusicVolumeControl(),
                   ),
-                  Consumer(
-                    builder: (context, ref, _) {
-                      final state = ref.watch(preferencesControllerProvider);
-                      final controller = ref.read(
-                        preferencesControllerProvider.notifier,
-                      );
-                      final on = state.values.musicLoudnessEnabled;
-                      return AppRow(
-                        leading: const Icon(AppIcons.loudness),
-                        title: const Text('响度均衡'),
-                        onTap: state.canEdit
-                            ? () => controller.setMusicLoudnessEnabled(!on)
-                            : null,
-                        trailing: AppSwitch(
-                          label: '响度均衡',
-                          value: on,
-                          onChanged: state.canEdit
-                              ? controller.setMusicLoudnessEnabled
-                              : null,
-                        ),
-                      );
-                    },
-                  ),
+                  ...musicPlaySettingRows(),
                 ],
               ),
               const SizedBox(height: AppTokens.sectionGap),

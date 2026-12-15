@@ -843,9 +843,8 @@ class _MusicVersionsPanel extends ConsumerWidget {
                       MusicSongTile(
                         track: versions[index],
                         selected: versions[index].id == current,
-                        onPlay: () => unawaited(
-                          handler.playPerformance(versions[index]),
-                        ),
+                        onPlay: () =>
+                            unawaited(handler.playPerformance(versions[index])),
                       ),
                     ),
                   ),

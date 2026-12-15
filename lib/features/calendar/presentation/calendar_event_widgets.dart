@@ -1001,7 +1001,7 @@ class _StreamSongs extends ConsumerWidget {
             Expanded(
               child: Text.rich(
                 TextSpan(
-                  text: '这场的歌回',
+                  text: '本场曲目',
                   children: [
                     TextSpan(
                       text: '  ${songs.length} 首',
@@ -1019,7 +1019,7 @@ class _StreamSongs extends ConsumerWidget {
               tonal: true,
               onPressed: () => play(0),
               icon: const Icon(AppIcons.play),
-              label: const Text('播放这场'),
+              label: const Text('播放本场'),
             ),
           ],
         ),

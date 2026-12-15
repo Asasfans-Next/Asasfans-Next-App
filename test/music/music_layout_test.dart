@@ -12,7 +12,6 @@ import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
 import 'package:asasfans_next/features/music/data/music_download_store.dart';
 import 'package:asasfans_next/features/music/application/music_downloads.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
-import 'package:asasfans_next/features/music/presentation/music_browse_views.dart';
 import 'package:asasfans_next/features/music/presentation/music_downloads_page.dart';
 import 'package:asasfans_next/features/music/presentation/music_favorites_page.dart';
 import 'package:asasfans_next/features/music/presentation/music_page.dart';
@@ -25,7 +24,6 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 
 import '../helpers/library_fixture.dart';
 import '../helpers/preferences_fixture.dart';
@@ -406,7 +404,7 @@ void main() {
     final downloads = MusicDownloads(_MemoryStore(), _ServedStreams());
     await tester.pumpWidget(
       _app(
-        const MusicPage(),
+        const MusicPage(section: MusicSection.songs),
         textScale: 1,
         overrides: [musicDownloadsProvider.overrideWith((ref) => downloads)],
       ),
@@ -446,7 +444,7 @@ void main() {
     );
     await tester.pumpWidget(
       _app(
-        const MusicPage(),
+        const MusicPage(section: MusicSection.songs),
         api: _FakeAsfmApi(performances: () => [perf]),
         textScale: 1,
         overrides: [externalLinkServiceProvider.overrideWithValue(links)],
@@ -478,9 +476,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(_app(const MusicPage()));
+    await tester.pumpWidget(_app(const MusicPage(section: MusicSection.songs)));
     await tester.pumpAndSettle();
-    expect(find.text('搜索歌名'), findsOneWidget);
+    expect(find.text('搜索歌名、原唱或场次'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text(_track.title),
       200,
@@ -495,9 +493,9 @@ void main() {
     await tester.tapAt(const Offset(4, 4));
     await tester.pumpAndSettle();
     expect(find.text('去 B 站搜这首'), findsNothing);
-    await tester.ensureVisible(find.text('嘉然'));
+    await tester.ensureVisible(find.text('全部成员'));
     await tester.pumpAndSettle();
-    expect(find.text('嘉然'), findsOneWidget);
+    expect(find.text('全部成员'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.ensureVisible(find.byTooltip('收藏'));
     await tester.pumpAndSettle();
@@ -649,7 +647,9 @@ void main() {
   });
 
   testWidgets('recent plays invite sign-in', (tester) async {
-    await tester.pumpWidget(_app(const MusicPage(), textScale: 1));
+    await tester.pumpWidget(
+      _app(const MusicPage(section: MusicSection.playlists), textScale: 1),
+    );
     await tester.pumpAndSettle();
     expect(find.text('登录后记录'), findsOneWidget);
     await tester.pumpWidget(_app(const MusicRecentPage(), textScale: 1));
@@ -739,7 +739,7 @@ void main() {
     },
   );
 
-  testWidgets('member choices intersect and all performances play by default', (
+  testWidgets('member choices intersect and 播放全部 plays the list in order', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 1100);
@@ -755,7 +755,7 @@ void main() {
     );
     await tester.pumpWidget(
       _app(
-        const MusicPage(),
+        const MusicPage(section: MusicSection.songs),
         tracks: [
           song('嘉然独唱', ['嘉然']),
           song('双人合唱', ['嘉然', '贝拉']),
@@ -765,27 +765,25 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('全部成员'), findsNothing);
     expect(find.text('嘉然独唱'), findsOneWidget);
     expect(find.text('向晚独唱'), findsOneWidget);
     expect(find.text('珈乐合唱'), findsOneWidget);
+    await tester.tap(find.text('全部成员'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('嘉然').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('嘉然'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('贝拉'));
+    await tester.tap(find.text('贝拉').last);
     await tester.pumpAndSettle();
     expect(find.text('双人合唱'), findsOneWidget);
     expect(find.text('嘉然独唱'), findsNothing);
-    await tester.tap(find.byTooltip('嘉然'));
+    await tester.tap(find.byTooltip('嘉然、贝拉'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('贝拉'));
+    await tester.tap(find.text('全部成员').last);
     await tester.pumpAndSettle();
-    final tile = find.ancestor(
-      of: find.text('嘉然独唱'),
-      matching: find.byType(MusicSongTile),
-    );
-    await tester.longPress(tile);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('播放这天').last);
+
+    await tester.tap(find.text('播放全部'));
     await tester.pumpAndSettle();
     final container = ProviderScope.containerOf(
       tester.element(find.byType(MusicPage)),
@@ -797,18 +795,7 @@ void main() {
       '向晚独唱',
       '珈乐合唱',
     ]);
-
-    await tester.tap(find.text('随机播放'));
-    await tester.pumpAndSettle();
-    expect(handler.requested.map((song) => song.id), [
-      '嘉然独唱',
-      '双人合唱',
-      '向晚独唱',
-      '珈乐合唱',
-    ]);
-    expect(handler.randomize, isTrue);
-    expect(find.byTooltip('向晚'), findsNothing);
-    expect(find.byTooltip('珈乐'), findsNothing);
+    expect(handler.randomize, isFalse);
     expect(AppTheme.memberColors['向晚'], const Color(0xFF5B9BD5));
     expect(AppTheme.memberColors['珈乐'], const Color(0xFF9B72CF));
   });
@@ -1032,7 +1019,11 @@ void main() {
         addTearDown(tester.view.reset);
 
         await tester.pumpWidget(
-          _app(const MusicPage(), api: api, textScale: 1),
+          _app(
+            const MusicPage(section: MusicSection.songs),
+            api: api,
+            textScale: 1,
+          ),
         );
         await tester.pumpAndSettle();
 
@@ -1259,7 +1250,7 @@ void main() {
 
       await tester.pumpWidget(
         _app(
-          const MusicPage(),
+          const MusicPage(section: MusicSection.songs),
           tracks: [earlier, newer, ...extra],
           textScale: 1,
         ),
@@ -1268,30 +1259,40 @@ void main() {
 
       expect(find.byType(AppPageBar), findsOneWidget);
       expect(find.byType(AppSearchField), findsOneWidget);
-      expect(find.text('电台'), findsOneWidget);
 
       // Before scroll: bar title hidden, RootHeading visible.
       Opacity barTitleOpacity() => tester.widget<Opacity>(
         find.ancestor(
           of: find.descendant(
             of: find.byType(AppPageBar),
-            matching: find.text('音乐'),
+            matching: find.text('电台'),
           ),
           matching: find.byType(Opacity),
         ),
       );
       expect(barTitleOpacity().opacity, 0.0);
 
-      // Scroll down: bar title fades in and 电台 remains reachable.
+      // Scroll down: bar title fades in.
       await tester.drag(
         find.byType(CustomScrollView).first,
         const Offset(0, -160),
       );
       await tester.pumpAndSettle();
       expect(barTitleOpacity().opacity, 1.0);
-      expect(find.text('电台'), findsOneWidget);
 
-      // Sort via AppMenu: 最新 -> 最早 -> 最热 -> 最新.
+      // Sort via AppMenu: 最新 -> 最早 -> 最热 -> 最新. A phone's tools
+      // scroll sideways.
+      await tester.dragUntilVisible(
+        find.text('最新'),
+        find
+            .ancestor(
+              of: find.text('最新'),
+              matching: find.byType(SingleChildScrollView),
+            )
+            .first,
+        const Offset(-120, 0),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('最新'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('最早'));
@@ -1329,13 +1330,12 @@ void main() {
     final pendingSongs = Completer<FmPage<FmPerformance>>();
     await tester.pumpWidget(
       _app(
-        const MusicPage(),
+        const MusicPage(section: MusicSection.songs),
         textScale: 1,
         api: _FakeAsfmApi(pendingSongs: pendingSongs.future),
       ),
     );
     await tester.pump();
-    // Under the newest session's card, below the fold of this short window.
     final loading = find.byType(AppLoading, skipOffstage: false);
     expect(loading, findsOneWidget);
     expect(tester.widget<AppLoading>(loading).variant, AppLoadingVariant.list);
@@ -1442,24 +1442,7 @@ void main() {
     },
   );
 
-  testWidgets('电台 action opens asfmWebPage through external link service', (
-    tester,
-  ) async {
-    final links = _RecordingLinks();
-    await tester.pumpWidget(
-      _app(
-        const MusicPage(),
-        textScale: 1,
-        overrides: [externalLinkServiceProvider.overrideWithValue(links)],
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('电台'));
-    await tester.pumpAndSettle();
-    expect(links.opened, [asfmWebPage]);
-  });
-
-  testWidgets('member choices include former members in the query', (
+  testWidgets('member choices keep former members in the query', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 900);
@@ -1467,56 +1450,28 @@ void main() {
     addTearDown(tester.view.reset);
 
     final api = _FakeAsfmApi();
-    String? pushedMember;
-    final router = GoRouter(
-      initialLocation: '/music',
-      routes: [
-        GoRoute(path: '/music', builder: (_, _) => const MusicPage()),
-        GoRoute(
-          path: '/music/members/:name',
-          builder: (_, state) {
-            pushedMember = state.pathParameters['name'];
-            return const Scaffold(body: Text('member-profile'));
-          },
-        ),
-      ],
-    );
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          ...offlineLibrary(),
-          offlinePreferences(),
-          asfmApiProvider.overrideWithValue(api),
-          musicAudioHandlerProvider.overrideWith((ref) => _QueueFixture()),
-          memberAvatarsProvider.overrideWithValue(const {}),
-        ],
-        child: MaterialApp.router(routerConfig: router),
-      ),
+      _app(const MusicPage(section: MusicSection.songs), api: api),
     );
     await tester.pumpAndSettle();
     expect(api.songQueries.last.members, '');
     expect(api.songQueries.last.graduated, isTrue);
     expect(find.text('更多成员'), findsNothing);
 
-    // Choose 思诺 alone: 成员资料 appears and pushes musicMemberPath('思诺').
-    await tester.tap(find.byTooltip('思诺'));
+    await tester.tap(find.text('全部成员'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('思诺').last);
     await tester.pumpAndSettle();
     expect(api.songQueries.last.members, '思诺');
-    expect(find.text('成员资料'), findsOneWidget);
 
-    // Choose 嘉然 too: joined in asfmMembers order ('嘉然,思诺'), 成员资料 hides.
-    await tester.tap(find.byTooltip('嘉然'));
+    // A second member joins in asfmMembers order.
+    await tester.tap(find.byTooltip('思诺'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('嘉然').last);
     await tester.pumpAndSettle();
     expect(api.songQueries.last.members, '嘉然,思诺');
-    expect(find.text('成员资料'), findsNothing);
-
+    expect(api.songQueries.last.allMembers, isTrue);
     expect(api.songQueries.last.graduated, isTrue);
-    // Leave only 思诺 chosen and tap 成员资料.
-    await tester.tap(find.byTooltip('嘉然'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('成员资料'));
-    await tester.pumpAndSettle();
-    expect(musicMemberPath(pushedMember!), musicMemberPath('思诺'));
   });
 
   testWidgets(

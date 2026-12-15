@@ -473,7 +473,7 @@ void main() {
       await pumpVisualApp(
         tester,
         view: view,
-        location: '/music',
+        location: '/music?tab=songs',
         overrides: _musicOverrides(),
       );
       await tester.tap(find.text('全部年份'));
@@ -489,7 +489,7 @@ void main() {
       await pumpVisualApp(
         tester,
         view: view,
-        location: '/music',
+        location: '/music?tab=songs',
         overrides: _musicOverrides(),
       );
       if (view == VisualView.wide) {

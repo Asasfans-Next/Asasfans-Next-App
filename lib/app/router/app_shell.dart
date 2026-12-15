@@ -265,10 +265,14 @@ class _AppShellState extends ConsumerState<AppShell>
   }
 
   void _navigateSidebar(String targetPath) {
-    final current = widget.location ?? '';
+    final current = Uri.parse(widget.location ?? '');
+    final target = Uri.parse(targetPath);
+    // A radio section is the `tab` query; other queries (a video kind)
+    // stay where they are.
     final alreadyThere =
-        current == targetPath ||
-        (targetPath == '/content/fanart' && current == '/content');
+        (current.path == target.path &&
+            current.queryParameters['tab'] == target.queryParameters['tab']) ||
+        (targetPath == '/content/fanart' && current.path == '/content');
     if (alreadyThere) {
       _scrollToTop();
       return;
@@ -411,9 +415,6 @@ class _AppShellState extends ConsumerState<AppShell>
         // Kept while the sidebar folds, so they do not blink out.
         final sidebarCounts = wide
             ? SidebarCounts(
-                favoriteSongs:
-                    ref.watch(musicFavoriteIdsProvider).valueOrNull?.length ??
-                    0,
                 savedItems:
                     ref.watch(libraryCountsProvider).valueOrNull?.kept ?? 0,
                 watchLater:

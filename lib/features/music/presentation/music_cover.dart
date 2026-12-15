@@ -283,8 +283,7 @@ class _VinylPainter extends CustomPainter {
       final count = members.length;
       final sweep = math.max(0.01, (math.pi * 2 - gap * count) / count);
       for (var i = 0; i < count; i++) {
-        ringPaint.color =
-            AppTheme.memberColors[members[i]] ?? AppTheme.brand;
+        ringPaint.color = AppTheme.memberColors[members[i]] ?? AppTheme.brand;
         final start = -math.pi / 2 + gap / 2 + i * (sweep + gap);
         canvas.drawArc(ringRect, start, sweep, false, ringPaint);
       }

@@ -44,10 +44,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    for (final label in ['今日', '内容', '音乐', '日历', '我的']) {
+    for (final label in ['今日', '内容', '电台', '日历', '我的']) {
       expect(find.text(label), findsOneWidget);
     }
-    await tester.tap(find.text('音乐'));
+    await tester.tap(find.text('电台'));
     await tester.pump();
     expect(selected, 2);
     expect(tester.takeException(), isNull);

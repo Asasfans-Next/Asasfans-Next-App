@@ -37,7 +37,7 @@ class AppGlassNavigation extends StatefulWidget {
   static const iconSize = 22.0;
 
   /// Shared with the desktop sidebar.
-  static const labels = ['今日', '内容', '音乐', '日历', '我的'];
+  static const labels = ['今日', '内容', '电台', '日历', '我的'];
   static const icons = [
     AppIcons.today,
     AppIcons.content,
@@ -362,16 +362,11 @@ class _AppGlassNavigationState extends State<AppGlassNavigation> {
   );
 }
 
-/// Live item counts shown beside library and music rows in the expanded
-/// desktop sidebar. Zero counts stay hidden to keep rows uncluttered.
+/// Live item counts shown beside library rows in the expanded desktop
+/// sidebar. Zero counts stay hidden to keep rows uncluttered.
 class SidebarCounts {
-  const SidebarCounts({
-    this.favoriteSongs = 0,
-    this.savedItems = 0,
-    this.watchLater = 0,
-  });
+  const SidebarCounts({this.savedItems = 0, this.watchLater = 0});
 
-  final int favoriteSongs;
   final int savedItems;
   final int watchLater;
 }
@@ -419,10 +414,13 @@ class AppSidebar extends StatelessWidget {
       ? const Color(0xFF151518)
       : const Color(0xFFF1EEF0);
 
-  String get _path =>
-      location ??
-      const ['/today', '/content', '/music', '/calendar', '/mine'][selected
-          .clamp(0, 4)];
+  Uri get _location => Uri.parse(
+    location ??
+        const ['/today', '/content', '/music', '/calendar', '/mine'][selected
+            .clamp(0, 4)],
+  );
+
+  String get _path => _location.path;
 
   bool _startsWith(String prefix) =>
       _path == prefix || _path.startsWith('$prefix/');
@@ -435,11 +433,33 @@ class AppSidebar extends StatelessWidget {
     return _startsWith('/content/$slug');
   }
 
-  bool get _isMusicRoot =>
-      selected == 2 &&
-      !_startsWith('/music/favorites') &&
-      !_startsWith('/music/recent') &&
-      !_startsWith('/music/downloads');
+  /// The radio's sections the sidebar lists: the page's `tab` query, the
+  /// label, the icon.
+  static const _musicTabs = [
+    ('songs', '曲库', AppIcons.music),
+    ('sessions', '场次', AppIcons.recordings),
+    ('works', '作品', AppIcons.vocalStudio),
+    ('playlists', '歌单', AppIcons.queue),
+    ('review', '回顾', AppIcons.ranking),
+  ];
+
+  /// The radio section the current page belongs to: the page's own `tab`,
+  /// or for a page under the radio, 歌单 for the songs kept, recent and
+  /// downloaded and the playlists, 场次 for a session, 作品 for a work. A
+  /// member's page belongs to none.
+  String? get _musicTab {
+    if (selected != 2) return null;
+    if (_path == '/music') return _location.queryParameters['tab'];
+    if (_startsWith('/music/favorites') ||
+        _startsWith('/music/recent') ||
+        _startsWith('/music/downloads') ||
+        _startsWith('/music/catalog')) {
+      return 'playlists';
+    }
+    if (_startsWith('/music/sessions')) return 'sessions';
+    if (_startsWith('/music/works')) return 'works';
+    return null;
+  }
 
   bool get _isMineRoot =>
       selected == 4 &&
@@ -918,36 +938,20 @@ class AppSidebar extends StatelessWidget {
         active: _isContentChannel('novels'),
         onPressed: () => _go('/content/novels'),
       ),
-      _sectionHeader(context, '歌回'),
-      _row(
+      _sectionHeader(
         context,
-        icon: AppIcons.music,
-        label: '音乐',
-        active: _isMusicRoot,
-        onPressed: () => _goRoot(2, '/music'),
+        '电台',
+        trailingIcon: AppIcons.studio,
+        onTap: () => _go('/music'),
       ),
-      _row(
-        context,
-        icon: AppIcons.favorite,
-        label: '收藏的歌',
-        count: counts.favoriteSongs,
-        active: _startsWith('/music/favorites'),
-        onPressed: () => _go('/music/favorites'),
-      ),
-      _row(
-        context,
-        icon: AppIcons.queue,
-        label: '最近播放',
-        active: _startsWith('/music/recent'),
-        onPressed: () => _go('/music/recent'),
-      ),
-      _row(
-        context,
-        icon: AppIcons.downloaded,
-        label: '已下载',
-        active: _startsWith('/music/downloads'),
-        onPressed: () => _go('/music/downloads'),
-      ),
+      for (final (tab, label, icon) in _musicTabs)
+        _row(
+          context,
+          icon: icon,
+          label: label,
+          active: _musicTab == tab,
+          onPressed: () => _go('/music?tab=$tab'),
+        ),
       _sectionHeader(context, '资料库'),
       _row(
         context,

@@ -9,6 +9,57 @@ import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
 import 'music_providers.dart';
 
+/// The radio page's sections, in the order its segments show them. The
+/// route's `tab` query names one; none is the 电台 section.
+enum MusicSection {
+  radio('电台'),
+  songs('曲库'),
+  sessions('场次'),
+  works('作品'),
+  playlists('歌单'),
+  review('回顾');
+
+  const MusicSection(this.label);
+  final String label;
+
+  static MusicSection fromName(String? name) =>
+      values.where((section) => section.name == name).firstOrNull ?? radio;
+}
+
+const MusicSessionQuery musicSessionQuery = (
+  q: '',
+  members: '',
+  year: null,
+  songsOnly: true,
+  sort: 'newest',
+);
+
+const MusicWorkQuery musicWorkQuery = (
+  q: '',
+  members: '',
+  language: null,
+  genre: null,
+  originalOnly: false,
+  studioOnly: false,
+  sort: 'count',
+);
+
+/// What each section is set to, kept for the run: a section left and opened
+/// again shows its search and filters as they were. A jump from another
+/// section replaces the whole query.
+final musicSongQueryProvider = StateProvider<MusicSongQuery>(
+  (ref) => musicSongQuery,
+);
+final musicSessionQueryProvider = StateProvider<MusicSessionQuery>(
+  (ref) => musicSessionQuery,
+);
+final musicWorkQueryProvider = StateProvider<MusicWorkQuery>(
+  (ref) => musicWorkQuery,
+);
+
+/// The category the 歌单 section shows, null for every category.
+final musicPlaylistCategoryProvider = StateProvider<String?>((ref) => null);
+
 /// The radio's catalogue, read through the music client (app User-Agent).
 final asfmApiProvider = Provider<AsfmApi>(
   (ref) => AsfmApi(ref.watch(musicDioProvider)),
