@@ -418,10 +418,10 @@ class _QueuePanel extends ConsumerWidget {
     final count = ref
         .watch(
           musicAudioHandlerProvider.select(
-            (h) => (h.queueRevision, h.index, h.shuffled, h.tracks.length),
+            (h) => (h.queueRevision, h.index, h.tracks.length),
           ),
         )
-        .$4;
+        .$3;
     final title = compactHeader ? '共 $count 首' : '播放队列 · $count';
     final clear = AppButton.withIcon(
       onPressed: count == 0
@@ -619,7 +619,7 @@ class _PlayerContent extends ConsumerWidget {
             MusicShuffleButton(handler: handler),
             AppButton.icon(
               tooltip: '上一首',
-              onPressed: handler.skipToPrevious,
+              onPressed: hasNext ? handler.skipToPrevious : null,
               icon: const Icon(AppIcons.skipPrevious, size: 36),
             ),
             MusicPlayButton(handler: handler, size: 48),

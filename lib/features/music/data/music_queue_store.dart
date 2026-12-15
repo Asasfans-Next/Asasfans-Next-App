@@ -12,7 +12,16 @@ class MusicQueueStore {
   final Future<File> Function() _file;
 
   /// The saved queue, or null when there is none or it cannot be read.
-  Future<({List<MusicTrack> tracks, int index, Duration at})?> read() async {
+  Future<
+    ({
+      List<MusicTrack> tracks,
+      int index,
+      Duration at,
+      List<String> played,
+      bool fromReplay,
+    })?
+  >
+  read() async {
     try {
       final file = await _file();
       if (!await file.exists() || await file.length() > 1 << 20) return null;
@@ -27,7 +36,19 @@ class MusicQueueStore {
           for (final song in songs) LibraryCodec.decodeSong(jsonEncode(song)),
         ];
         if (index < 0 || index >= tracks.length || at < 0) return null;
-        return (tracks: tracks, index: index, at: Duration(milliseconds: at));
+        final ids = tracks.map((t) => t.id).toSet();
+        final played = (raw['played'] as List<Object?>? ?? const [])
+            .whereType<String>()
+            .where(ids.contains)
+            .toSet()
+            .toList();
+        return (
+          tracks: tracks,
+          index: index,
+          at: Duration(milliseconds: at),
+          played: played,
+          fromReplay: raw['fromReplay'] == true,
+        );
       }
     } on Object {
       // A damaged file only means nothing is put back.
@@ -36,7 +57,13 @@ class MusicQueueStore {
   }
 
   /// Replaces the saved queue; an empty one removes the file.
-  Future<void> write(List<MusicTrack> tracks, int index, Duration at) async {
+  Future<void> write(
+    List<MusicTrack> tracks,
+    int index,
+    Duration at, {
+    List<String> played = const [],
+    bool fromReplay = false,
+  }) async {
     final file = await _file();
     if (tracks.isEmpty || index < 0 || index >= tracks.length) {
       if (await file.exists()) await file.delete();
@@ -44,6 +71,8 @@ class MusicQueueStore {
     }
     final payload = jsonEncode({
       'v': 1,
+      'played': played,
+      'fromReplay': fromReplay,
       'index': index,
       'positionMs': at.inMilliseconds,
       'tracks': [

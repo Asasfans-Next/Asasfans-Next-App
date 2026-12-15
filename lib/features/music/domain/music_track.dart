@@ -138,7 +138,7 @@ Uri musicSearchLink(
 /// Where a song is played from. The radio may offer several for one
 /// performance; the player tries them in this order unless one is chosen.
 enum MusicSourceKind {
-  studio('精修版'),
+  studio('网易云精修'),
   netease('网易云'),
   bilibili('B 站'),
   replay('录播');
@@ -212,4 +212,23 @@ MusicLyrics parseLyrics(String text, {Duration shift = Duration.zero}) {
   if (timed.isEmpty) return MusicLyrics(List.unmodifiable(plain));
   timed.sort((a, b) => a.at!.compareTo(b.at!));
   return MusicLyrics(List.unmodifiable(timed));
+}
+
+enum MusicPlayMode { list, shuffle, one }
+
+enum MusicListEnd {
+  loop('从头继续'),
+  stop('停止');
+
+  const MusicListEnd(this.label);
+  final String label;
+}
+
+enum MusicSourcePreference {
+  lyrics('歌词同步优先'),
+  studio('精修优先'),
+  live('直播原声优先');
+
+  const MusicSourcePreference(this.label);
+  final String label;
 }

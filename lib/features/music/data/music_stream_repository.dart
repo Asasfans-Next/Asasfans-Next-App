@@ -157,6 +157,65 @@ class MusicStreamRepository {
     ];
   }
 
+  final _lyricsDecisions = <String, Future<String?>>{};
+
+  Future<List<MusicSource>> playbackSources(
+    String id,
+    List<MusicSource> choices,
+    MusicSourcePreference preference, {
+    required bool fromReplay,
+  }) async {
+    String webSource(MusicSource source) =>
+        source.kind == MusicSourceKind.replay
+        ? 'bilibili'
+        : source.lyricsTiming.source;
+    String? synced;
+    if (preference == MusicSourcePreference.lyrics &&
+        _api.seen(id)?.hasLyrics == true) {
+      final available = choices.map(webSource).toSet();
+      if (available.length > 1) {
+        synced = await (_lyricsDecisions[id] ??=
+            _pickLyricsSource(id, available).timeout(
+              const Duration(microseconds: 2500000),
+              onTimeout: () => null,
+            ));
+      }
+    }
+    final order = {
+      if (fromReplay) MusicSourceKind.replay,
+      if (synced != null)
+        for (final s in choices)
+          if (webSource(s) == synced) s.kind,
+      if (preference != MusicSourcePreference.live) MusicSourceKind.studio,
+      MusicSourceKind.netease,
+      MusicSourceKind.bilibili,
+      MusicSourceKind.replay,
+      MusicSourceKind.studio,
+    };
+    return [for (final kind in order) ...choices.where((s) => s.kind == kind)];
+  }
+
+  Future<String?> _pickLyricsSource(String id, Set<String> available) async {
+    final results = await Future.wait(
+      available.map((source) async {
+        try {
+          final lyrics = await _api.lyrics(id, source: source);
+          if (lyrics.live &&
+              (lyrics.audioSource == 'any' ||
+                  lyrics.audioSource == source ||
+                  lyrics.offsets.containsKey(source)) &&
+              parseLyrics(lyrics.text ?? '').timed) {
+            return source;
+          }
+        } on Object {
+          // Another source can still have a matching timeline.
+        }
+        return null;
+      }),
+    );
+    return results.nonNulls.firstOrNull;
+  }
+
   final Dio dio;
   final _cache = <String, MusicStream>{};
 

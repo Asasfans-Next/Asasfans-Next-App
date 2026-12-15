@@ -1,9 +1,6 @@
 import 'dart:io';
 
 import 'package:asasfans_next/features/music/application/music_audio_handler.dart';
-import 'package:audio_service/audio_service.dart';
-import 'package:asasfans_next/features/music/application/music_recent.dart';
-import 'package:asasfans_next/features/music/data/music_recent_store.dart';
 import 'package:asasfans_next/features/music/data/music_queue_store.dart';
 import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
@@ -22,18 +19,6 @@ MusicTrack _song(String id) => MusicTrack(
   status: '完整',
 );
 
-/// Reads nothing and cannot remove its file, as a folder without the right
-/// to delete would.
-class _FailingRecentStore extends MusicRecentStore {
-  _FailingRecentStore() : super(() async => File('/nonexistent/recent.json'));
-  @override
-  Future<List<MusicPlay>> read() async => const [];
-  @override
-  Future<void> write(List<MusicPlay> plays) async {
-    if (plays.isEmpty) throw const FileSystemException('cannot delete');
-  }
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -45,14 +30,33 @@ void main() {
     expect(await store.read(), isNull);
 
     await store.write([_song('1'), _song('2')], 1, const Duration(seconds: 42));
+    expect((await store.read())!.played, isEmpty);
+    expect((await store.read())!.fromReplay, isFalse);
+    await store.write(
+      [_song('1'), _song('2')],
+      1,
+      const Duration(seconds: 42),
+      played: ['2', 'missing', '1'],
+      fromReplay: true,
+    );
     final saved = (await store.read())!;
+    expect(saved.played, ['2', '1']);
+    expect(saved.fromReplay, isTrue);
     expect(saved.tracks.map((t) => t.title), ['歌1', '歌2']);
     expect(saved.index, 1);
     expect(saved.at, const Duration(seconds: 42));
 
     final handler = MusicAudioHandler(MusicStreamRepository(Dio()));
     addTearDown(handler.dispose);
-    handler.restore(saved.tracks, index: saved.index, at: saved.at);
+    handler.restore(
+      saved.tracks,
+      index: saved.index,
+      at: saved.at,
+      played: saved.played,
+      fromReplay: saved.fromReplay,
+    );
+    expect(handler.played.map((t) => t.id), ['1']);
+    expect(handler.fromReplay, isTrue);
     expect(handler.current?.id, '2');
     expect(handler.playing, isFalse);
     expect(handler.position, const Duration(seconds: 42));
@@ -98,120 +102,23 @@ void main() {
     expect((handler.sleepAt, handler.sleepAfterSong), (null, false));
   });
 
-  test('recent plays keep each song once, newest first, across runs', () async {
-    final dir = await Directory.systemTemp.createTemp('asasfans-recent-');
-    addTearDown(() => dir.delete(recursive: true));
-    final file = File('${dir.path}/music_recent.json');
-    final store = MusicRecentStore(() async => file);
-    await store.write([
-      (track: _song('9'), playedAt: DateTime.utc(2026, 9, 1)),
-      (track: _song('1'), playedAt: DateTime.utc(2026, 8, 1)),
-    ]);
-
-    var tick = 0;
-    final recent = MusicRecent(
-      store,
-      now: () => DateTime.utc(2026, 9, 2).add(Duration(minutes: tick++)),
-    );
-    addTearDown(recent.dispose);
-    // A play before the file is read still lands on top of it.
-    recent.add(_song('1'));
-    await recent.load();
-    recent.add(_song('2'));
-    expect(recent.plays.map((p) => p.track.id), ['2', '1', '9']);
-    for (var i = 0; i < MusicRecent.limit + 5; i++) {
-      recent.add(_song('${100 + i}'));
-    }
-    expect(recent.plays, hasLength(MusicRecent.limit));
-    expect(recent.plays.first.track.id, '${100 + MusicRecent.limit + 4}');
-
-    // What was written is what the next run reads. The writes queue one
-    // after another; under a loaded machine they take a while to land.
-    final newest = recent.plays.first.track.id;
-    for (var i = 0; i < 40; i++) {
-      final saved = await store.read();
-      if (saved.isNotEmpty && saved.first.track.id == newest) break;
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    }
-    final reread = MusicRecent(store);
-    addTearDown(reread.dispose);
-    await reread.load();
-    expect(
-      reread.plays.map((p) => p.track.id),
-      recent.plays.map((p) => p.track.id),
-    );
-    await recent.clear();
-    expect(file.existsSync(), isFalse);
-    expect(recent.plays, isEmpty);
+  test('adding and moving songs keeps the selection paused', () async {
+    final handler = MusicAudioHandler(MusicStreamRepository(Dio()));
+    addTearDown(handler.dispose);
+    await handler.playNext(_song('1'));
+    expect(handler.current?.id, '1');
+    expect(handler.playing, isFalse);
+    await handler.addToQueue(_song('2'));
+    await handler.addToQueue(_song('2'));
+    await handler.playNext(_song('3'));
+    expect(handler.tracks.map((s) => s.id), ['1', '3', '2']);
+    await handler.playNext(_song('2'));
+    expect(handler.tracks.map((s) => s.id), ['1', '2', '3']);
+    await handler.clear();
+    await handler.addToQueue(_song('4'));
+    expect(handler.current?.id, '4');
+    expect(handler.playing, isFalse);
   });
-
-  test(
-    'a song that starts while the list is cleared is all that stays',
-    () async {
-      final dir = await Directory.systemTemp.createTemp('asasfans-recent-');
-      addTearDown(() => dir.delete(recursive: true));
-      final file = File('${dir.path}/music_recent.json');
-      final store = MusicRecentStore(() async => file);
-      await store.write([
-        (track: _song('9'), playedAt: DateTime.utc(2026, 9, 1)),
-      ]);
-      final recent = MusicRecent(store);
-      addTearDown(recent.dispose);
-      await recent.load();
-      final clearing = recent.clear();
-      recent.add(_song('2'));
-      await clearing;
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(recent.plays.map((p) => p.track.id), ['2']);
-      final reread = MusicRecent(store);
-      addTearDown(reread.dispose);
-      await reread.load();
-      expect(reread.plays.map((p) => p.track.id), ['2']);
-    },
-  );
-
-  test('a list that cannot be removed stays as it was', () async {
-    final recent = MusicRecent(_FailingRecentStore());
-    addTearDown(recent.dispose);
-    await recent.load();
-    recent.add(_song('1'));
-    await expectLater(recent.clear(), throwsA(isA<FileSystemException>()));
-    expect(recent.plays.map((p) => p.track.id), ['1']);
-  });
-
-  test(
-    'removing a single recent play persists and rolls back on failure',
-    () async {
-      final dir = await Directory.systemTemp.createTemp('asasfans-recent-one-');
-      addTearDown(() => dir.delete(recursive: true));
-      final file = File('${dir.path}/music_recent.json');
-      final store = MusicRecentStore(() async => file);
-      final recent = MusicRecent(store);
-      addTearDown(recent.dispose);
-      await recent.load();
-      recent.add(_song('1'));
-      recent.add(_song('2'));
-      recent.add(_song('3'));
-      await recent.remove('2');
-      expect(recent.plays.map((p) => p.track.id), ['3', '1']);
-
-      final reread = MusicRecent(store);
-      addTearDown(reread.dispose);
-      await reread.load();
-      expect(reread.plays.map((p) => p.track.id), ['3', '1']);
-
-      // When removing the last entry fails to delete the file, it rolls back.
-      final failing = MusicRecent(_FailingRecentStore());
-      addTearDown(failing.dispose);
-      await failing.load();
-      failing.add(_song('1'));
-      await expectLater(
-        failing.remove('1'),
-        throwsA(isA<FileSystemException>()),
-      );
-      expect(failing.plays.map((p) => p.track.id), ['1']);
-    },
-  );
 
   test('a damaged saved queue is ignored', () async {
     final dir = await Directory.systemTemp.createTemp('asasfans-queue-');
@@ -237,9 +144,7 @@ void main() {
       handler.restore([
         for (final id in '12345'.split('')) _song(id),
       ], index: 2);
-      List<String> ids() => [
-        for (final i in handler.playOrder) handler.tracks[i].id,
-      ];
+      List<String> ids() => [for (final song in handler.tracks) song.id];
       final revision = handler.queueRevision;
       handler.moveInQueue(4, 0);
       expect(ids(), ['5', '1', '2', '3', '4']);
@@ -252,14 +157,13 @@ void main() {
       expect(ids(), ['5', '1', '2', '4', '3']);
       expect(handler.index, 4);
 
-      // Shuffled, only that order moves; the queue itself stays as it was.
-      await handler.setShuffleMode(AudioServiceShuffleMode.all);
+      handler.setPlayMode(MusicPlayMode.shuffle);
       final shuffled = ids();
       handler.moveInQueue(0, 4);
       expect(ids(), [...shuffled.skip(1), shuffled.first]);
       expect(handler.current?.id, '3');
-      await handler.setShuffleMode(AudioServiceShuffleMode.none);
-      expect(ids(), ['5', '1', '2', '4', '3']);
+      handler.setPlayMode(MusicPlayMode.list);
+      expect(ids(), ['1', '2', '4', '3', '5']);
     },
   );
 

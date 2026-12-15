@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -417,14 +416,18 @@ class MusicShuffleButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shuffled = ref.watch(
-      musicAudioHandlerProvider.select((h) => h.shuffled),
+      musicAudioHandlerProvider.select(
+        (h) => h.playMode == MusicPlayMode.shuffle,
+      ),
     );
     return AppButton.icon(
       tooltip: shuffled ? '关闭随机播放' : '随机播放',
       selected: shuffled,
-      onPressed: () => handler.setShuffleMode(
-        shuffled ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all,
-      ),
+      onPressed: () => ref
+          .read(preferencesControllerProvider.notifier)
+          .setMusicPlayMode(
+            shuffled ? MusicPlayMode.list : MusicPlayMode.shuffle,
+          ),
       icon: const Icon(AppIcons.shuffle),
     );
   }
@@ -520,24 +523,16 @@ class MusicRepeatButton extends ConsumerWidget {
   final MusicAudioHandler handler;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final repeat = ref.watch(musicAudioHandlerProvider.select((h) => h.repeat));
+    final repeat = ref.watch(
+      musicAudioHandlerProvider.select((h) => h.playMode == MusicPlayMode.one),
+    );
     return AppButton.icon(
-      tooltip: switch (repeat) {
-        AudioServiceRepeatMode.none => '顺序播放',
-        AudioServiceRepeatMode.one => '单曲循环',
-        _ => '列表循环',
-      },
-      selected: repeat != AudioServiceRepeatMode.none,
-      onPressed: () => handler.setRepeatMode(switch (repeat) {
-        AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
-        AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
-        _ => AudioServiceRepeatMode.none,
-      }),
-      icon: Icon(
-        repeat == AudioServiceRepeatMode.one
-            ? AppIcons.repeatOne
-            : AppIcons.repeat,
-      ),
+      tooltip: repeat ? '关闭单曲循环' : '单曲循环',
+      selected: repeat,
+      onPressed: () => ref
+          .read(preferencesControllerProvider.notifier)
+          .setMusicPlayMode(repeat ? MusicPlayMode.list : MusicPlayMode.one),
+      icon: Icon(repeat ? AppIcons.repeatOne : AppIcons.repeat),
     );
   }
 }
@@ -740,7 +735,7 @@ class MusicPlayerBar extends ConsumerWidget {
                       MusicShuffleButton(handler: handler),
                       AppButton.icon(
                         tooltip: '上一首',
-                        onPressed: handler.skipToPrevious,
+                        onPressed: hasNext ? handler.skipToPrevious : null,
                         icon: const Icon(AppIcons.skipPrevious, size: 24),
                       ),
                       MusicPlayButton(handler: handler, size: 36),

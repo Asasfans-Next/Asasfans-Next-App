@@ -1,3 +1,4 @@
+import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/features/preferences/application/preferences_controller.dart';
 import 'package:asasfans_next/features/preferences/domain/app_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,6 +29,27 @@ class MemoryPreferencesRepository implements PreferencesRepository {
     if (failure != null) throw failure!;
     writes++;
     return values = values.withMusicVolume(volume);
+  }
+
+  @override
+  Future<AppPreferences> setMusicPlayMode(MusicPlayMode value) async {
+    if (failure != null) throw failure!;
+    writes++;
+    return values = values.withMusicPlayMode(value);
+  }
+
+  @override
+  Future<AppPreferences> setMusicListEnd(MusicListEnd value) async {
+    if (failure != null) throw failure!;
+    writes++;
+    return values = values.withMusicListEnd(value);
+  }
+
+  @override
+  Future<AppPreferences> setMusicSource(MusicSourcePreference value) async {
+    if (failure != null) throw failure!;
+    writes++;
+    return values = values.withMusicSource(value);
   }
 
   @override

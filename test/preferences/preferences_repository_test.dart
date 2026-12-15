@@ -1,3 +1,4 @@
+import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/core/storage/local_database.dart';
 import 'package:asasfans_next/core/storage/storage_failure.dart';
 import 'package:asasfans_next/features/calendar/data/calendar_cache_store.dart';
@@ -8,6 +9,26 @@ import 'package:flutter_test/flutter_test.dart';
 import '../helpers/sqlite_fixture.dart';
 
 void main() {
+  test('music settings persist by name and ignore unknown names', () async {
+    final db = MemoryLocalDatabase();
+    addTearDown(db.close);
+    final repo = SqlitePreferencesRepository(db);
+    await repo.setMusicPlayMode(MusicPlayMode.shuffle);
+    await repo.setMusicListEnd(MusicListEnd.stop);
+    await repo.setMusicSource(MusicSourcePreference.live);
+    final stored = await repo.load();
+    expect(stored.musicPlayMode, MusicPlayMode.shuffle);
+    expect(stored.musicListEnd, MusicListEnd.stop);
+    expect(stored.musicSource, MusicSourcePreference.live);
+    db.database.execute(
+      "UPDATE preferences SET value='future' WHERE key LIKE 'music.%'",
+    );
+    final defaults = await repo.load();
+    expect(defaults.musicPlayMode, MusicPlayMode.list);
+    expect(defaults.musicListEnd, MusicListEnd.loop);
+    expect(defaults.musicSource, MusicSourcePreference.lyrics);
+  });
+
   test(
     'defaults are not written during a read; per-key changes preserve others',
     () async {

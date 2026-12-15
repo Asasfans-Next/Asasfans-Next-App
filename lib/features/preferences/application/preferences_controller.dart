@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../music/domain/music_track.dart';
 import '../../../core/storage/storage_failure.dart';
 import '../../../core/storage/storage_providers.dart';
 import '../data/sqlite_preferences_repository.dart';
@@ -89,6 +90,12 @@ class PreferencesController extends StateNotifier<PreferencesState> {
   Future<bool> setMusicVolume(double value) =>
       _write(() => _repository.setMusicVolume(value));
 
+  Future<bool> setMusicPlayMode(MusicPlayMode value) =>
+      _write(() => _repository.setMusicPlayMode(value));
+  Future<bool> setMusicListEnd(MusicListEnd value) =>
+      _write(() => _repository.setMusicListEnd(value));
+  Future<bool> setMusicSource(MusicSourcePreference value) =>
+      _write(() => _repository.setMusicSource(value));
   Future<bool> setNovelTextSize(double value) =>
       _write(() => _repository.setNovelTextSize(value));
   Future<bool> setNovelLineHeight(double value) =>

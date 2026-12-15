@@ -16,14 +16,15 @@ import '../helpers/today_fixture.dart';
 
 class _Queue extends MusicAudioHandler {
   _Queue() : super(MusicStreamRepository(Dio()));
-  List<MusicTrack> played = [];
+  List<MusicTrack> requested = [];
   @override
   Future<void> playTracks(
     List<MusicTrack> values, {
     int start = 0,
-    bool? shuffle,
+    bool shuffle = false,
+    bool fromReplay = false,
   }) async {
-    played = values;
+    requested = values;
   }
 }
 
@@ -180,7 +181,7 @@ void main() {
     expect(find.text('未注明日期'), findsOneWidget);
     final queue = container.read(musicAudioHandlerProvider) as _Queue;
     await tester.tap(find.text('播放全部'));
-    expect(queue.played.map((song) => song.id), ['3', '2', '4', '1']);
+    expect(queue.requested.map((song) => song.id), ['3', '2', '4', '1']);
   });
 
   testWidgets('session id with colon opens both replay sources', (

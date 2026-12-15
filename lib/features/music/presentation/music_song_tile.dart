@@ -696,12 +696,12 @@ List<AppMenuEntry> _songMenuItems({
     AppMenuItem(
       icon: AppIcons.playNext,
       label: '下一首播放',
-      onSelected: () => unawaited(handler.enqueue(track, next: true)),
+      onSelected: () => unawaited(handler.playNext(track)),
     ),
     AppMenuItem(
       icon: AppIcons.enqueue,
       label: '加入队列',
-      onSelected: () => unawaited(handler.enqueue(track)),
+      onSelected: () => unawaited(handler.addToQueue(track)),
     ),
     if (workId != null)
       AppMenuItem(
@@ -844,7 +844,7 @@ class _MusicVersionsPanel extends ConsumerWidget {
                         track: versions[index],
                         selected: versions[index].id == current,
                         onPlay: () => unawaited(
-                          handler.playTracks(versions, start: index),
+                          handler.playPerformance(versions[index]),
                         ),
                       ),
                     ),

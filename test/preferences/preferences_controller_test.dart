@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:asasfans_next/core/storage/storage_failure.dart';
+import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/features/preferences/application/preferences_controller.dart';
 import 'package:asasfans_next/features/preferences/domain/app_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +35,15 @@ void main() {
       addTearDown(controller.dispose);
       await Future<void>.delayed(Duration.zero);
       repository.failure = const StorageFailure(StorageFailureKind.unavailable);
+      expect(await controller.setMusicPlayMode(MusicPlayMode.one), isFalse);
+      expect(
+        await controller.setMusicSource(MusicSourcePreference.live),
+        isFalse,
+      );
+      expect(await controller.setMusicListEnd(MusicListEnd.stop), isFalse);
+      expect(controller.state.values.musicPlayMode, MusicPlayMode.list);
+      expect(controller.state.values.musicSource, MusicSourcePreference.lyrics);
+      expect(controller.state.values.musicListEnd, MusicListEnd.loop);
       expect(await controller.setMusicVolume(.4), isFalse);
       expect(controller.state.values.musicVolume, .6);
       expect(controller.state.values.appearance, AppAppearance.system);
