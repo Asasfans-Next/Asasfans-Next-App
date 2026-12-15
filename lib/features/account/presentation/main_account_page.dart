@@ -44,6 +44,10 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
 
   /// Seconds before another code may be requested.
   int _cooldown = 0;
+
+  /// A code request is running: it solves a proof of work first, which can
+  /// take seconds, so the spinner sits on the code button.
+  bool _sending = false;
   Timer? _ticker;
 
   @override
@@ -286,7 +290,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
   }
 
   /// A code field with its send button inside, counting down after a send.
-  Widget _codeField(bool busy, bool sent, VoidCallback send) {
+  Widget _codeField(bool busy, bool sent, Future<void> Function() send) {
     final waiting = busy || _cooldown > 0;
     return _field(
       _code,
@@ -295,19 +299,27 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
       keyboard: TextInputType.number,
       maxLength: 6,
       trailing: AppButton(
-        onPressed: waiting ? null : send,
-        child: Text(
-          _cooldown > 0
-              ? '$_cooldown 秒'
-              : sent
-              ? '重新发送'
-              : '发送验证码',
-          style: TextStyle(
-            color: waiting ? null : Theme.of(context).colorScheme.primary,
-            fontWeight: FontWeight.w600,
-            fontFeatures: AppTheme.tabular,
-          ),
-        ),
+        onPressed: waiting
+            ? null
+            : () async {
+                setState(() => _sending = true);
+                await send();
+                if (mounted) setState(() => _sending = false);
+              },
+        child: _sending
+            ? const AppLoading.inline()
+            : Text(
+                _cooldown > 0
+                    ? '$_cooldown 秒'
+                    : sent
+                    ? '重新发送'
+                    : '发送验证码',
+                style: TextStyle(
+                  color: waiting ? null : Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: AppTheme.tabular,
+                ),
+              ),
       ),
     );
   }
@@ -319,7 +331,9 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         child: AppButton(
           primary: true,
           onPressed: busy ? null : onPressed,
-          child: busy ? const AppLoading.inline(size: 20) : Text(label),
+          child: busy && !_sending
+              ? const AppLoading.inline(size: 20)
+              : Text(label),
         ),
       );
 
@@ -403,7 +417,7 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
         ),
         _codeField(busy, _signupSentTo != null, () {
           final email = _email.text.trim();
-          _act(() => controller.sendRegistrationCode(email), () {
+          return _act(() => controller.sendRegistrationCode(email), () {
             _signupSentTo = email;
             _startCooldown();
             _notice = '验证码已发送到 $email';
@@ -470,9 +484,9 @@ class _MainAccountPageState extends ConsumerState<MainAccountPage> {
     final controller = ref.read(mainAccountControllerProvider);
     final replacing = user.email != null;
     final message = _message();
-    void send() {
+    Future<void> send() {
       final email = _email.text.trim();
-      _act(
+      return _act(
         () => controller.sendEmailCode(
           email,
           currentPassword: replacing ? _password.text : null,

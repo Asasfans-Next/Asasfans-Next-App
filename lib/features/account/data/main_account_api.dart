@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../domain/main_account.dart';
+import 'cap_solver.dart';
 import '../../library/data/cloud_collections.dart';
 import '../../library/data/cloud_music.dart';
 import '../../library/application/content_snapshots.dart';
@@ -104,11 +105,31 @@ class HttpMainAccountApi implements MainAccountApi {
     'auth/native/login',
     {'username': account, 'password': password},
   );
+
+  /// A one-time Cap token for a code request: fetches a challenge, solves it
+  /// in the background and redeems the answers. Each send needs a new one.
+  Future<String> _capToken() async {
+    final json = await _request('cap/challenge', body: {});
+    if (json case {
+      'token': final String token,
+      'challenge': {'c': final int c, 's': final int s, 'd': final int d},
+    }) {
+      final solutions = await solveCap(token, c, s, d);
+      final redeemed = await _request(
+        'cap/redeem',
+        body: {'token': token, 'solutions': solutions},
+      );
+      if (redeemed['token'] case final String issued) return issued;
+    }
+    throw const MainAccountFailure('账号服务返回的数据不完整');
+  }
+
   @override
   Future<void> sendRegistrationCode(String email) async {
+    final capToken = await _capToken();
     await _request(
       'auth/register/code',
-      body: {'client_id': 'asasfans', 'email': email},
+      body: {'client_id': 'asasfans', 'email': email, 'capToken': capToken},
     );
   }
 
@@ -147,9 +168,10 @@ class HttpMainAccountApi implements MainAccountApi {
           as String;
   @override
   Future<void> requestPasswordReset(String account) async {
+    final capToken = await _capToken();
     await _request(
       'auth/password-reset/request',
-      body: {'client_id': 'asasfans', 'account': account},
+      body: {'client_id': 'asasfans', 'account': account, 'capToken': capToken},
     );
   }
 
