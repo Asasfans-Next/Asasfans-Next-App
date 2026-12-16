@@ -93,12 +93,15 @@ class MusicSource {
     return offset + (local > length ? length : local);
   }
 
-  ({String source, Duration start}) get lyricsTiming => (
+  /// A replay anchor without a source kind syncs only with lyrics timed for
+  /// any source, as on the web radio.
+  ({String? source, Duration start}) get lyricsTiming => (
     source: switch (kind) {
       MusicSourceKind.studio => 'netease_studio',
       MusicSourceKind.netease => 'netease',
       MusicSourceKind.bilibili => 'bilibili',
-      MusicSourceKind.replay => anchor?.sourceKind ?? 'bilibili',
+      MusicSourceKind.replay =>
+        anchor == null ? 'bilibili' : anchor!.sourceKind,
     },
     start: anchor?.sourceStart ?? start,
   );
@@ -238,7 +241,7 @@ class MusicStreamRepository {
     String webSource(MusicSource source) =>
         source.kind == MusicSourceKind.replay
         ? 'bilibili'
-        : source.lyricsTiming.source;
+        : source.lyricsTiming.source!;
     String? synced;
     if (preference == MusicSourcePreference.lyrics &&
         _api.seen(id)?.hasLyrics == true) {

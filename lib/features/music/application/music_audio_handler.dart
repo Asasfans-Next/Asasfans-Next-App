@@ -127,7 +127,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   /// Where the playing audio's lyrics times come from: the lyrics source to
   /// ask for and how far into that audio the song starts. Null when no
   /// song is open.
-  ({String source, Duration start})? get lyricsTiming => _active?.lyricsTiming;
+  ({String? source, Duration start})? get lyricsTiming => _active?.lyricsTiming;
 
   /// For a replay crossing video parts, the parts in the order they play:
   /// each maps lyrics times into its stretch of the song, as [lyricsTiming]

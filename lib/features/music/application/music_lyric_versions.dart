@@ -106,7 +106,7 @@ Future<MusicSourceKind?> findSyncSource(
 // Kept for the run, as the web radio keeps them, so asking again at
 // another line does not fetch the work and every version's lyrics anew.
 final _works = <String, Future<FmWork>>{};
-final _lyrics = <(String, String), Future<FmLyrics>>{};
+final _lyrics = <(String, String?), Future<FmLyrics>>{};
 
 Future<T> _remember<K, T>(
   Map<K, Future<T>> cache,
@@ -131,7 +131,7 @@ Future<LyricMatches> findLyricVersions(
   final work = await _remember(_works, workId, () => api.work(workId));
   var failed = false;
   Future<LyricVersion?> match(FmPerformance version) async {
-    final targets = _targets(streams.seenSources(version.id)).toList();
+    final targets = _targets(await streams.sources(version.id)).toList();
     var priority = targets.indexWhere((t) => t.kind == preferred);
     if (priority < 0 && targets.length > 1) {
       final ordered = await streams.playbackSources(
