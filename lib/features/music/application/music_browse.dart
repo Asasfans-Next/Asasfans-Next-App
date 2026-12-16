@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_failure.dart';
 import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
+import 'music_lyric_versions.dart';
 import 'music_providers.dart';
 
 /// The radio page's sections, in the order its segments show them. The
@@ -273,10 +274,11 @@ final musicLyricsProvider = FutureProvider.autoDispose<MusicLyrics?>((
 ) async {
   final playing = ref.watch(
     musicAudioHandlerProvider.select(
-      (handler) => (handler.current?.id, handler.lyricsTiming),
+      (handler) =>
+          (handler.current?.id, handler.lyricsTiming, handler.replayParts),
     ),
   );
-  final (id, timing) = playing;
+  final (id, timing, parts) = playing;
   if (id == null) return null;
   final lyrics = await ref
       .watch(asfmApiProvider)
@@ -294,6 +296,20 @@ final musicLyricsProvider = FutureProvider.autoDispose<MusicLyrics?>((
       for (final line in parseLyrics(text).lines)
         MusicLyricLine(null, line.text),
     ]);
+  }
+  // A replay crossing video parts maps each line into the part it falls in.
+  if (parts != null) {
+    final lines = parseLyrics(text).lines;
+    final timed = [
+      for (final line in lines)
+        if (lyricPlaybackTime(line.at, parts, lyrics) case final at?)
+          MusicLyricLine(at, line.text),
+    ]..sort((a, b) => a.at!.compareTo(b.at!));
+    return timed.isNotEmpty
+        ? MusicLyrics(timed)
+        : MusicLyrics([
+            for (final line in lines) MusicLyricLine(null, line.text),
+          ]);
   }
   final shift = Duration(
     microseconds: ((offset ?? 0) * Duration.microsecondsPerSecond).round(),

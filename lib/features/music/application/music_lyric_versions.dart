@@ -91,7 +91,7 @@ Future<MusicSourceKind?> findSyncSource(
     try {
       final data = await api.lyrics(id, source: target.lyricsTiming.source);
       if (parseLyrics(data.text ?? '').lines.any(
-        (line) => lyricPlaybackTime(line.at, [target], data) != null,
+        (line) => lyricPlaybackTime(line.at, target.segments, data) != null,
       )) {
         return target.kind;
       }
@@ -155,7 +155,7 @@ Future<LyricMatches> findLyricVersions(
         final parsed = parseLyrics(data.text ?? '');
         if (!parsed.timed) continue;
         final line = findMatchingLyricLine(lines, index, parsed.lines);
-        final at = lyricPlaybackTime(line?.at, [target], data);
+        final at = lyricPlaybackTime(line?.at, target.segments, data);
         if (at != null) {
           return (track: version.track, source: target.kind, at: at);
         }

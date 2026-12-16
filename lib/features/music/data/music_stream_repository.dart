@@ -52,6 +52,9 @@ class MusicSource {
   /// empty for every other source. The source itself describes the first.
   final List<MusicSource> parts;
 
+  /// The parts in turn, or this source alone, for mapping lyric times.
+  List<MusicSource> get segments => parts.isEmpty ? [this] : parts;
+
   /// How long the clipped audio plays; null when it runs to the file's end.
   Duration? get duration {
     if (parts.isNotEmpty) {
