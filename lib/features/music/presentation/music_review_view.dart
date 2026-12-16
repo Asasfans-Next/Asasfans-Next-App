@@ -49,9 +49,18 @@ class _MusicReviewViewState extends ConsumerState<MusicReviewView> {
       });
     }
     final selected = request.hasError && !request.isLoading ? year : target;
-    final now = DateTime.now().toUtc().add(const Duration(hours: 8));
-    final years = ['全部', for (int y = now.year; y >= 2020; y--) '$y'];
     final stats = current.valueOrNull;
+    // The radio reviews only the years with counted performances and turns
+    // any other year away; every answer lists the years. The bar waits for
+    // them, so it never shows a shorter list first.
+    final byYear = (stats ?? request.valueOrNull)?.byYear;
+    final years = [
+      '全部',
+      for (final row
+          in (byYear ?? const []).where((row) => row.performances > 0).toList()
+            ..sort((a, b) => b.year.compareTo(a.year)))
+        '${row.year}',
+    ];
     return MusicSectionScroll(
       section: MusicSection.review,
       header: widget.header,
@@ -64,19 +73,20 @@ class _MusicReviewViewState extends ConsumerState<MusicReviewView> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 16,
               children: [
-                AppSegments<String>(
-                  values: years,
-                  labelOf: (v) => v,
-                  selected: selected?.toString() ?? '全部',
-                  onChanged: (v) {
-                    final next = int.tryParse(v);
-                    if (next == target && request.hasError) {
-                      _refresh(next);
-                    } else {
-                      setState(() => _requested = next);
-                    }
-                  },
-                ),
+                if (byYear != null)
+                  AppSegments<String>(
+                    values: years,
+                    labelOf: (v) => v,
+                    selected: selected?.toString() ?? '全部',
+                    onChanged: (v) {
+                      final next = int.tryParse(v);
+                      if (next == target && request.hasError) {
+                        _refresh(next);
+                      } else {
+                        setState(() => _requested = next);
+                      }
+                    },
+                  ),
                 if (request.isLoading)
                   const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
