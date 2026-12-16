@@ -103,6 +103,20 @@ Future<MusicSourceKind?> findSyncSource(
   return null;
 }
 
+// Kept for the run, as the web radio keeps them, so asking again at
+// another line does not fetch the work and every version's lyrics anew.
+final _works = <String, Future<FmWork>>{};
+final _lyrics = <(String, String), Future<FmLyrics>>{};
+
+Future<T> _remember<K, T>(
+  Map<K, Future<T>> cache,
+  K key,
+  Future<T> Function() load,
+) => cache[key] ??= load().catchError((Object error, StackTrace stack) {
+  cache.remove(key);
+  Error.throwWithStackTrace(error, stack);
+});
+
 Future<LyricMatches> findLyricVersions(
   AsfmApi api,
   MusicStreamRepository streams, {
@@ -114,7 +128,7 @@ Future<LyricMatches> findLyricVersions(
   required List<MusicLyricLine> lines,
   required int index,
 }) async {
-  final work = await api.work(workId);
+  final work = await _remember(_works, workId, () => api.work(workId));
   var failed = false;
   Future<LyricVersion?> match(FmPerformance version) async {
     final targets = _targets(streams.seenSources(version.id)).toList();
@@ -132,10 +146,11 @@ Future<LyricMatches> findLyricVersions(
     var loaded = false;
     for (final target in targets) {
       try {
-        final data = await api.lyrics(
+        final source = target.lyricsTiming.source;
+        final data = await _remember(_lyrics, (
           version.id,
-          source: target.lyricsTiming.source,
-        );
+          source,
+        ), () => api.lyrics(version.id, source: source));
         loaded = true;
         final parsed = parseLyrics(data.text ?? '');
         if (!parsed.timed) continue;

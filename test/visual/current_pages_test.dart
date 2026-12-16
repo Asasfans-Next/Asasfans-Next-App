@@ -367,6 +367,36 @@ void main() {
     });
   }
 
+  // The radio's sections and detail pages, each opened from /music so the
+  // shell and its player are as a user finds them.
+  final radioPages = {
+    'radio-songs': '/music?tab=songs',
+    'radio-sessions': '/music?tab=sessions',
+    'radio-works': '/music?tab=works',
+    'radio-playlists': '/music?tab=playlists',
+    'radio-review': '/music?tab=review',
+    'radio-session': '/music/sessions/2026-09-22:BV1fixture00',
+    'radio-work': '/music/works/w_${fixtureSongs.first.title.hashCode}',
+    'radio-member': '/music/members/嘉然',
+    'radio-catalog': '/music/catalog/p1',
+  };
+  for (final MapEntry(key: name, value: location) in radioPages.entries) {
+    for (final view in [VisualView.phone, VisualView.wide]) {
+      testVisual('$name ${view.name}', (tester) async {
+        final container = await pumpVisualApp(
+          tester,
+          view: view,
+          location: '/music',
+          overrides: _musicOverrides(activeQueue: true),
+        );
+        await _seedMusicLibrary(tester, container);
+        visualRouter(tester).go(location);
+        await settleVisual(tester);
+        await shoot(tester, name, view);
+      });
+    }
+  }
+
   // Global Search page (recent history + active results).
   for (final view in [VisualView.phone, VisualView.wide]) {
     testVisual('search idle ${view.name}', (tester) async {

@@ -25,10 +25,20 @@ final musicFloatWindowProvider =
       ProviderSubscription<MusicLyricCursor>? lyrics;
       ProviderSubscription<Object?>? loaded;
       var permitted = false;
-      var requested = false;
       var disposed = false;
       var check = 0;
       var showing = false;
+
+      // Without the permission the switch shows off, as the return entry's
+      // does, so a refusal or a revoked permission is not left looking on.
+      Future<void> turnOff() async {
+        if (disposed) return;
+        final settings = ref.read(musicFloatSettingsProvider);
+        if (!settings.overApps) return;
+        await ref
+            .read(preferencesControllerProvider.notifier)
+            .setMusicFloatLyrics(settings.copyWith(overApps: false));
+      }
 
       Future<void> update() async {
         final settings = ref.read(musicFloatSettingsProvider);
@@ -63,34 +73,47 @@ final musicFloatWindowProvider =
           if (!disposed && showing) visible.value = true;
         } on MissingPluginException {
           permitted = false;
+          showing = false;
           if (!disposed) visible.value = false;
-        } on PlatformException catch (error) {
-          if (error.code != 'permission') rethrow;
+        } on PlatformException {
+          // The window could not be shown (no permission, or the system
+          // refused it): drop it and show the switch off.
           permitted = false;
+          showing = false;
           if (!disposed) visible.value = false;
+          await turnOff();
         }
       }
 
-      Future<void> connect() async {
+      /// [ask] is true only right after the user turns the window on: the
+      /// permission screen opens then, never by itself at start or resume.
+      Future<void> connect({bool ask = false}) async {
         final id = ++check;
         final enabled = ref.read(musicFloatSettingsProvider).overApps;
-        if (!enabled) requested = false;
         var allowed = false;
+        var refused = false;
         try {
           if (enabled &&
               await _channel.invokeMethod<bool>('available') == true) {
             allowed = await _channel.invokeMethod<bool>('permitted') == true;
             if (check != id) return;
-            if (!allowed && !requested) {
-              requested = true;
+            if (!allowed && ask) {
               await _channel.invokeMethod<void>('requestPermission');
+            } else if (!allowed) {
+              // Back from the permission screen without it, or it was
+              // taken away since.
+              refused = true;
             }
           }
         } on MissingPluginException {
           allowed = false;
+        } on PlatformException {
+          allowed = false;
+          refused = true;
         }
         if (check != id) return;
         permitted = allowed;
+        if (refused) await turnOff();
         if (allowed) {
           lyrics ??= ref.listen(
             musicLyricCursorProvider,
@@ -145,7 +168,7 @@ final musicFloatWindowProvider =
 
       ref.listen(musicFloatSettingsProvider, (old, settings) {
         if (old?.overApps != settings.overApps) {
-          unawaited(connect());
+          unawaited(connect(ask: old != null && settings.overApps));
         } else if (permitted) {
           unawaited(update());
         }
@@ -165,6 +188,7 @@ final musicFloatWindowProvider =
             if (permitted) unawaited(update());
           });
       final lifecycle = AppLifecycleListener(
+        // Back from the permission screen, or from settings that took it.
         onResume: () => unawaited(connect()),
       );
       ref.onDispose(() {

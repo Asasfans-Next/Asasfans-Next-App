@@ -211,8 +211,22 @@ class _LyricsListState extends ConsumerState<_LyricsList> {
     _resumeFollow = null;
     if (_manual) setState(() => _manual = false);
     final clamped = at < Duration.zero ? Duration.zero : at;
-    unawaited(widget.handler.seek(clamped));
+    final handler = widget.handler;
+    unawaited(() async {
+      await handler.seek(clamped);
+      // As on the web radio, a tapped line plays from there.
+      if (!handler.playing) await handler.play();
+    }());
     _scheduleScrollTo(index);
+  }
+
+  /// A line can be tapped when it falls inside the audio being played; a
+  /// clip that ends before the lyrics do would otherwise skip the song.
+  bool _canSeek(MusicLyricLine line) {
+    final at = line.at;
+    if (at == null || at.isNegative) return false;
+    final length = widget.handler.duration;
+    return length <= Duration.zero || at < length;
   }
 
   void _scheduleScrollTo(int index, {bool jump = false}) {
@@ -381,9 +395,7 @@ class _LyricsListState extends ConsumerState<_LyricsList> {
                                           ? activeStyle
                                           : inactiveStyle,
                                       duration: styleMotion,
-                                      onTap:
-                                          line.at != null &&
-                                              !line.at!.isNegative
+                                      onTap: _canSeek(line)
                                           ? () => _seekTo(i, line.at!)
                                           : null,
                                     ),

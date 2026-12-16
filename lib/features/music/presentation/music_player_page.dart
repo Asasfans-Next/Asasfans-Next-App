@@ -640,14 +640,14 @@ class _PlayerContent extends ConsumerWidget {
               spacing: 16,
               children: [
                 Text(
-                  '核验状态  $verification',
+                  '核验  $verification',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
                 ),
                 if (sources.isNotEmpty)
                   Text(
-                    '数据来源  $sources',
+                    '来源  $sources',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),

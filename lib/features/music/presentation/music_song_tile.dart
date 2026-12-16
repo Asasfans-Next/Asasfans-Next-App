@@ -238,7 +238,12 @@ Future<void> _keepWithUndo(
 }
 
 Future<void> copyMusicLink(Uri link, AppToastCallback toast) async {
-  await Clipboard.setData(ClipboardData(text: link.toString()));
+  try {
+    await Clipboard.setData(ClipboardData(text: link.toString()));
+  } on PlatformException {
+    toast('复制失败，请重试');
+    return;
+  }
   toast('已复制链接');
 }
 
@@ -786,8 +791,9 @@ List<AppMenuEntry> _songMenuItems({
   final saved = downloads.of(track.id) != null;
 
   return [
+    // A song kept under an old id is anchored by its current one.
     if (asfmTrackPage(
-          id: track.id,
+          id: current?.id ?? track.id,
           sessionId: current?.sessionId ?? track.sessionId,
           workId: current?.workId ?? track.workId,
         )

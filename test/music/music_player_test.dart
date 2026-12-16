@@ -153,6 +153,11 @@ class _FakeHandler extends MusicAudioHandler {
     _pos.value = position;
   }
 
+  var plays = 0;
+
+  @override
+  Future<void> play() async => plays++;
+
   @override
   void dispose() {
     _pos.dispose();
@@ -244,6 +249,8 @@ void main() {
       await tester.tap(find.text('第 6 句歌词内容'));
       await tester.pumpAndSettle();
       expect(handler.seeks, [const Duration(seconds: 60)]);
+      // A tapped line plays from there, as on the web radio.
+      expect(handler.plays, 1);
       expect(styleOf('第 6 句歌词内容').color, colors.onSurface);
 
       // Dragging the lyrics pauses auto-following while the pause timer runs.

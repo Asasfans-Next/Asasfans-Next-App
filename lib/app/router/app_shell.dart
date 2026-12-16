@@ -236,12 +236,12 @@ class _AppShellState extends ConsumerState<AppShell>
     }
   }
 
-  /// Whether a text field has the keyboard, which keeps its keys.
   static bool _modified() {
     final keys = HardwareKeyboard.instance;
     return keys.isMetaPressed || keys.isControlPressed || keys.isAltPressed;
   }
 
+  /// Whether a text field has the keyboard, which keeps its keys.
   static bool _typing() {
     final focused = FocusManager.instance.primaryFocus?.context;
     return focused != null &&
