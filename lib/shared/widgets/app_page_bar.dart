@@ -84,10 +84,14 @@ class AppPageBar extends StatefulWidget implements PreferredSizeWidget {
   static const controlHeight = 48.0;
   static const floatingGroupHeight = 44.0;
 
+  /// A root page without actions keeps no row of its own: its large title
+  /// starts at the top, and the compact title appears over scrolled content.
+  bool get _reservesRow =>
+      !_isRoot || (actions?.isNotEmpty ?? false) || primaryAction != null;
+
   @override
   Size get preferredSize => Size.fromHeight(
-    controlExtent +
-        14 +
+    (_reservesRow ? controlExtent + 14 : 0) +
         (actionsBelow && (actions?.isNotEmpty ?? false)
             ? controlHeight + 8
             : 0),
@@ -409,7 +413,10 @@ class _AppPageBarState extends State<AppPageBar> {
     final canPop = route?.impliesAppBarDismissal ?? false;
     final isClose = route is PageRoute && route.fullscreenDialog;
     final actions = widget.actions ?? const [];
-    final rowHeight = widget.preferredSize.height;
+    final rowHeight = math.max(
+      widget.preferredSize.height,
+      widget.controlExtent + 14,
+    );
     final canAnimate =
         AppGlassScope.of(context).canAnimate &&
         !MediaQuery.disableAnimationsOf(context);
