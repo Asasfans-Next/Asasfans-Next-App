@@ -61,12 +61,13 @@ class _MusicSessionPageState extends ConsumerState<MusicSessionPage> {
     return _replayLink(session, source, trackId);
   }
 
-  Future<void> _open(Uri url) async {
-    final toast = captureAppToast(context);
-    if (!await ref.read(externalLinkServiceProvider).open(url)) {
-      toast('暂时无法打开录播');
-    }
-  }
+  Future<void> _open(Uri url) => openMusicWatch(
+    links: ref.read(externalLinkServiceProvider),
+    handler: ref.read(musicAudioHandlerProvider),
+    toast: captureAppToast(context),
+    link: url,
+    failure: '暂时无法打开录播',
+  );
 
   @override
   Widget build(BuildContext context) {

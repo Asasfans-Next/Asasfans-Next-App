@@ -50,13 +50,7 @@ class MusicCatalogPage extends ConsumerWidget {
                       icon: const Icon(AppIcons.link),
                       tooltip: '复制歌单链接',
                       onPressed: () async {
-                        final url = asfmWebPage.replace(
-                          pathSegments: [
-                            ...asfmWebPage.pathSegments,
-                            'playlists',
-                            id,
-                          ],
-                        );
+                        final url = asfmPlaylistPage(id);
                         await Clipboard.setData(
                           ClipboardData(text: url.toString()),
                         );

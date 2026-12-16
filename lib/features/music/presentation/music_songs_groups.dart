@@ -208,12 +208,15 @@ Widget _sessionHeader(
           tonal: true,
           icon: const Icon(AppIcons.externalLink),
           label: const Text('看录播'),
-          onPressed: () async {
-            final opened = await ref
-                .read(externalLinkServiceProvider)
-                .open(replay);
-            if (!opened && context.mounted) showAppToast(context, '暂时无法打开录播');
-          },
+          onPressed: () => unawaited(
+            openMusicWatch(
+              links: ref.read(externalLinkServiceProvider),
+              handler: ref.read(musicAudioHandlerProvider),
+              toast: captureAppToast(context),
+              link: replay,
+              failure: '暂时无法打开录播',
+            ),
+          ),
         );
   return Padding(
     padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),

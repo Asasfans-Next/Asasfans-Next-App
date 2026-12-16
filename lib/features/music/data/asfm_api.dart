@@ -16,6 +16,29 @@ final asfmApiRoot = () {
 /// The radio's web pages.
 final asfmWebPage = Uri.https('len5010.top', '/fm');
 
+/// Web radio pages to copy as links, built as the web radio builds them:
+/// colons stay readable in session ids, and a track opens at its row on
+/// its session page, else on its work page.
+Uri asfmSessionPage(String id) => Uri.parse(
+  '$asfmWebPage/sessions/${Uri.encodeComponent(id).replaceAll('%3A', ':')}',
+);
+Uri asfmWorkPage(String id) =>
+    Uri.parse('$asfmWebPage/works/${Uri.encodeComponent(id)}');
+Uri asfmPlaylistPage(String id) =>
+    Uri.parse('$asfmWebPage/playlists/${Uri.encodeComponent(id)}');
+Uri? asfmTrackPage({
+  required String id,
+  required String? sessionId,
+  required String? workId,
+}) {
+  if (sessionId != null) {
+    return asfmSessionPage(
+      sessionId,
+    ).replace(fragment: 'fm-track-${Uri.encodeComponent(id)}');
+  }
+  return workId == null ? null : asfmWorkPage(workId);
+}
+
 /// The members the radio filters by, in its order.
 const asfmMembers = ['嘉然', '贝拉', '乃琳', '心宜', '思诺'];
 

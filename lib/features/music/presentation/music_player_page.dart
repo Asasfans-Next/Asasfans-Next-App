@@ -622,12 +622,13 @@ class _PlayerContent extends ConsumerWidget {
         const SizedBox(height: 16),
         LayoutBuilder(
           builder: (context, constraints) {
-            Future<void> open(Uri link, String failure) async {
-              final toast = captureAppToast(context);
-              if (!await ref.read(externalLinkServiceProvider).open(link)) {
-                toast(failure);
-              }
-            }
+            Future<void> open(Uri link, String failure) => openMusicWatch(
+              links: ref.read(externalLinkServiceProvider),
+              handler: ref.read(musicAudioHandlerProvider),
+              toast: captureAppToast(context),
+              link: link,
+              failure: failure,
+            );
 
             final links = [
               if (current?.videoLink case final video?)

@@ -25,6 +25,22 @@ class MemoryPreferencesRepository implements PreferencesRepository {
   }
 
   @override
+  Future<AppPreferences> setMusicLyrics(MusicLyricSettings value) async {
+    if (failure != null) throw failure!;
+    writes++;
+    return values = values.withMusicLyrics(value);
+  }
+
+  @override
+  Future<AppPreferences> setMusicFloatLyrics(
+    MusicFloatLyricSettings value,
+  ) async {
+    if (failure != null) throw failure!;
+    writes++;
+    return values = values.withMusicFloatLyrics(value);
+  }
+
+  @override
   Future<AppPreferences> setMusicVolume(double volume) async {
     if (failure != null) throw failure!;
     writes++;

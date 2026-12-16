@@ -109,6 +109,11 @@ class PreferencesController extends StateNotifier<PreferencesState> {
 
   Future<bool> acceptDisclaimer() => _write(_repository.acceptDisclaimer);
 
+  Future<bool> setMusicLyrics(MusicLyricSettings value) =>
+      _write(() => _repository.setMusicLyrics(value));
+  Future<bool> setMusicFloatLyrics(MusicFloatLyricSettings value) =>
+      _write(() => _repository.setMusicFloatLyrics(value));
+
   Future<bool> _write(Future<AppPreferences> Function() action) {
     if (!mounted || !state.ready || state.loading) return Future.value(false);
     _pendingWrites++;

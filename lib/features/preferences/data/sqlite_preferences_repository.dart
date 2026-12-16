@@ -100,12 +100,52 @@ class SqlitePreferencesRepository implements PreferencesRepository {
   Future<AppPreferences> acceptDisclaimer() =>
       _set('app.disclaimer.accepted', 'true');
 
-  Future<AppPreferences> _set(String key, String value) async {
+  @override
+  Future<AppPreferences> setMusicLyrics(MusicLyricSettings value) {
+    if (value.size < 0 || value.size > 3) {
+      throw const StorageFailure(StorageFailureKind.invalidData);
+    }
+    return _setAll({
+      'music.lyrics.size': '${value.size}',
+      'music.lyrics.align': value.centered ? 'center' : 'left',
+      'music.lyrics.showText': '${value.showText}',
+    });
+  }
+
+  @override
+  Future<AppPreferences> setMusicFloatLyrics(MusicFloatLyricSettings value) {
+    final (x, y) = (value.x, value.y);
+    if (value.size < 0 ||
+        value.size > 3 ||
+        !(value.opacity >= 0 && value.opacity <= 1) ||
+        (x == null) != (y == null) ||
+        (x != null && !(x >= 0 && x <= 1)) ||
+        (y != null && !(y >= 0 && y <= 1))) {
+      throw const StorageFailure(StorageFailureKind.invalidData);
+    }
+    return _setAll({
+      'music.float.shown': '${value.shown}',
+      'music.float.next': '${value.next}',
+      'music.float.locked': '${value.locked}',
+      'music.float.size': '${value.size}',
+      'music.float.opacity': '${value.opacity}',
+      'music.float.position': x == null ? null : '$x,$y',
+    });
+  }
+
+  Future<AppPreferences> _set(String key, String value) =>
+      _setAll({key: value});
+
+  /// Writes [values] in one transaction; a null value removes its key.
+  Future<AppPreferences> _setAll(Map<String, String?> values) async {
     final results = await _database.batch([
-      SqlStatement(
-        'INSERT INTO preferences(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-        [key, value],
-      ),
+      for (final MapEntry(:key, :value) in values.entries)
+        value == null
+            ? SqlStatement('DELETE FROM preferences WHERE key = ?', [key])
+            : SqlStatement(
+                'INSERT INTO preferences(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+                [key, value],
+              ),
       _read,
     ], write: true);
     return _decode(results.last);
@@ -181,7 +221,45 @@ class SqlitePreferencesRepository implements PreferencesRepository {
       ),
     );
 
+    bool flag(String key, bool fallback) => switch (values[key]) {
+      null => fallback,
+      'true' => true,
+      'false' => false,
+      _ => throw const StorageFailure(StorageFailureKind.invalidData),
+    };
+    int step(String key) => ranged(key, 0, 3, 1).round();
+    final align = values['music.lyrics.align'];
+    if (align != null && align != 'left' && align != 'center') {
+      throw const StorageFailure(StorageFailureKind.invalidData);
+    }
+    final position = values['music.float.position']?.split(',');
+    final (double?, double?) floatAt;
+    if (position == null) {
+      floatAt = (null, null);
+    } else {
+      final x = position.length == 2 ? double.tryParse(position[0]) : null;
+      final y = position.length == 2 ? double.tryParse(position[1]) : null;
+      if (x == null || y == null || x < 0 || x > 1 || y < 0 || y > 1) {
+        throw const StorageFailure(StorageFailureKind.invalidData);
+      }
+      floatAt = (x, y);
+    }
+
     return AppPreferences(
+      musicLyrics: MusicLyricSettings(
+        size: step('music.lyrics.size'),
+        centered: align == 'center',
+        showText: flag('music.lyrics.showText', true),
+      ),
+      musicFloatLyrics: MusicFloatLyricSettings(
+        shown: flag('music.float.shown', false),
+        next: flag('music.float.next', true),
+        locked: flag('music.float.locked', false),
+        size: step('music.float.size'),
+        opacity: ranged('music.float.opacity', 0, 1, .72),
+        x: floatAt.$1,
+        y: floatAt.$2,
+      ),
       homeOrder: List.unmodifiable(order),
       novelPaper: paper == 'true',
       musicPlayMode:

@@ -291,6 +291,8 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     int start = 0,
     bool shuffle = false,
     bool fromReplay = false,
+    Duration at = Duration.zero,
+    MusicSourceKind? source,
   }) async {
     if (values.isEmpty) return;
     final ids = <String>{};
@@ -308,7 +310,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     _tally.reset();
     failure = null;
     _publishQueue();
-    await _load();
+    await _load(at: at, preferred: source);
   }
 
   /// Puts back a queue from the last run, paused at [at]: no player, no
@@ -350,11 +352,20 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     _publishQueue();
   }
 
-  Future<void> playPerformance(MusicTrack track) async {
-    if (_tracks.isEmpty) return playTracks([track]);
-    final at = _tracks.indexWhere((t) => t.id == track.id);
-    if (at >= 0) return skipToQueueItem(at);
-    if (_insert(track, _index + 1)) await skipToQueueItem(_index + 1);
+  /// Plays [track], skipping to it when queued and putting it after the
+  /// current song otherwise; [at] and [source] start it from that point of
+  /// that source, as 按这句换版本 does.
+  Future<void> playPerformance(
+    MusicTrack track, {
+    Duration at = Duration.zero,
+    MusicSourceKind? source,
+  }) async {
+    if (_tracks.isEmpty) return playTracks([track], at: at, source: source);
+    final index = _tracks.indexWhere((t) => t.id == track.id);
+    if (index >= 0) return skipToQueueItem(index, at: at, source: source);
+    if (_insert(track, _index + 1)) {
+      await skipToQueueItem(_index + 1, at: at, source: source);
+    }
   }
 
   Future<void> playNext(MusicTrack track) async {
@@ -673,11 +684,21 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     await _applyLoudness();
   }
 
+  /// Silenced for this run only; the volume setting stays as it is.
+  bool get muted => _muted;
+  bool _muted = false;
+  Future<void> setMuted(bool value) async {
+    _muted = value;
+    _publish();
+    await _applyLoudness();
+  }
+
   Future<void> _applyLoudness() async {
     if (_engine == null) return;
     final gain = _loudness ? _gain : 0.0;
+    final volume = _muted ? 0.0 : _volume;
     if (_enhancer != null) {
-      final level = musicVolume(gain, volume: _volume);
+      final level = musicVolume(gain, volume: volume);
       // ExoPlayer's volume stops at 1. Positive gain goes through its DSP.
       await _player.setVolume(level.clamp(0.0, 1.0));
       await _enhancer!.setEnabled(level > 1);
@@ -685,7 +706,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         await _enhancer!.setTargetGain(20 * math.log(level) / math.ln10);
       }
     } else {
-      await _player.setVolume(musicVolume(gain, volume: _volume));
+      await _player.setVolume(musicVolume(gain, volume: volume));
     }
   }
 
@@ -739,11 +760,15 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   }
 
   @override
-  Future<void> skipToQueueItem(int index) async {
+  Future<void> skipToQueueItem(
+    int index, {
+    Duration at = Duration.zero,
+    MusicSourceKind? source,
+  }) async {
     if (index < 0 || index >= _tracks.length) return;
     _index = index;
     _tally.reset();
-    await _load();
+    await _load(at: at, preferred: source);
   }
 
   @override
@@ -874,6 +899,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     failure,
     _sleepAt,
     _sleepAfterSong,
+    _muted,
   );
 
   /// [_shown] as listeners were last told of it.

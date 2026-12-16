@@ -46,6 +46,22 @@ Future<void> _openExternalLink(
   }
 }
 
+/// Opens a song's video or replay outside the app and, once the system
+/// takes it, pauses the radio, as the web radio does.
+Future<void> openMusicWatch({
+  required ExternalLinkService links,
+  required MusicAudioHandler handler,
+  required AppToastCallback toast,
+  required Uri link,
+  required String failure,
+}) async {
+  if (!await links.open(link)) {
+    toast(failure);
+  } else if (handler.playing) {
+    await handler.pause();
+  }
+}
+
 Future<void> _openMusicSearchWith(
   ExternalLinkService links,
   AppToastCallback toast,
@@ -780,7 +796,13 @@ List<AppMenuEntry> _songMenuItems({
         icon: AppIcons.watchExternal,
         label: '看视频',
         onSelected: () => unawaited(
-          _openExternalLink(links, toast, videoLink, '暂时无法打开 B 站视频'),
+          openMusicWatch(
+            links: links,
+            handler: handler,
+            toast: toast,
+            link: videoLink,
+            failure: '暂时无法打开 B 站视频',
+          ),
         ),
       ),
     if (replayLink != null)
@@ -788,7 +810,13 @@ List<AppMenuEntry> _songMenuItems({
         icon: AppIcons.recordings,
         label: '看录播',
         onSelected: () => unawaited(
-          _openExternalLink(links, toast, replayLink, '暂时无法打开 B 站录播'),
+          openMusicWatch(
+            links: links,
+            handler: handler,
+            toast: toast,
+            link: replayLink,
+            failure: '暂时无法打开 B 站录播',
+          ),
         ),
       )
     else if (videoLink == null)

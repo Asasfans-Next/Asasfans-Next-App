@@ -15,6 +15,69 @@ enum GlassChoice { smooth, auto, visual }
 
 enum HomeSection { calendar, fanart, clips, history, music }
 
+/// The lyrics on the player page: a text size step (0 小, 1 中, 2 大,
+/// 3 特大), lines centred instead of left-aligned, and untimed lyrics shown
+/// without being asked for.
+class MusicLyricSettings {
+  const MusicLyricSettings({
+    this.size = 1,
+    this.centered = false,
+    this.showText = true,
+  });
+  final int size;
+  final bool centered;
+  final bool showText;
+
+  MusicLyricSettings copyWith({int? size, bool? centered, bool? showText}) =>
+      MusicLyricSettings(
+        size: size ?? this.size,
+        centered: centered ?? this.centered,
+        showText: showText ?? this.showText,
+      );
+}
+
+/// Floating lyrics, shown over other apps where the platform allows and
+/// inside the app elsewhere: on or off, with the next line, locked so
+/// clicks pass through, a text size step (0–3), the background's opacity
+/// (0–1), and where the in-app bar sits as fractions of the window (null
+/// for its default place).
+class MusicFloatLyricSettings {
+  const MusicFloatLyricSettings({
+    this.shown = false,
+    this.next = true,
+    this.locked = false,
+    this.size = 1,
+    this.opacity = .72,
+    this.x,
+    this.y,
+  });
+  final bool shown;
+  final bool next;
+  final bool locked;
+  final int size;
+  final double opacity;
+  final double? x;
+  final double? y;
+
+  MusicFloatLyricSettings copyWith({
+    bool? shown,
+    bool? next,
+    bool? locked,
+    int? size,
+    double? opacity,
+    (double, double)? position,
+    bool resetPosition = false,
+  }) => MusicFloatLyricSettings(
+    shown: shown ?? this.shown,
+    next: next ?? this.next,
+    locked: locked ?? this.locked,
+    size: size ?? this.size,
+    opacity: opacity ?? this.opacity,
+    x: resetPosition ? null : position?.$1 ?? x,
+    y: resetPosition ? null : position?.$2 ?? y,
+  );
+}
+
 class AppPreferences {
   const AppPreferences({
     this.appearance = AppAppearance.system,
@@ -31,6 +94,8 @@ class AppPreferences {
     this.novelLineHeight = 1.85,
     this.novelPaper = false,
     this.homeOrder = defaultHomeOrder,
+    this.musicLyrics = const MusicLyricSettings(),
+    this.musicFloatLyrics = const MusicFloatLyricSettings(),
   });
   final AppAppearance appearance;
   final AppMaterial material;
@@ -46,6 +111,10 @@ class AppPreferences {
   final MusicPlayMode musicPlayMode;
   final MusicListEnd musicListEnd;
   final MusicSourcePreference musicSource;
+
+  /// Kept on this device only, out of backups.
+  final MusicLyricSettings musicLyrics;
+  final MusicFloatLyricSettings musicFloatLyrics;
 
   /// The reader's body text, in logical pixels before the system's own
   /// text scale, and its line height; each one of the steps below.
@@ -88,6 +157,8 @@ class AppPreferences {
     double? novelLineHeight,
     bool? novelPaper,
     List<HomeSection>? homeOrder,
+    MusicLyricSettings? musicLyrics,
+    MusicFloatLyricSettings? musicFloatLyrics,
   }) => AppPreferences(
     appearance: appearance ?? this.appearance,
     material: material ?? this.material,
@@ -103,6 +174,8 @@ class AppPreferences {
     novelLineHeight: novelLineHeight ?? this.novelLineHeight,
     novelPaper: novelPaper ?? this.novelPaper,
     homeOrder: homeOrder ?? this.homeOrder,
+    musicLyrics: musicLyrics ?? this.musicLyrics,
+    musicFloatLyrics: musicFloatLyrics ?? this.musicFloatLyrics,
   );
 
   AppPreferences withGlass(GlassChoice value) => _copy(
@@ -139,6 +212,10 @@ class AppPreferences {
   AppPreferences withHomeOrder(List<HomeSection> value) =>
       _copy(homeOrder: List.unmodifiable(value));
   AppPreferences withDisclaimerAccepted() => _copy(disclaimerAccepted: true);
+  AppPreferences withMusicLyrics(MusicLyricSettings value) =>
+      _copy(musicLyrics: value);
+  AppPreferences withMusicFloatLyrics(MusicFloatLyricSettings value) =>
+      _copy(musicFloatLyrics: value);
 }
 
 abstract interface class PreferencesRepository {
@@ -163,4 +240,6 @@ abstract interface class PreferencesRepository {
 
   /// [order] holds each of [AppPreferences.defaultHomeOrder] once.
   Future<AppPreferences> setHomeOrder(List<HomeSection> order);
+  Future<AppPreferences> setMusicLyrics(MusicLyricSettings value);
+  Future<AppPreferences> setMusicFloatLyrics(MusicFloatLyricSettings value);
 }
