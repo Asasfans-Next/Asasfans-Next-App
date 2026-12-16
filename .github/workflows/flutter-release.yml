@@ -216,3 +216,14 @@ jobs:
             gh release create "$RELEASE_TAG" dist/* --verify-tag --draft "${prerelease[@]}" \
               --title "Asasfans Next $RELEASE_TAG" --notes-file "$NOTES"
           fi
+      # Content-addressed paths, so re-running this job after a failed upload
+      # is safe. Skipped with a warning when the DOGE_* secrets are unset.
+      # Windows-only rebuilds skip this job: run Release CDN after replacing
+      # the files on the release.
+      - name: Mirror to the CDN
+        env:
+          DOGE_ACCESS_KEY: ${{ secrets.DOGE_ACCESS_KEY }}
+          DOGE_SECRET_KEY: ${{ secrets.DOGE_SECRET_KEY }}
+          DOGE_BUCKET: ${{ secrets.DOGE_BUCKET }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: python3 tool/publish_cdn.py --version "$VERSION" dist

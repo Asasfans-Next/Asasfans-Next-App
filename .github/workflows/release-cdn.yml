@@ -1,0 +1,53 @@
+name: Release CDN
+
+# Manual only. Mirrors the files of an existing GitHub Release to the download
+# CDN, for releases built before Flutter Release did it, or whose files were
+# replaced after the build. Uses tool/publish_cdn.py from the selected ref.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag, for example v3.1.6"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-cdn-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Mirror ${{ inputs.tag }} to the CDN
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag" >&2
+            exit 1
+          fi
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir dist
+          ls -l dist
+      - name: Mirror to the CDN
+        env:
+          DOGE_ACCESS_KEY: ${{ secrets.DOGE_ACCESS_KEY }}
+          DOGE_SECRET_KEY: ${{ secrets.DOGE_SECRET_KEY }}
+          DOGE_BUCKET: ${{ secrets.DOGE_BUCKET }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          # Mirroring is this workflow's only job, so missing secrets fail it
+          # here rather than ending green with the script's warning.
+          if [[ -z "$DOGE_ACCESS_KEY" || -z "$DOGE_SECRET_KEY" || -z "$DOGE_BUCKET" ]]; then
+            echo "::error::DOGE_ACCESS_KEY, DOGE_SECRET_KEY and DOGE_BUCKET must be set" >&2
+            exit 1
+          fi
+          python3 tool/publish_cdn.py --version "$RELEASE_TAG" dist

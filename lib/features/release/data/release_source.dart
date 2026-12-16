@@ -59,6 +59,15 @@ class ReleaseSource {
             notes: entry['notes'],
             preRelease: entry['prerelease'],
             published: entry['publishedAt'],
+            assets: [
+              for (final asset in _list(entry['assets']))
+                ?_asset(
+                  name: asset['name'],
+                  size: asset['size'],
+                  sha256: asset['sha256'],
+                  sources: [asset['cdn'], asset['github']],
+                ),
+            ],
           ),
     ];
   }
@@ -76,8 +85,50 @@ class ReleaseSource {
             notes: entry['body'],
             preRelease: entry['prerelease'],
             published: entry['published_at'],
+            assets: [
+              for (final asset in _list(entry['assets']))
+                ?_asset(
+                  name: asset['name'],
+                  size: asset['size'],
+                  sha256: switch (asset['digest']) {
+                    final String digest when digest.startsWith('sha256:') =>
+                      digest.substring(7),
+                    _ => null,
+                  },
+                  sources: [asset['browser_download_url']],
+                ),
+            ],
           ),
     ];
+  }
+
+  static Iterable<Map<Object?, Object?>> _list(Object? value) =>
+      value is List ? value.whereType<Map<Object?, Object?>>() : const [];
+
+  static final _hex = RegExp(r'^[0-9a-f]{64}$');
+
+  static ReleaseAsset? _asset({
+    required Object? name,
+    required Object? size,
+    required Object? sha256,
+    required List<Object?> sources,
+  }) {
+    final hash = sha256 is String ? sha256.toLowerCase() : null;
+    final uris = [
+      for (final source in sources)
+        if (source is String)
+          if (Uri.tryParse(source) case final uri? when uri.scheme == 'https')
+            uri,
+    ];
+    if (name is! String ||
+        name.endsWith('.sha256') ||
+        size is! int ||
+        hash == null ||
+        !_hex.hasMatch(hash) ||
+        uris.isEmpty) {
+      return null;
+    }
+    return ReleaseAsset(name: name, size: size, sha256: hash, sources: uris);
   }
 
   static AppRelease? _release({
@@ -87,6 +138,7 @@ class ReleaseSource {
     required Object? notes,
     required Object? preRelease,
     required Object? published,
+    List<ReleaseAsset> assets = const [],
   }) {
     final parsed = version is String ? AppVersion.tryParse(version) : null;
     final uri = page is String ? Uri.tryParse(page) : null;
@@ -100,6 +152,7 @@ class ReleaseSource {
       notes: notes is String ? notes.replaceAll('\r\n', '\n').trim() : '',
       preRelease: preRelease == true || parsed.isPreRelease,
       publishedAt: published is String ? DateTime.tryParse(published) : null,
+      assets: assets,
     );
   }
 }

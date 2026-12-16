@@ -10,6 +10,7 @@ import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../application/release_providers.dart';
+import '../data/app_installer.dart';
 import '../domain/app_release.dart';
 
 /// 检查更新 from 我的: the newer release in a dialog, or a line saying this
@@ -35,6 +36,83 @@ Future<void> checkForUpdates(BuildContext context, WidgetRef ref) async {
 /// for networks that cannot reach GitHub.
 Uri downloadPage(TargetPlatform platform) =>
     Uri.https('len5010.top', '/download', {'p': platform.name.toLowerCase()});
+
+/// 下载并安装 where this build can update itself in place (the Android
+/// release package, the installed Windows copy), 前往下载 otherwise. The
+/// download keeps going when the dialog holding the button closes, and any
+/// button shows its progress.
+class AppUpdateButton extends ConsumerStatefulWidget {
+  const AppUpdateButton({
+    super.key,
+    required this.onDownloadPage,
+    this.release,
+    this.onInstall,
+  });
+
+  /// The release to install; null for the newest one.
+  final AppRelease? release;
+  final VoidCallback onDownloadPage;
+
+  /// Called when the user starts an in-place update.
+  final VoidCallback? onInstall;
+
+  @override
+  ConsumerState<AppUpdateButton> createState() => _AppUpdateButtonState();
+}
+
+class _AppUpdateButtonState extends ConsumerState<AppUpdateButton> {
+  late final _asset = ref
+      .read(appUpdateProvider.notifier)
+      .installerFor(widget.release);
+
+  Future<void> _install(ReleaseAsset asset) async {
+    widget.onInstall?.call();
+    final toast = captureAppToast(context);
+    final links = ref.read(externalLinkServiceProvider);
+    try {
+      await ref.read(appUpdateProvider.notifier).install(asset);
+    } on AppUpdateFailure catch (failure) {
+      toast(
+        failure.message,
+        actionLabel: '前往下载',
+        onAction: () => links.open(downloadPage(defaultTargetPlatform)),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final update = ref.watch(appUpdateProvider);
+    return FutureBuilder<ReleaseAsset?>(
+      future: _asset,
+      builder: (context, snapshot) {
+        final asset = snapshot.data;
+        if (!update.busy && asset == null) {
+          return AppButton(
+            primary: true,
+            onPressed: widget.onDownloadPage,
+            child: const Text('前往下载'),
+          );
+        }
+        final fraction = update.fraction;
+        return AppButton(
+          primary: true,
+          onPressed: update.busy || asset == null
+              ? null
+              : () => _install(asset),
+          child: Text(
+            update.installing
+                ? '正在安装'
+                : fraction != null
+                ? '正在下载 ${(fraction * 100).round()}%'
+                : '下载并安装',
+            style: const TextStyle(fontFeatures: AppTheme.tabular),
+          ),
+        );
+      },
+    );
+  }
+}
 
 Future<void> showReleaseDialog(BuildContext context, AppRelease release) =>
     showAppDialog<void>(
@@ -92,11 +170,10 @@ class _ReleaseDialog extends ConsumerWidget {
           onPressed: () => _open(context, ref, release.page),
           child: const Text('发布页面'),
         ),
-        AppButton(
-          primary: true,
-          onPressed: () =>
+        AppUpdateButton(
+          release: release,
+          onDownloadPage: () =>
               _open(context, ref, downloadPage(defaultTargetPlatform)),
-          child: const Text('前往下载'),
         ),
       ],
     );

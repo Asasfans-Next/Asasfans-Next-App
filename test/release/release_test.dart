@@ -127,6 +127,64 @@ void main() {
     },
   );
 
+  test('installers list the mirror before GitHub and need a SHA-256', () {
+    const hash =
+        '1d0def0c1d0def0c1d0def0c1d0def0c1d0def0c1d0def0c1d0def0c1d0def0c';
+    const apk = 'Asasfans-Next-v3.2.0-android.apk';
+    final feed = ReleaseSource.decodeFeed({
+      'releases': [
+        {
+          'version': '3.2.0',
+          'page':
+              'https://github.com/Asasfans-Next/Asasfans-Next-App/releases/tag/v3.2.0',
+          'assets': [
+            {
+              'name': apk,
+              'size': 71,
+              'sha256': hash.toUpperCase(),
+              'github': 'https://github.com/a/$apk',
+              'cdn': 'https://dl.len5010.top/asasfans/$apk',
+              'lanzou': null,
+            },
+            {
+              'name': 'old.zip',
+              'size': 1,
+              'sha256': null,
+              'github': 'https://github.com/a/old.zip',
+            },
+          ],
+        },
+      ],
+    }).single.assets.single;
+    expect(feed.name, apk);
+    expect(feed.sha256, hash);
+    expect(feed.sources, [
+      Uri.parse('https://dl.len5010.top/asasfans/$apk'),
+      Uri.parse('https://github.com/a/$apk'),
+    ]);
+
+    final github = ReleaseSource.decodeGithub([
+      {
+        ..._json('v3.2.0'),
+        'assets': [
+          {
+            'name': apk,
+            'size': 71,
+            'digest': 'sha256:$hash',
+            'browser_download_url': 'https://github.com/a/$apk',
+          },
+          {
+            'name': '$apk.sha256',
+            'size': 1,
+            'digest': 'sha256:$hash',
+            'browser_download_url': 'https://github.com/a/$apk.sha256',
+          },
+        ],
+      },
+    ]).single.assets.single;
+    expect(github.sources, [Uri.parse('https://github.com/a/$apk')]);
+  });
+
   test('versions order as semantic versions', () {
     final ordered = [
       '2.0.0',

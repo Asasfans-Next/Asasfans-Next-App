@@ -25,6 +25,7 @@ ASASFANS_FLUTTER_SDK=/Users/len5010/flutter tool/flutterw --dart format --langua
 - `preview/`：隔离内存数据的离线演示入口。
 - `visual_capture.sh`：无窗口渲染真实 Widget 并写出 PNG，不启动应用，没有帧时。需要本机有 CJK（中日韩）字体，可用 `ASASFANS_CJK_FONT` 指定路径；没有字体时测试照跑但不写图。`ASASFANS_VISUAL_IMPELLER=1` 改用 Impeller 绘制，这时才看得到玻璃。
 - `visual_sheet.py`：把几张截图并排成一张对照图，需要 Pillow。
+- `publish_cdn.py`：发版工作流用，把发布附件传到下载 CDN（`--dry-run` 只打印路径，不联网）。
 
 ```sh
 ASASFANS_VISUAL_IMPELLER=1 tool/visual_capture.sh <输出目录> test/visual/current_pages_test.dart

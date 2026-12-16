@@ -262,15 +262,15 @@ class _OperationsHostState extends ConsumerState<OperationsHost> {
             onPressed: () => Navigator.pop(dialog, true),
             child: const Text('稍后'),
           ),
-          AppButton(
-            primary: true,
-            onPressed: () async {
+          AppUpdateButton(
+            onInstall: () =>
+                controller.report('update', policy.platform, 'click'),
+            onDownloadPage: () async {
               controller.report('update', policy.platform, 'click');
               if (await _download() && dialog.mounted) {
                 Navigator.pop(dialog, false);
               }
             },
-            child: const Text('前往下载'),
           ),
         ],
       ),
@@ -419,11 +419,7 @@ class _RequiredUpdatePage extends StatelessWidget {
                   const SizedBox(height: 24),
                   ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 48),
-                    child: AppButton(
-                      onPressed: onDownload,
-                      primary: true,
-                      child: const Text('前往下载'),
-                    ),
+                    child: AppUpdateButton(onDownloadPage: onDownload),
                   ),
                   const SizedBox(height: 8),
                   AppButton(onPressed: onCheck, child: const Text('重新检查')),

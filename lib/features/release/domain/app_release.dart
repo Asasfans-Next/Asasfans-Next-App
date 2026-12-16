@@ -71,6 +71,7 @@ class AppRelease {
     required this.notes,
     required this.preRelease,
     this.publishedAt,
+    this.assets = const [],
   });
 
   final AppVersion version;
@@ -81,6 +82,29 @@ class AppRelease {
   final String notes;
   final bool preRelease;
   final DateTime? publishedAt;
+
+  /// The files with a known SHA-256; checksum side files are left out.
+  final List<ReleaseAsset> assets;
+}
+
+/// One downloadable file of a release.
+class ReleaseAsset {
+  const ReleaseAsset({
+    required this.name,
+    required this.size,
+    required this.sha256,
+    required this.sources,
+  });
+
+  final String name;
+  final int size;
+
+  /// Lowercase hex.
+  final String sha256;
+
+  /// Where the file can be fetched, nearest first: the mirror the site
+  /// names, then GitHub.
+  final List<Uri> sources;
 }
 
 /// The newest release above [current] that this build should be offered,
