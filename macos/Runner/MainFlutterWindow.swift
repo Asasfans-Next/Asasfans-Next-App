@@ -6,8 +6,16 @@ import webview_flutter_wkwebview
 class MainFlutterWindow: NSWindow {
   private var loginCookies: FlutterMethodChannel?
   private var windowAppearance: FlutterMethodChannel?
+  private var floatLyrics: FloatLyricsBridge?
   private var transparencyPreference: TransparencyPreferenceBridge?
   deinit { transparencyPreference?.dispose() }
+
+  override func close() {
+    floatLyrics?.dispose()
+    floatLyrics = nil
+    super.close()
+  }
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     self.contentViewController = flutterViewController
@@ -34,6 +42,9 @@ class MainFlutterWindow: NSWindow {
     }
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    floatLyrics = FloatLyricsBridge(
+      messenger: flutterViewController.engine.binaryMessenger, mainWindow: self
+    )
     MusicAudioPlugin.register(with: flutterViewController.registrar(forPlugin: "MusicAudioPlugin"))
     transparencyPreference = TransparencyPreferenceBridge(
       messenger: flutterViewController.engine.binaryMessenger

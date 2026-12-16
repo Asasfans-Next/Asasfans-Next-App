@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 
+#include "float_lyrics_window.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
 
@@ -57,6 +58,8 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  float_lyrics_ = std::make_unique<FloatLyricsWindow>(
+      flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   SetWindowPos(startup_label_, HWND_TOP, 0, 0, 0, 0,
                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -102,6 +105,7 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   ClearStartupView();
   // The channel talks through the engine; release it first.
+  float_lyrics_.reset();
   appearance_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

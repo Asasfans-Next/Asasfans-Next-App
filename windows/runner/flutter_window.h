@@ -11,6 +11,8 @@
 
 #include "win32_window.h"
 
+class FloatLyricsWindow;
+
 // Hosts Flutter, showing the app icon and name while the engine starts.
 class FlutterWindow : public Win32Window {
  public:
@@ -31,6 +33,7 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+  std::unique_ptr<FloatLyricsWindow> float_lyrics_;
 
   HWND startup_label_ = nullptr;
   HFONT startup_font_ = nullptr;
