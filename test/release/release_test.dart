@@ -24,7 +24,8 @@ Map<String, Object?> _json(
 }) => {
   'tag_name': tag,
   'name': 'Asasfans Next $tag',
-  'html_url': 'https://github.com/Asasfans-Next/Asasfans-Next-App/releases/tag/$tag',
+  'html_url':
+      'https://github.com/Asasfans-Next/Asasfans-Next-App/releases/tag/$tag',
   'body': '## 更新\r\n\r\n- **新**功能',
   'draft': draft,
   'prerelease': prerelease,

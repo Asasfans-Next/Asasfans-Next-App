@@ -171,12 +171,7 @@ class _Progress extends StatelessWidget {
             stat('共鸣', '${save.draws} 次'),
           ],
         ),
-        meter(
-          '大隐藏保底',
-          save.legendaryPity,
-          save.legendaryHard,
-          AppTheme.brand,
-        ),
+        meter('大隐藏保底', save.legendaryPity, save.legendaryHard, AppTheme.brand),
         meter(
           '皮肤保底',
           save.skinPity,

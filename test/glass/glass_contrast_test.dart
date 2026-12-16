@@ -12,11 +12,7 @@ void main() {
     test('$brightness clear-mode glyphs exceed 4.5:1', () {
       final foreground = AppGlassSurface.foregroundColor(brightness);
       final veil = AppGlassSurface.surfaceColor(brightness);
-      for (final backdrop in [
-        Colors.black,
-        Colors.white,
-        AppTheme.brand,
-      ]) {
+      for (final backdrop in [Colors.black, Colors.white, AppTheme.brand]) {
         final composite = Color.alphaBlend(veil, backdrop);
         final a = foreground.computeLuminance(),
             b = composite.computeLuminance();

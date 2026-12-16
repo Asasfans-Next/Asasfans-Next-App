@@ -53,10 +53,7 @@ final guardRules = <GuardRule>[
     'BorderRadius.circular(<number>)',
     RegExp(r'\bBorderRadius\.circular\s*\(\s*(?:\d+|\.\d+)'),
   ),
-  GuardRule(
-    'fontSize: <number>',
-    RegExp(r'\bfontSize\s*:\s*(?:\d+|\.\d+)'),
-  ),
+  GuardRule('fontSize: <number>', RegExp(r'\bfontSize\s*:\s*(?:\d+|\.\d+)')),
 ];
 
 /// Documented exceptions where non-UI code legitimately uses a guarded token.
@@ -64,12 +61,14 @@ const designSystemAllowlist = <GuardAllowEntry>[
   GuardAllowEntry(
     file: 'lib/features/library/data/library_codec.dart',
     pattern: 'Duration(milliseconds:',
-    reason: 'Decodes persisted media duration milliseconds from JSON snapshots.',
+    reason:
+        'Decodes persisted media duration milliseconds from JSON snapshots.',
   ),
   GuardAllowEntry(
     file: 'lib/features/library/data/sqlite_library_repository.dart',
     pattern: 'Duration(milliseconds:',
-    reason: 'Decodes persisted playback position and bookmark columns from SQLite.',
+    reason:
+        'Decodes persisted playback position and bookmark columns from SQLite.',
   ),
   GuardAllowEntry(
     file: 'lib/features/music/data/asfm_api.dart',
@@ -89,7 +88,8 @@ const designSystemAllowlist = <GuardAllowEntry>[
   GuardAllowEntry(
     file: 'lib/features/music/presentation/music_player_surfaces.dart',
     pattern: 'Duration(milliseconds:',
-    reason: 'Converts slider millisecond values to media seek positions and progress labels.',
+    reason:
+        'Converts slider millisecond values to media seek positions and progress labels.',
   ),
 ];
 
@@ -174,7 +174,8 @@ String _stripCommentsPreservingLines(String source) {
     if (ch == '/' && i + 1 < length && source[i + 1] == '*') {
       buffer.write('  ');
       i += 2;
-      while (i < length && !(source[i] == '*' && i + 1 < length && source[i + 1] == '/')) {
+      while (i < length &&
+          !(source[i] == '*' && i + 1 < length && source[i + 1] == '/')) {
         buffer.write(source[i] == '\n' ? '\n' : ' ');
         i++;
       }
@@ -216,46 +217,51 @@ List<int> _computeLineStarts(String text) {
 }
 
 void main() {
-  test('designSystemAllowlist entries reference valid files, patterns, and reasons', () {
-    final ruleNames = {for (final rule in guardRules) rule.name};
-    expect(guardRules, hasLength(13));
-    for (final entry in designSystemAllowlist) {
-      expect(
-        entry.file.startsWith('lib/features/'),
-        isTrue,
-        reason: 'Allowlist file must live under lib/features/: ${entry.file}',
-      );
-      expect(
-        File(entry.file).existsSync(),
-        isTrue,
-        reason: 'Allowlisted file does not exist: ${entry.file}',
-      );
-      expect(
-        ruleNames.contains(entry.pattern),
-        isTrue,
-        reason: 'Unknown guard pattern in allowlist: ${entry.pattern}',
-      );
-      expect(
-        entry.reason.trim(),
-        isNotEmpty,
-        reason: 'Allowlist entry for ${entry.file} must state a reason.',
-      );
-    }
-  });
+  test(
+    'designSystemAllowlist entries reference valid files, patterns, and reasons',
+    () {
+      final ruleNames = {for (final rule in guardRules) rule.name};
+      expect(guardRules, hasLength(13));
+      for (final entry in designSystemAllowlist) {
+        expect(
+          entry.file.startsWith('lib/features/'),
+          isTrue,
+          reason: 'Allowlist file must live under lib/features/: ${entry.file}',
+        );
+        expect(
+          File(entry.file).existsSync(),
+          isTrue,
+          reason: 'Allowlisted file does not exist: ${entry.file}',
+        );
+        expect(
+          ruleNames.contains(entry.pattern),
+          isTrue,
+          reason: 'Unknown guard pattern in allowlist: ${entry.pattern}',
+        );
+        expect(
+          entry.reason.trim(),
+          isNotEmpty,
+          reason: 'Allowlist entry for ${entry.file} must state a reason.',
+        );
+      }
+    },
+  );
 
   test('lib/features design-system guard scan', () {
     final root = Directory('lib/features');
     expect(root.existsSync(), isTrue);
 
-    final files = root
-        .listSync(recursive: true)
-        .whereType<File>()
-        .where((file) => file.path.endsWith('.dart'))
-        .toList()
-      ..sort((a, b) => a.path.compareTo(b.path));
+    final files =
+        root
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((file) => file.path.endsWith('.dart'))
+            .toList()
+          ..sort((a, b) => a.path.compareTo(b.path));
 
     final allowedKeys = {
-      for (final entry in designSystemAllowlist) '${entry.file}::${entry.pattern}',
+      for (final entry in designSystemAllowlist)
+        '${entry.file}::${entry.pattern}',
     };
 
     final countsByPattern = <String, int>{

@@ -394,10 +394,7 @@ void main() {
         accessibleTheme.textTheme.headlineSmall!.fontWeight,
         FontWeight.w800,
       );
-      expect(
-        accessibleTheme.textTheme.bodyMedium!.fontWeight,
-        FontWeight.w500,
-      );
+      expect(accessibleTheme.textTheme.bodyMedium!.fontWeight, FontWeight.w500);
       expect(
         accessibleTheme.colorScheme.onSurfaceVariant,
         accessibleTheme.colorScheme.onSurface,

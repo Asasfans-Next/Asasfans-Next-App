@@ -221,10 +221,7 @@ void main() {
                       onTrigger: () => deleted++,
                     ),
                   ],
-                  child: AppRow(
-                    title: const Text('稍后看的歌回切片'),
-                    onTap: () {},
-                  ),
+                  child: AppRow(title: const Text('稍后看的歌回切片'), onTap: () {}),
                 ),
               ),
             ),

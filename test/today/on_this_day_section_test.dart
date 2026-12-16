@@ -198,32 +198,33 @@ void main() {
     expect(find.text('重试'), findsNothing);
   });
 
-  testWidgets('a failed refresh retains loaded history cards with stale notice', (
-    tester,
-  ) async {
-    final repository = _StubRepository(posts: [_post('1', text: '往年保留正文')]);
-    await tester.pumpWidget(_app(repository));
-    await tester.pumpAndSettle();
-    expect(find.text('往年保留正文'), findsOneWidget);
-    expect(find.byType(FeedStaleNotice), findsNothing);
+  testWidgets(
+    'a failed refresh retains loaded history cards with stale notice',
+    (tester) async {
+      final repository = _StubRepository(posts: [_post('1', text: '往年保留正文')]);
+      await tester.pumpWidget(_app(repository));
+      await tester.pumpAndSettle();
+      expect(find.text('往年保留正文'), findsOneWidget);
+      expect(find.byType(FeedStaleNotice), findsNothing);
 
-    repository.failure = const ApiFailure(ApiFailureKind.offline);
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(OnThisDaySection)),
-    );
-    container.invalidate(onThisDayProvider);
-    await tester.pumpAndSettle();
+      repository.failure = const ApiFailure(ApiFailureKind.offline);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(OnThisDaySection)),
+      );
+      container.invalidate(onThisDayProvider);
+      await tester.pumpAndSettle();
 
-    expect(find.text('往年保留正文'), findsOneWidget);
-    expect(find.byType(FeedStaleNotice), findsOneWidget);
+      expect(find.text('往年保留正文'), findsOneWidget);
+      expect(find.byType(FeedStaleNotice), findsOneWidget);
 
-    repository
-      ..failure = null
-      ..posts = [_post('2', text: '刷新后历史正文')];
-    await tester.tap(find.widgetWithText(AppButton, '重试'));
-    await tester.pumpAndSettle();
+      repository
+        ..failure = null
+        ..posts = [_post('2', text: '刷新后历史正文')];
+      await tester.tap(find.widgetWithText(AppButton, '重试'));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(FeedStaleNotice), findsNothing);
-    expect(find.text('刷新后历史正文'), findsOneWidget);
-  });
+      expect(find.byType(FeedStaleNotice), findsNothing);
+      expect(find.text('刷新后历史正文'), findsOneWidget);
+    },
+  );
 }
