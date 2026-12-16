@@ -40,6 +40,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        FloatLyricsBridge.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         returnEntry = ReturnEntryBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         bilibiliApp = BilibiliAppBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         appUpdate = AppUpdateBridge(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -116,6 +117,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        if (isFinishing) FloatLyricsBridge.detach()
         loginCookies?.setMethodCallHandler(null)
         loginCookies = null
         returnEntry?.dispose()

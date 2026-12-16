@@ -13,7 +13,9 @@ import '../../features/calendar/application/calendar_follow_selection.dart';
 import '../../features/calendar/application/calendar_reminders.dart';
 import '../../features/calendar/presentation/calendar_reminder_settings.dart';
 import '../../features/library/application/library_providers.dart';
+import '../../features/music/application/music_float_lyrics_window.dart';
 import '../../features/music/application/music_providers.dart';
+import '../../features/music/presentation/music_float_lyrics.dart';
 import '../../features/music/presentation/music_widgets.dart';
 import '../../features/preferences/application/preferences_controller.dart';
 import '../../features/preferences/domain/app_preferences.dart';
@@ -389,6 +391,7 @@ class _AppShellState extends ConsumerState<AppShell>
   @override
   Widget build(BuildContext context) {
     ref.watch(calendarFollowSelectionProvider);
+    ref.watch(musicFloatWindowProvider.notifier);
     // Playback notices from wherever the user is, not only from a page that
     // happens to show the player.
     ref.listen(
@@ -581,6 +584,13 @@ class _AppShellState extends ConsumerState<AppShell>
                           ),
                         ),
                       ),
+                      if (hasMusic && constraints.maxWidth >= AppTokens.large)
+                        MusicFloatLyrics(
+                          sidebar: AppSidebar.widthFor(
+                            expanded: sidebarExpanded,
+                          ),
+                          docked: showRailPlayer,
+                        ),
                       if (flying) _flightCard(large: sidebarExpanded),
                       _BottomChromeRouteTracker(
                         hasBottomChrome: hasBottomChrome,
