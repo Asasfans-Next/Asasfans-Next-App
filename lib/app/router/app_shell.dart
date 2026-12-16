@@ -594,7 +594,9 @@ class _AppShellState extends ConsumerState<AppShell>
                           ),
                         ),
                       ),
-                      if (hasMusic && constraints.maxWidth >= AppTokens.large)
+                      if (hasMusic &&
+                          musicFloatBarAvailable &&
+                          constraints.maxWidth >= AppTokens.large)
                         MusicFloatLyrics(
                           sidebar: AppSidebar.widthFor(
                             expanded: sidebarExpanded,

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../music/domain/music_track.dart';
 import '../../../core/storage/local_database.dart';
 import '../../../core/storage/storage_failure.dart';
@@ -117,6 +119,8 @@ class SqlitePreferencesRepository implements PreferencesRepository {
     final (x, y) = (value.x, value.y);
     if (value.size < 0 ||
         value.size > 3 ||
+        value.color < 0 ||
+        value.color > 4 ||
         !(value.opacity >= 0 && value.opacity <= 1) ||
         (x == null) != (y == null) ||
         (x != null && !(x >= 0 && x <= 1)) ||
@@ -129,6 +133,7 @@ class SqlitePreferencesRepository implements PreferencesRepository {
       'music.float.next': '${value.next}',
       'music.float.locked': '${value.locked}',
       'music.float.size': '${value.size}',
+      'music.float.color': '${value.color}',
       'music.float.opacity': '${value.opacity}',
       'music.float.position': x == null ? null : '$x,$y',
     });
@@ -254,10 +259,17 @@ class SqlitePreferencesRepository implements PreferencesRepository {
       ),
       musicFloatLyrics: MusicFloatLyricSettings(
         shown: flag('music.float.shown', true),
-        overApps: flag('music.float.overApps', false),
+        // The desktop lyrics window is on until turned off on macOS and
+        // Windows; Android asks for its permission only when turned on.
+        overApps: flag(
+          'music.float.overApps',
+          defaultTargetPlatform == TargetPlatform.macOS ||
+              defaultTargetPlatform == TargetPlatform.windows,
+        ),
         next: flag('music.float.next', true),
         locked: flag('music.float.locked', false),
         size: step('music.float.size'),
+        color: ranged('music.float.color', 0, 4, 0).round(),
         opacity: ranged('music.float.opacity', 0, 1, .72),
         x: floatAt.$1,
         y: floatAt.$2,

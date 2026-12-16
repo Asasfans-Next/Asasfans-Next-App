@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +16,39 @@ final musicFloatSettingsProvider = preferencesControllerProvider.select(
 );
 
 const _channel = MethodChannel('asasfans.next/float_lyrics');
+
+/// The desktop window's colours for the current line, by
+/// [MusicFloatLyricSettings.color].
+const musicFloatColors = [
+  ('粉', Color(0xFFFF6FAE)),
+  ('蓝', Color(0xFF5BC8FF)),
+  ('绿', Color(0xFF5EE0A0)),
+  ('黄', Color(0xFFFFD45C)),
+  ('白', Color(0xFFFFFFFF)),
+];
+
+/// Whether this platform has a lyrics window over other apps.
+bool get musicFloatWindowAvailable =>
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.macOS ||
+    defaultTargetPlatform == TargetPlatform.windows;
+
+/// Whether the in-app lyrics bar is offered: macOS and Windows show the
+/// window over other apps instead.
+bool get musicFloatBarAvailable =>
+    defaultTargetPlatform != TargetPlatform.macOS &&
+    defaultTargetPlatform != TargetPlatform.windows;
+
+/// Moves the window over other apps back to its first place.
+Future<void> resetMusicFloatWindow() async {
+  try {
+    await _channel.invokeMethod<void>('resetPosition');
+  } on MissingPluginException {
+    // No window on this platform.
+  } on PlatformException {
+    // The window keeps its place.
+  }
+}
 
 /// Drives the window independently of frame scheduling while the app is
 /// backgrounded. The shell uses the acknowledged visibility for its own bar.
@@ -56,19 +90,26 @@ final musicFloatWindowProvider =
             return;
           }
           final cursor = ref.read(musicLyricCursorProvider);
+          final current = cursor.current;
           showing = true;
+          // Two rows take turns, as in desktop music players: even lines sit
+          // in the top row and odd ones in the bottom row.
           await _channel.invokeMethod<void>('show', {
             'line':
-                cursor.current?.text ??
+                current?.text ??
                 [
                   track.title,
                   if (track.singers.isNotEmpty) track.singers,
                 ].join(' - '),
-            'next': settings.next ? cursor.next?.text : null,
+            'next': settings.next && current != null ? cursor.next?.text : null,
+            'first': settings.next && current != null
+                ? cursor.index.isEven
+                : null,
+            'rows': settings.next ? 2 : 1,
+            'color': musicFloatColors[settings.color].$2.toARGB32(),
             'playing': handler.playing,
             'locked': settings.locked,
             'size': settings.size,
-            'opacity': settings.opacity,
           });
           if (!disposed && showing) visible.value = true;
         } on MissingPluginException {
@@ -153,7 +194,11 @@ final musicFloatWindowProvider =
               'larger' => settings.copyWith(
                 size: (settings.size + 1).clamp(0, 3),
               ),
+              'color' => settings.copyWith(
+                color: (settings.color + 1) % musicFloatColors.length,
+              ),
               'lock' => settings.copyWith(locked: true),
+              'unlock' => settings.copyWith(locked: false),
               'close' => settings.copyWith(overApps: false),
               _ => throw MissingPluginException(),
             };

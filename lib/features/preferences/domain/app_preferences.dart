@@ -49,6 +49,7 @@ class MusicFloatLyricSettings {
     this.next = true,
     this.locked = false,
     this.size = 1,
+    this.color = 0,
     this.opacity = .72,
     this.x,
     this.y,
@@ -58,6 +59,9 @@ class MusicFloatLyricSettings {
   final bool next;
   final bool locked;
   final int size;
+
+  /// Which of the desktop window's line colours, 0 to 4.
+  final int color;
   final double opacity;
   final double? x;
   final double? y;
@@ -68,6 +72,7 @@ class MusicFloatLyricSettings {
     bool? next,
     bool? locked,
     int? size,
+    int? color,
     double? opacity,
     (double, double)? position,
     bool resetPosition = false,
@@ -77,6 +82,7 @@ class MusicFloatLyricSettings {
     next: next ?? this.next,
     locked: locked ?? this.locked,
     size: size ?? this.size,
+    color: color ?? this.color,
     opacity: opacity ?? this.opacity,
     x: resetPosition ? null : position?.$1 ?? x,
     y: resetPosition ? null : position?.$2 ?? y,

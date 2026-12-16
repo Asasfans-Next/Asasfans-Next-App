@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -17,11 +18,13 @@ import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/glass/app_glass_button.dart';
 import '../../../shared/widgets/glass/app_glass_navigation.dart';
 import '../../../shared/widgets/glass/app_glass_surface.dart';
 import '../../preferences/application/preferences_controller.dart';
 import '../application/music_audio_handler.dart';
 import '../application/music_browse.dart';
+import '../application/music_float_lyrics_window.dart';
 import '../data/asfm_api.dart';
 import 'music_browse_views.dart';
 import '../application/music_providers.dart';
@@ -908,6 +911,8 @@ class MusicPlayerBar extends ConsumerWidget {
                     ),
                   _VersionsButton(track: track),
                   MusicFavoriteButton(track: track),
+                  // Room for four touch-size buttons.
+                  if (side >= 192) const MusicDesktopLyricsButton(),
                   AppButton.icon(
                     tooltip: '播放队列',
                     onPressed: open,
@@ -1207,4 +1212,58 @@ bool musicPlayerKey(
     return true;
   }
   return false;
+}
+
+/// What the lyrics window over other apps is called here.
+String get musicDesktopLyricsName =>
+    defaultTargetPlatform == TargetPlatform.android ? '悬浮窗歌词' : '桌面歌词';
+
+/// Turns the lyrics window over other apps on or off.
+Future<void> toggleMusicDesktopLyrics(
+  WidgetRef ref,
+  AppToastCallback toast,
+) async {
+  final settings = ref.read(musicFloatSettingsProvider);
+  final saved = await ref
+      .read(preferencesControllerProvider.notifier)
+      .setMusicFloatLyrics(settings.copyWith(overApps: !settings.overApps));
+  if (!saved) toast('设置保存失败，请重试');
+}
+
+/// 词, as on desktop music players: turns the lyrics window over other apps
+/// on and off. Absent where there is no such window.
+class MusicDesktopLyricsButton extends ConsumerWidget {
+  const MusicDesktopLyricsButton({super.key, this.glass = false});
+  final bool glass;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!musicFloatWindowAvailable) return const SizedBox.shrink();
+    final on = ref.watch(musicFloatSettingsProvider.select((s) => s.overApps));
+    final canEdit = ref.watch(
+      preferencesControllerProvider.select((s) => s.canEdit),
+    );
+    final tooltip = musicDesktopLyricsName;
+    final icon = Text(
+      '词',
+      style: Theme.of(context).textTheme.titleMedium?.copyWith(height: 1),
+    );
+    final onPressed = canEdit
+        ? () =>
+              unawaited(toggleMusicDesktopLyrics(ref, captureAppToast(context)))
+        : null;
+    return glass
+        ? AppGlassButton.icon(
+            tooltip: tooltip,
+            selected: on,
+            onPressed: onPressed,
+            icon: icon,
+          )
+        : AppButton.icon(
+            tooltip: tooltip,
+            selected: on,
+            onPressed: onPressed,
+            icon: icon,
+          );
+  }
 }

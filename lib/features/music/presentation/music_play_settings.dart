@@ -12,6 +12,7 @@ import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_panel.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../preferences/application/preferences_controller.dart';
+import '../application/music_float_lyrics_window.dart';
 import '../domain/music_track.dart';
 
 /// The play settings the settings page's 电台 group and the player's
@@ -136,16 +137,15 @@ class _MusicLyricSectionsState extends ConsumerState<MusicLyricSections> {
         AppSection(
           header: widget.floatingOnly ? null : '悬浮歌词',
           children: [
-            toggle(
-              '页内悬浮歌词',
-              AppIcons.subtitles,
-              floating.shown,
-              (v) =>
-                  controller.setMusicFloatLyrics(floating.copyWith(shown: v)),
-            ),
-            if (android ||
-                defaultTargetPlatform == TargetPlatform.macOS ||
-                defaultTargetPlatform == TargetPlatform.windows)
+            if (musicFloatBarAvailable)
+              toggle(
+                '页内悬浮歌词',
+                AppIcons.subtitles,
+                floating.shown,
+                (v) =>
+                    controller.setMusicFloatLyrics(floating.copyWith(shown: v)),
+              ),
+            if (musicFloatWindowAvailable)
               toggle(
                 android ? '悬浮窗歌词' : '桌面歌词',
                 AppIcons.material,
@@ -155,13 +155,13 @@ class _MusicLyricSectionsState extends ConsumerState<MusicLyricSections> {
                 ),
               ),
             toggle(
-              '同时显示下一句',
+              '双行显示',
               AppIcons.playNext,
               floating.next,
               (v) => controller.setMusicFloatLyrics(floating.copyWith(next: v)),
             ),
             toggle(
-              '锁定位置',
+              '锁定歌词',
               AppIcons.restricted,
               floating.locked,
               (v) =>
@@ -172,41 +172,62 @@ class _MusicLyricSectionsState extends ConsumerState<MusicLyricSections> {
               floating.size,
               (v) => controller.setMusicFloatLyrics(floating.copyWith(size: v)),
             ),
-            Column(
-              children: [
-                AppRow(
-                  leading: const Icon(AppIcons.material),
-                  title: const Text('背景不透明度'),
-                  value: Text('${(opacity * 100).round()}%'),
-                ),
-                Slider(
-                  value: opacity.clamp(.2, 1.0),
-                  min: .2,
-                  divisions: 16,
-                  semanticFormatterCallback: (v) => '${(v * 100).round()}%',
-                  onChanged: state.canEdit
-                      ? (v) => setState(() => _opacity = v)
-                      : null,
-                  onChangeEnd: (v) async {
-                    await save(
-                      controller.setMusicFloatLyrics(
-                        floating.copyWith(opacity: v),
-                      ),
-                    );
-                    if (mounted) setState(() => _opacity = null);
-                  },
-                ),
-              ],
-            ),
+            if (musicFloatWindowAvailable)
+              _choiceRow<int>(
+                icon: AppIcons.material,
+                title: '歌词颜色',
+                values: [for (var i = 0; i < musicFloatColors.length; i++) i],
+                selected: floating.color,
+                labelOf: (i) => musicFloatColors[i].$1,
+                onSelected: state.canEdit
+                    ? (v) => save(
+                        controller.setMusicFloatLyrics(
+                          floating.copyWith(color: v),
+                        ),
+                      )
+                    : null,
+              ),
+            if (musicFloatBarAvailable)
+              Column(
+                children: [
+                  AppRow(
+                    leading: const Icon(AppIcons.material),
+                    title: const Text('背景不透明度'),
+                    value: Text('${(opacity * 100).round()}%'),
+                  ),
+                  Slider(
+                    value: opacity.clamp(.2, 1.0),
+                    min: .2,
+                    divisions: 16,
+                    semanticFormatterCallback: (v) => '${(v * 100).round()}%',
+                    onChanged: state.canEdit
+                        ? (v) => setState(() => _opacity = v)
+                        : null,
+                    onChangeEnd: (v) async {
+                      await save(
+                        controller.setMusicFloatLyrics(
+                          floating.copyWith(opacity: v),
+                        ),
+                      );
+                      if (mounted) setState(() => _opacity = null);
+                    },
+                  ),
+                ],
+              ),
             AppRow(
               leading: const Icon(AppIcons.refresh),
               title: const Text('重置位置'),
               onTap: state.canEdit
-                  ? () => save(
-                      controller.setMusicFloatLyrics(
-                        floating.copyWith(resetPosition: true),
-                      ),
-                    )
+                  ? () {
+                      unawaited(resetMusicFloatWindow());
+                      unawaited(
+                        save(
+                          controller.setMusicFloatLyrics(
+                            floating.copyWith(resetPosition: true),
+                          ),
+                        ),
+                      );
+                    }
                   : null,
             ),
           ],

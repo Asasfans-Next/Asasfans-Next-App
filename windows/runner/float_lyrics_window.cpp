@@ -1,6 +1,7 @@
 #include "float_lyrics_window.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <memory>
 
@@ -12,9 +13,12 @@ using std::min;
 #include <gdiplus.h>
 #pragma warning(pop)
 
+#include <commctrl.h>
 #include <flutter/standard_method_codec.h>
 #include <flutter_windows.h>
 #include <windowsx.h>
+
+#pragma comment(lib, "comctl32.lib")
 
 namespace {
 using flutter::EncodableMap;
@@ -24,29 +28,85 @@ using namespace Gdiplus;
 constexpr wchar_t kClassName[] = L"AsasfansNextFloatLyrics";
 constexpr wchar_t kKey[] = L"Software\\Asasfans Next";
 constexpr wchar_t kPosition[] = L"FloatLyricsTopLeft";
+constexpr UINT_PTR kPollTimer = 1;
+constexpr UINT kPollInterval = 120;
+
+// Layout in pixels at 96 dpi.
+constexpr int kStrip = 40;  // control bar strip above the rows
+constexpr int kRowGap = 4;
+constexpr int kPadding = 12;  // below the last row
+constexpr float kInset = 24;
+constexpr float kBarWidth = 286;
+constexpr float kDividers[] = {102, 215};
 
 struct Button {
   const char* action;
-  const wchar_t* icon;
-  int x;
+  const wchar_t* icon;  // Segoe MDL2 Assets, or a Segoe UI label
+  const wchar_t* tip;
+  int x;  // from the left end of the bar
 };
 
 constexpr Button kButtons[] = {
-    {"previous", L"\uE892", 5}, {"toggle", L"\uE768", 37},
-    {"next", L"\uE893", 69},    {"smaller", L"A\u2212", 118},
-    {"larger", L"A+", 150},     {"lock", L"\uE72E", 199},
-    {"close", L"\uE711", 231},
+    {"previous", L"\uE892", L"\u4E0A\u4E00\u9996", 0},
+    {"toggle", L"\uE768", L"\u64AD\u653E", 32},
+    {"next", L"\uE893", L"\u4E0B\u4E00\u9996", 64},
+    {"smaller", L"A\u2212", L"\u7F29\u5C0F\u5B57\u53F7", 113},
+    {"larger", L"A+", L"\u653E\u5927\u5B57\u53F7", 145},
+    {"color", L"\uE790", L"\u6B4C\u8BCD\u989C\u8272", 177},
+    {"lock", L"\uE72E", L"\u9501\u5B9A", 226},
+    {"close", L"\uE711", L"\u5173\u95ED", 258},
+    // Shown alone at the top centre while locked.
+    {"unlock", L"\uE785", L"\u89E3\u9501", 0},
 };
-constexpr int kCount = static_cast<int>(std::size(kButtons));
+constexpr int kButtonCount = static_cast<int>(std::size(kButtons));
+// The bar's buttons are the ones before it.
+constexpr int kUnlock = kButtonCount - 1;
 
 bool Enabled(int index, int size) {
   return !(index == 3 && size == 0) && !(index == 4 && size == 3);
+}
+
+int FontPixels(int size) { return 24 + size * 6; }
+
+// round(font * 1.4)
+int RowHeight(int size) { return (FontPixels(size) * 14 + 5) / 10; }
+
+int Height(int rows, int size) {
+  return kStrip + rows * RowHeight(size) + (rows - 1) * kRowGap + kPadding;
+}
+
+RectF ButtonBounds(int index, float width) {
+  if (index == kUnlock) return RectF(width / 2 - 16, 4, 32, 32);
+  return RectF(width / 2 - kBarWidth / 2 +
+                   static_cast<float>(kButtons[index].x),
+               6, 28, 28);
+}
+
+TOOLINFOW Tool(HWND window, int index) {
+  TOOLINFOW tool{};
+  // The runner has no manifest for common controls 6, and version 5 rejects
+  // the full structure.
+  tool.cbSize = static_cast<UINT>(TTTOOLINFOW_V2_SIZE);
+  tool.hwnd = window;
+  tool.uId = static_cast<UINT_PTR>(index);
+  return tool;
 }
 
 template <typename T>
 const T* Field(const EncodableMap& args, const char* key) {
   const auto it = args.find(EncodableValue(key));
   return it == args.end() ? nullptr : std::get_if<T>(&it->second);
+}
+
+// 0xAARRGGBB, which arrives as a 64-bit integer above 0x7FFFFFFF.
+std::optional<uint32_t> Argb(const EncodableMap& args) {
+  if (const auto* wide = Field<int64_t>(args, "color")) {
+    return static_cast<uint32_t>(*wide);
+  }
+  if (const auto* narrow = Field<int32_t>(args, "color")) {
+    return static_cast<uint32_t>(*narrow);
+  }
+  return std::nullopt;
 }
 
 std::wstring Wide(const std::string& text) {
@@ -60,39 +120,64 @@ std::wstring Wide(const std::string& text) {
   return result;
 }
 
-void Backdrop(Graphics& g, const RectF& rect, Color color) {
+float InkWidth(const FontFamily& family, const std::wstring& text,
+               float font) {
   GraphicsPath path;
-  const float right = rect.GetRight() - 32;
-  const float bottom = rect.GetBottom() - 32;
-  path.AddArc(rect.X, rect.Y, 32.f, 32.f, 180.f, 90.f);
-  path.AddArc(right, rect.Y, 32.f, 32.f, 270.f, 90.f);
-  path.AddArc(right, bottom, 32.f, 32.f, 0.f, 90.f);
-  path.AddArc(rect.X, bottom, 32.f, 32.f, 90.f, 90.f);
-  path.CloseFigure();
-  SolidBrush brush(color);
-  g.FillPath(&brush, &path);
+  path.AddString(text.c_str(), -1, &family, FontStyleBold, font, PointF(),
+                 StringFormat::GenericTypographic());
+  RectF bounds;
+  path.GetBounds(&bounds);
+  return bounds.Width;
 }
 
-void DrawLine(Graphics& g, const std::wstring& text, float width, float center,
-              float size, bool main) {
-  Font font(L"Microsoft YaHei UI", size,
-            main ? FontStyleBold : FontStyleRegular, UnitPixel);
-  StringFormat format;
-  format.SetAlignment(StringAlignmentCenter);
-  format.SetLineAlignment(StringAlignmentCenter);
-  format.SetFormatFlags(StringFormatFlagsNoWrap);
-  format.SetTrimming(StringTrimmingEllipsisCharacter);
-  RectF bounds(18, center - size, width - 36, size * 2);
-  SolidBrush shadow(Color(65, 0, 0, 0));
-  for (float x : {-1.f, 1.f}) {
-    for (float y : {0.f, 2.f}) {
-      RectF offset = bounds;
-      offset.Offset(x, y);
-      g.DrawString(text.c_str(), -1, &font, offset, &format, &shadow);
+// Cuts the tail of |text| behind an ellipsis until it is |width| wide.
+std::wstring Fit(const FontFamily& family, const std::wstring& text,
+                 float font, float width) {
+  if (InkWidth(family, text, font) <= width) return text;
+  // |low| characters fit with the ellipsis, |high| do not.
+  size_t low = 0;
+  size_t high = text.size();
+  while (high - low > 1) {
+    const size_t middle = low + (high - low) / 2;
+    if (InkWidth(family, text.substr(0, middle) + L'\u2026', font) <= width) {
+      low = middle;
+    } else {
+      high = middle;
     }
   }
-  SolidBrush ink(Color(static_cast<BYTE>(main ? 255 : 174), 255, 255, 255));
-  g.DrawString(text.c_str(), -1, &font, bounds, &format, &ink);
+  if (low > 0 && IS_HIGH_SURROGATE(text[low - 1])) --low;
+  return text.substr(0, low) + L'\u2026';
+}
+
+// A soft shadow, then the outline, then the fill on top so the glyphs keep
+// their full shape.
+void Outline(Graphics& g, const FontFamily& family, const std::wstring& text,
+             const RectF& box, StringAlignment align, float font,
+             const Color& fill) {
+  if (text.empty()) return;
+  // The visible outline; the pen is twice as wide since the fill covers its
+  // inner half, as on macOS and Android.
+  const float stroke = max(2.f, font / 10);
+  StringFormat format(StringFormat::GenericTypographic());
+  format.SetAlignment(align);
+  format.SetLineAlignment(StringAlignmentCenter);
+  // Laid out as InkWidth measured it.
+  format.SetFormatFlags(format.GetFormatFlags() | StringFormatFlagsNoWrap);
+  format.SetTrimming(StringTrimmingNone);
+  GraphicsPath path;
+  path.AddString(Fit(family, text, font, box.Width - 2 * stroke).c_str(), -1,
+                 &family, FontStyleBold, font, box, &format);
+  Pen shadow(Color(56, 0, 0, 0), 2 * stroke + 2);
+  shadow.SetLineJoin(LineJoinRound);
+  const GraphicsState state = g.Save();
+  g.TranslateTransform(0.f, 1.5f);
+  g.DrawPath(&shadow, &path);
+  g.Restore(state);
+  Pen pen(Color(179, 0, 0, 0), 2 * stroke);
+  pen.SetLineJoin(LineJoinRound);
+  g.DrawPath(&pen, &path);
+  SolidBrush brush(fill);
+  g.FillPath(&brush, &path);
 }
 }  // namespace
 
@@ -115,7 +200,15 @@ FloatLyricsWindow::FloatLyricsWindow(flutter::BinaryMessenger* messenger,
           if (window_) {
             if (GetCapture() == window_) ReleaseCapture();
             EndDrag();
+            SetPolling(false);
+            if (tips_) SendMessageW(tips_, TTM_POP, 0, 0);
             ShowWindow(window_, SW_HIDE);
+          }
+          return result->Success();
+        }
+        if (method == "resetPosition") {
+          if (!ResetPosition(main_window)) {
+            return result->Error("float_lyrics_window");
           }
           return result->Success();
         }
@@ -125,20 +218,28 @@ FloatLyricsWindow::FloatLyricsWindow(flutter::BinaryMessenger* messenger,
         if (!args) return result->Error("invalid_arguments");
         const auto* line = Field<std::string>(*args, "line");
         const auto* next = Field<std::string>(*args, "next");
-        const auto* size = Field<int32_t>(*args, "size");
-        const auto* opacity = Field<double>(*args, "opacity");
+        const auto* first = Field<bool>(*args, "first");
+        const auto* rows = Field<int32_t>(*args, "rows");
+        const auto color = Argb(*args);
         const auto* playing = Field<bool>(*args, "playing");
         const auto* locked = Field<bool>(*args, "locked");
-        if (!line || !size || !opacity || !playing || !locked) {
+        const auto* size = Field<int32_t>(*args, "size");
+        if (!line || !rows || *rows < 1 || *rows > 2 || !color || !playing ||
+            !locked || !size || *size < 0 || *size > 3) {
           return result->Error("invalid_arguments");
         }
+        const bool lock_changed = locked_ != *locked;
         line_ = Wide(*line);
         next_ = next ? Wide(*next) : L"";
+        first_ = first ? std::optional<bool>(*first) : std::nullopt;
+        rows_ = *rows;
+        color_ = *color;
         size_ = *size;
-        opacity_ = *opacity;
         playing_ = *playing;
         locked_ = *locked;
-        if (!Show(main_window)) return result->Error("float_lyrics_window");
+        if (!Show(main_window, lock_changed)) {
+          return result->Error("float_lyrics_window");
+        }
         result->Success();
       });
 }
@@ -146,7 +247,8 @@ FloatLyricsWindow::FloatLyricsWindow(flutter::BinaryMessenger* messenger,
 FloatLyricsWindow::~FloatLyricsWindow() {
   channel_.SetMethodCallHandler(nullptr);
   if (window_) {
-    // Messages sent while it is destroyed go straight to DefWindowProc.
+    // Messages sent while it is destroyed go straight to DefWindowProc. The
+    // tooltip window is owned by it and goes with it.
     HWND window = window_;
     window_ = nullptr;
     DestroyWindow(window);
@@ -157,7 +259,7 @@ FloatLyricsWindow::~FloatLyricsWindow() {
   }
 }
 
-bool FloatLyricsWindow::Show(HWND main_window) {
+bool FloatLyricsWindow::Show(HWND main_window, bool lock_changed) {
   if (!gdiplus_) {
     Gdiplus::GdiplusStartupInput input;
     if (Gdiplus::GdiplusStartup(&gdiplus_, &input, nullptr) != Gdiplus::Ok) {
@@ -188,21 +290,54 @@ bool FloatLyricsWindow::Show(HWND main_window) {
         kClassName, L"", WS_POPUP, origin.x, origin.y, 1, 1, nullptr, nullptr,
         GetModuleHandle(nullptr), this);
     if (!window_) return false;
+
+    // The buttons work without tooltips if the control is missing. Always
+    // shown, as the window is never active.
+    INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_TAB_CLASSES};
+    InitCommonControlsEx(&controls);
+    tips_ = CreateWindowExW(
+        WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr,
+        WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, CW_USEDEFAULT, CW_USEDEFAULT,
+        CW_USEDEFAULT, CW_USEDEFAULT, window_, nullptr,
+        GetModuleHandle(nullptr), nullptr);
+    if (tips_) {
+      for (int i = 0; i < kButtonCount; ++i) {
+        TOOLINFOW tool = Tool(window_, i);
+        tool.uFlags = TTF_SUBCLASS;
+        // LPSTR_TEXTCALLBACKW without its 32-bit cast: text comes from
+        // TTN_GETDISPINFOW.
+        tool.lpszText = reinterpret_cast<LPWSTR>(static_cast<INT_PTR>(-1));
+        SendMessageW(tips_, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
+      }
+    }
   }
 
-  const LONG_PTR style = GetWindowLongPtr(window_, GWL_EXSTYLE);
-  if (locked_ != ((style & WS_EX_TRANSPARENT) != 0)) {
-    SetWindowLongPtr(window_, GWL_EXSTYLE, style ^ WS_EX_TRANSPARENT);
-  }
-  if (locked_ || !IsWindowVisible(window_)) {
+  if (lock_changed || !IsWindowVisible(window_)) {
     hover_ = false;
     hot_ = pressed_ = -1;
     if (GetCapture() == window_) ReleaseCapture();
     EndDrag();
+    if (tips_) SendMessageW(tips_, TTM_POP, 0, 0);
   }
+  UpdateClickThrough();
   if (!Render(center)) return false;
   if (!IsWindowVisible(window_)) ShowWindow(window_, SW_SHOWNOACTIVATE);
+  SetPolling(locked_);
   return true;
+}
+
+bool FloatLyricsWindow::ResetPosition(HWND main_window) {
+  const LSTATUS status =
+      RegDeleteKeyValueW(HKEY_CURRENT_USER, kKey, kPosition);
+  if (status != ERROR_SUCCESS && status != ERROR_FILE_NOT_FOUND) return false;
+  if (!window_) return true;
+  // A drag in progress is dropped without saving where it got to.
+  dragging_ = false;
+  if (GetCapture() == window_) ReleaseCapture();
+  // The default place on the screen with the app's window.
+  RECT frame;
+  GetWindowRect(main_window, &frame);
+  return Render(true, &frame);
 }
 
 bool FloatLyricsWindow::Render(bool center, const RECT* suggested) {
@@ -220,9 +355,10 @@ bool FloatLyricsWindow::Render(bool center, const RECT* suggested) {
   const RECT& area = info.rcWork;
   const int dpi = static_cast<int>(FlutterDesktopGetDpiForMonitor(monitor));
   scale_ = static_cast<float>(dpi) / 96;
-  const int extra = next_.empty() ? 0 : 24 + size_ * 6;
-  SIZE size{min<LONG>(MulDiv(760, dpi, 96), area.right - area.left),
-            MulDiv(108 + extra, dpi, 96)};
+  // 800 wide, or the work area less 32 when that is narrower.
+  SIZE size{min<LONG>(MulDiv(800, dpi, 96),
+                      area.right - area.left - MulDiv(32, dpi, 96)),
+            MulDiv(Height(rows_, size_), dpi, 96)};
   if (center) {
     origin = {area.left + (area.right - area.left - size.cx) / 2,
               area.bottom - size.cy - MulDiv(96, dpi, 96)};
@@ -232,6 +368,7 @@ bool FloatLyricsWindow::Render(bool center, const RECT* suggested) {
     origin.x = std::clamp(origin.x, area.left, area.right - size.cx);
     origin.y = std::clamp(origin.y, area.top, area.bottom - size.cy);
   }
+  const float width = static_cast<float>(size.cx) / scale_;
 
   BITMAPINFO bitmap{};
   bitmap.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -255,7 +392,7 @@ bool FloatLyricsWindow::Render(bool center, const RECT* suggested) {
     Gdiplus::Graphics graphics(&surface);
     graphics.SetPageUnit(Gdiplus::UnitPixel);
     graphics.ScaleTransform(scale_, scale_);
-    Draw(graphics, static_cast<float>(size.cx) / scale_);
+    Draw(graphics, width);
   }
   POINT source{};
   BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
@@ -264,66 +401,123 @@ bool FloatLyricsWindow::Render(bool center, const RECT* suggested) {
   SelectObject(dc, previous);
   DeleteObject(dib);
   DeleteDC(dc);
+  PlaceTips(width);
   return updated != FALSE;
 }
 
 void FloatLyricsWindow::Draw(Gdiplus::Graphics& g, float width) const {
   using namespace Gdiplus;
-  g.Clear(Color(0, 0, 0, 0));
+  // A zero-alpha pixel is click-through even when unlocked, so the idle
+  // window keeps an invisible backing for hover and drag.
+  g.Clear(Color(static_cast<BYTE>(locked_ ? 0 : 1), 0, 0, 0));
   g.SetSmoothingMode(SmoothingModeAntiAlias);
   g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-  const float size = 24.f + static_cast<float>(size_) * 6;
-  // A zero-alpha pixel is click-through even when unlocked.
-  const BYTE alpha =
-      static_cast<BYTE>(max(locked_ ? 0.0 : 1.0, opacity_ * 255 + 0.5));
-  Backdrop(g, RectF(0, 0, width, 108 + (next_.empty() ? 0 : size)),
-           Color(alpha, 18, 18, 18));
-  DrawLine(g, line_, width, 68, size, true);
-  if (!next_.empty()) {
-    DrawLine(g, next_, width, 68 + size * 1.25f, size * 2 / 3, false);
-  }
-  if (!hover_ || locked_) return;
+  const float height = static_cast<float>(Height(rows_, size_));
 
-  const float left = width / 2 - 132;
-  Backdrop(g, RectF(left, 6, 264, 32), Color(97, 0, 0, 0));
-  SolidBrush divider(Color(76, 255, 255, 255));
-  for (float x : {107.f, 188.f}) {
-    g.FillRectangle(&divider, left + x, 14.f, 1.f, 16.f);
-  }
-  Font icons(L"Segoe MDL2 Assets", 16, FontStyleRegular, UnitPixel);
-  Font labels(L"Segoe UI", 13, FontStyleBold, UnitPixel);
-  StringFormat format;
-  format.SetAlignment(StringAlignmentCenter);
-  format.SetLineAlignment(StringAlignmentCenter);
-  format.SetFormatFlags(StringFormatFlagsNoWrap);
-  for (int i = 0; i < kCount; ++i) {
-    const Button& button = kButtons[i];
-    const float x = left + static_cast<float>(button.x);
-    const bool enabled = Enabled(i, size_);
-    if (hot_ == i && enabled) {
-      SolidBrush highlight(Color(41, 255, 255, 255));
-      g.FillEllipse(&highlight, x, 8.f, 28.f, 28.f);
+  if (hover_ && !locked_) {
+    GraphicsPath backdrop;
+    const float right = width - 32;
+    const float bottom = height - 32;
+    backdrop.AddArc(0.f, 0.f, 32.f, 32.f, 180.f, 90.f);
+    backdrop.AddArc(right, 0.f, 32.f, 32.f, 270.f, 90.f);
+    backdrop.AddArc(right, bottom, 32.f, 32.f, 0.f, 90.f);
+    backdrop.AddArc(0.f, bottom, 32.f, 32.f, 90.f, 90.f);
+    backdrop.CloseFigure();
+    SolidBrush dark(Color(115, 0, 0, 0));
+    g.FillPath(&dark, &backdrop);
+    SolidBrush divider(Color(76, 255, 255, 255));
+    for (float x : kDividers) {
+      g.FillRectangle(&divider, width / 2 - kBarWidth / 2 + x, 12.f, 1.f,
+                      16.f);
     }
-    SolidBrush ink(
-        Color(static_cast<BYTE>(enabled ? 255 : 102), 255, 255, 255));
-    const wchar_t* icon = i == 1 && playing_ ? L"\uE769" : button.icon;
-    g.DrawString(icon, -1, i == 3 || i == 4 ? &labels : &icons,
-                 RectF(x, 8, 28, 28), &format, &ink);
+  }
+  if (hover_) {
+    Font icons(L"Segoe MDL2 Assets", 16, FontStyleRegular, UnitPixel);
+    Font labels(L"Segoe UI", 13, FontStyleBold, UnitPixel);
+    StringFormat format;
+    format.SetAlignment(StringAlignmentCenter);
+    format.SetLineAlignment(StringAlignmentCenter);
+    format.SetFormatFlags(StringFormatFlagsNoWrap);
+    SolidBrush highlight(Color(41, 255, 255, 255));
+    if (locked_) {
+      SolidBrush dark(Color(115, 0, 0, 0));
+      g.FillEllipse(&dark, ButtonBounds(kUnlock, width));
+    }
+    const int from = locked_ ? kUnlock : 0;
+    const int to = locked_ ? kButtonCount : kUnlock;
+    for (int i = from; i < to; ++i) {
+      const RectF box = ButtonBounds(i, width);
+      const bool enabled = Enabled(i, size_);
+      if (hot_ == i && enabled) g.FillEllipse(&highlight, box);
+      SolidBrush ink(
+          Color(static_cast<BYTE>(enabled ? 255 : 102), 255, 255, 255));
+      const wchar_t* icon = i == 1 && playing_ ? L"\uE769" : kButtons[i].icon;
+      g.DrawString(icon, -1, i == 3 || i == 4 ? &labels : &icons, box,
+                   &format, &ink);
+    }
+  }
+
+  FontFamily family(L"Microsoft YaHei UI");
+  const float font = static_cast<float>(FontPixels(size_));
+  const float row = static_cast<float>(RowHeight(size_));
+  const float strip = static_cast<float>(kStrip);
+  const float inner = width - kInset * 2;
+  const Color current(static_cast<ARGB>(color_));
+  const Color other(184, 255, 255, 255);
+  if (rows_ == 2 && first_.has_value()) {
+    // Lines take turns between a left-aligned top row and a right-aligned
+    // bottom row.
+    const bool top = *first_;
+    const float upper = strip + row / 2;
+    const float lower = upper + row + static_cast<float>(kRowGap);
+    Outline(g, family, top ? line_ : next_,
+            RectF(kInset, upper - font, inner, font * 2), StringAlignmentNear,
+            font, top ? current : other);
+    Outline(g, family, top ? next_ : line_,
+            RectF(kInset, lower - font, inner, font * 2), StringAlignmentFar,
+            font, top ? other : current);
+  } else {
+    const float middle = (strip + height - static_cast<float>(kPadding)) / 2;
+    Outline(g, family, line_, RectF(kInset, middle - font, inner, font * 2),
+            StringAlignmentCenter, font, current);
+  }
+}
+
+void FloatLyricsWindow::PlaceTips(float width) {
+  static_assert(sizeof(tip_areas_) / sizeof(tip_areas_[0]) ==
+                std::size(kButtons));
+  if (!tips_) return;
+  const auto pixel = [this](float value) {
+    return static_cast<LONG>(std::lround(value * scale_));
+  };
+  for (int i = 0; i < kButtonCount; ++i) {
+    // Only the buttons this lock state can show have an area.
+    RECT area{};
+    if (locked_ == (i == kUnlock)) {
+      const RectF bounds = ButtonBounds(i, width);
+      area = {pixel(bounds.X), pixel(bounds.Y), pixel(bounds.GetRight()),
+              pixel(bounds.GetBottom())};
+    }
+    RECT& placed = tip_areas_[i];
+    if (EqualRect(&area, &placed)) continue;
+    placed = area;
+    TOOLINFOW tool = Tool(window_, i);
+    tool.rect = area;
+    SendMessageW(tips_, TTM_NEWTOOLRECTW, 0, reinterpret_cast<LPARAM>(&tool));
   }
 }
 
 int FloatLyricsWindow::ButtonAt(POINT point) const {
   RECT rect;
   GetClientRect(window_, &rect);
-  const float x =
-      (static_cast<float>(point.x) - static_cast<float>(rect.right) / 2) /
-          scale_ +
-      132;
+  const float width = static_cast<float>(rect.right) / scale_;
+  const float x = static_cast<float>(point.x) / scale_;
   const float y = static_cast<float>(point.y) / scale_;
-  if (y < 8 || y >= 36) return -1;
-  for (int i = 0; i < kCount; ++i) {
-    const float left = static_cast<float>(kButtons[i].x);
-    if (x >= left && x < left + 28) return i;
+  if (locked_) {
+    return ButtonBounds(kUnlock, width).Contains(x, y) ? kUnlock : -1;
+  }
+  for (int i = 0; i < kUnlock; ++i) {
+    if (ButtonBounds(i, width).Contains(x, y)) return i;
   }
   return -1;
 }
@@ -347,6 +541,39 @@ void FloatLyricsWindow::Hover(bool inside, int button) {
   Render();
 }
 
+void FloatLyricsWindow::Poll() {
+  POINT cursor{};
+  RECT frame;
+  GetWindowRect(window_, &frame);
+  const bool inside = GetCursorPos(&cursor) && PtInRect(&frame, cursor);
+  const int hot =
+      inside ? ButtonAt({cursor.x - frame.left, cursor.y - frame.top}) : -1;
+  const bool changed = inside != hover_ || hot != hot_;
+  hover_ = inside;
+  hot_ = hot;
+  UpdateClickThrough();
+  if (changed) Render();
+}
+
+void FloatLyricsWindow::SetPolling(bool on) {
+  if (on == polling_) return;
+  if (on) {
+    polling_ = SetTimer(window_, kPollTimer, kPollInterval, nullptr) != 0;
+  } else {
+    KillTimer(window_, kPollTimer);
+    polling_ = false;
+  }
+}
+
+void FloatLyricsWindow::UpdateClickThrough() {
+  // Locked, the window takes the pointer only over the unlock button.
+  const bool through = locked_ && hot_ != kUnlock;
+  const LONG_PTR style = GetWindowLongPtr(window_, GWL_EXSTYLE);
+  if (through != ((style & WS_EX_TRANSPARENT) != 0)) {
+    SetWindowLongPtr(window_, GWL_EXSTYLE, style ^ WS_EX_TRANSPARENT);
+  }
+}
+
 LRESULT CALLBACK FloatLyricsWindow::WindowProc(HWND window, UINT message,
                                                WPARAM wparam, LPARAM lparam) {
   if (message == WM_NCCREATE) {
@@ -363,10 +590,15 @@ LRESULT CALLBACK FloatLyricsWindow::WindowProc(HWND window, UINT message,
   switch (message) {
     case WM_MOUSEACTIVATE:
       return MA_NOACTIVATE;
-    case WM_NCHITTEST:
+    case WM_NCHITTEST: {
       // The system move loop handles WS_EX_NOACTIVATE windows poorly, so the
       // whole window is client area and drags are done by hand below.
-      return self->locked_ ? HTTRANSPARENT : HTCLIENT;
+      // Locked, only the unlock button takes the pointer.
+      if (!self->locked_) return HTCLIENT;
+      POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+      ScreenToClient(window, &point);
+      return self->ButtonAt(point) == kUnlock ? HTCLIENT : HTTRANSPARENT;
+    }
     case WM_MOUSEMOVE: {
       // A window that is never foreground holds no real capture and can miss
       // the button-up outside itself.
@@ -381,19 +613,40 @@ LRESULT CALLBACK FloatLyricsWindow::WindowProc(HWND window, UINT message,
       }
       TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, window, 0};
       TrackMouseEvent(&track);
-      self->Hover(true,
-                  self->ButtonAt({GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}));
+      if (self->locked_) {
+        self->Poll();
+      } else {
+        self->Hover(true, self->ButtonAt(
+                              {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}));
+      }
       return 0;
     }
     case WM_MOUSELEAVE:
-      if (!self->dragging_) self->Hover(false, -1);
+      if (self->locked_) {
+        self->Poll();
+      } else if (!self->dragging_) {
+        self->Hover(false, -1);
+      }
       return 0;
+    case WM_TIMER:
+      if (wparam == kPollTimer) {
+        if (self->locked_) self->Poll();
+        return 0;
+      }
+      break;
     case WM_LBUTTONDOWN: {
       const POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
-      // Anywhere but a shown control moves the window.
-      self->pressed_ = self->hover_ ? self->ButtonAt(point) : -1;
-      self->dragging_ = self->pressed_ < 0;
-      self->grab_ = point;
+      const int button = self->ButtonAt(point);
+      if (self->locked_) {
+        // Only the unlock button is pressed; the window never moves.
+        self->pressed_ = button;
+        if (button < 0) return 0;
+      } else {
+        // Anywhere but a shown control moves the window.
+        self->pressed_ = self->hover_ ? button : -1;
+        self->dragging_ = self->pressed_ < 0;
+        self->grab_ = point;
+      }
       SetCapture(window);
       return 0;
     }
@@ -402,7 +655,8 @@ LRESULT CALLBACK FloatLyricsWindow::WindowProc(HWND window, UINT message,
       self->pressed_ = -1;
       ReleaseCapture();
       self->EndDrag();
-      if (!self->locked_ && button >= 0 && Enabled(button, self->size_) &&
+      // ButtonAt only finds the controls of the current lock state.
+      if (button >= 0 && Enabled(button, self->size_) &&
           button ==
               self->ButtonAt({GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)})) {
         self->channel_.InvokeMethod("action", std::make_unique<EncodableValue>(
@@ -414,6 +668,19 @@ LRESULT CALLBACK FloatLyricsWindow::WindowProc(HWND window, UINT message,
       self->pressed_ = -1;
       self->EndDrag();
       return 0;
+    case WM_NOTIFY: {
+      auto* tip = reinterpret_cast<NMTTDISPINFOW*>(lparam);
+      if (tip->hdr.hwndFrom == self->tips_ &&
+          tip->hdr.code == TTN_GETDISPINFOW &&
+          tip->hdr.idFrom < std::size(kButtons)) {
+        const int index = static_cast<int>(tip->hdr.idFrom);
+        // The play button's tip follows its icon.
+        tip->lpszText = const_cast<LPWSTR>(
+            index == 1 && self->playing_ ? L"\u6682\u505C"
+                                         : kButtons[index].tip);
+      }
+      return 0;
+    }
     case WM_DPICHANGED:
       self->Render(false, reinterpret_cast<const RECT*>(lparam));
       return 0;

@@ -2,28 +2,41 @@ package com.example.asasfans
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Point
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.text.TextPaint
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams as WindowParams
+import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import io.flutter.plugin.common.BinaryMessenger
-import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+
+private const val PREFERENCES = "float_lyrics"
 
 // The audio service can outlive the activity. Only keep the application context.
 object FloatLyricsBridge {
@@ -50,13 +63,23 @@ object FloatLyricsBridge {
                             result.error("permission", "Overlay permission required", null)
                             return@setMethodCallHandler
                         }
+                        val lyrics = parseLyrics(call.arguments)
+                        if (lyrics == null) {
+                            result.error("invalid_arguments", "Invalid floating lyrics", null)
+                            return@setMethodCallHandler
+                        }
                         val view = window ?: LyricsWindow(context) { channel?.invokeMethod("action", it) }
-                        view.show(call)
+                        view.show(lyrics)
                         window = view
                         result.success(null)
                     }
                     "hide" -> {
                         hide()
+                        result.success(null)
+                    }
+                    "resetPosition" -> {
+                        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().clear().apply()
+                        window?.resetPosition()
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -77,173 +100,372 @@ object FloatLyricsBridge {
     }
 }
 
-private class LyricsWindow(context: Context, val action: (String) -> Unit) : LinearLayout(context) {
+private class Lyrics(
+    val line: String,
+    val next: String?,
+    val first: Boolean?,
+    val rows: Int,
+    val color: Int,
+    val playing: Boolean,
+    val locked: Boolean,
+    val size: Int,
+)
+
+// Integers may arrive as Int or Long; Long.toInt keeps the low 32 bits, which hold the ARGB colour.
+private fun parseLyrics(arguments: Any?): Lyrics? {
+    val map = arguments as? Map<*, *> ?: return null
+    val next = map["next"]
+    val first = map["first"]
+    return Lyrics(
+        line = map["line"] as? String ?: return null,
+        next = if (next == null) null else next as? String ?: return null,
+        first = if (first == null) null else first as? Boolean ?: return null,
+        rows = (map["rows"] as? Number)?.toInt()?.takeIf { it == 1 || it == 2 } ?: return null,
+        color = (map["color"] as? Number)?.toInt() ?: return null,
+        playing = map["playing"] as? Boolean ?: return null,
+        locked = map["locked"] as? Boolean ?: return null,
+        size = (map["size"] as? Number)?.toInt()?.takeIf { it in 0..3 } ?: return null,
+    )
+}
+
+// A 40 dp strip on top is always reserved for the control bar, then the lyric rows, then 12 dp.
+// A tap shows the dark background and the bar; they hide again 3 s after the last touch.
+private class LyricsWindow(context: Context, val action: (String) -> Unit) : FrameLayout(context) {
     private val manager = context.getSystemService(WindowManager::class.java)
-    private val prefs = context.getSharedPreferences("float_lyrics", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private val params = WindowParams(
         0, 0, WindowParams.TYPE_APPLICATION_OVERLAY,
         WindowParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
     ).apply { gravity = Gravity.TOP or Gravity.LEFT }
-    private val backdrop = GradientDrawable()
     private val screen = Point()
+    // Top-left corner: x as a fraction of the free width, so a centred window stays centred, and
+    // y as a fraction of the screen height, so a height change keeps the top edge still. Until the
+    // window is dragged, the default top is kept in pixels until the screen changes.
     private var horizontal = prefs.getFloat("x", .5f)
-    private var vertical = prefs.getFloat("y", .85f)
-    private val line = lyric(Color.WHITE)
-    private val following = lyric(0xccffffff.toInt())
+    private var vertical: Float? = if (prefs.contains("top")) prefs.getFloat("top", 0f) else null
+    private var anchor: Int? = null
+    private var lyrics: Lyrics? = null
+    private var rowHeight = 0
+    private val backdrop = GradientDrawable()
+    // The outline is stroked first and the fill drawn over it, so glyphs keep their full shape.
+    private val outline = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.DEFAULT_BOLD
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        color = 0xb3000000.toInt()
+        setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), 0x66000000)
+    }
+    private val fill = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
     private val controls = LinearLayout(context)
-    private val dismiss = Runnable {
-        controls.visibility = GONE
-        place()
+    private val play = Glyph("play", dp(20).toFloat())
+    private val swatch = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setSize(dp(18), dp(18))
+        setStroke(dp(2), Color.WHITE)
     }
     private val toggle: ImageButton
+    private val smaller: ImageButton
+    private val larger: ImageButton
+    private val dismiss = Runnable { conceal() }
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var startX = 0f
     private var startY = 0f
     private var originX = 0
     private var originY = 0
     private var dragging = false
-    private var textSizeSp = 0f
+    private var pressing = false
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 
-    private fun lyric(color: Int) = TextView(context).apply {
-        gravity = Gravity.CENTER
-        setTextColor(color)
-        setShadowLayer(dp(4).toFloat(), 0f, dp(1).toFloat(), Color.BLACK)
-        setSingleLine()
-        ellipsize = TextUtils.TruncateAt.END
-        includeFontPadding = false
-        addView(this, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-    }
-
     init {
-        orientation = VERTICAL
-        gravity = Gravity.CENTER
+        setWillNotDraw(false)
         background = backdrop
-        backdrop.cornerRadius = dp(18).toFloat()
-        setPadding(dp(8), 0, dp(8), 0)
-        setOnClickListener { reveal() }
+        backdrop.cornerRadius = dp(16).toFloat()
+        backdrop.setColor(Color.TRANSPARENT)
+        // Reached by accessibility services; touches call performClick below.
+        setOnClickListener { if (controls.visibility == VISIBLE) conceal() else reveal() }
         controls.gravity = Gravity.CENTER
         controls.visibility = GONE
-        controls.background = GradientDrawable().apply {
-            cornerRadius = dp(20).toFloat()
-            setColor(0xb0000000.toInt())
-        }
-        addView(controls, LinearLayout.LayoutParams(dp(336), dp(42)))
-        fun icon(key: String, label: String, image: Int) = ImageButton(context).apply {
-            contentDescription = label
-            setImageResource(image)
-            setColorFilter(Color.WHITE)
-            setBackgroundColor(Color.TRANSPARENT)
+        // Touches between the buttons stay on the bar instead of toggling it.
+        controls.isClickable = true
+        addView(controls, FrameLayout.LayoutParams(dp(298), dp(40), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        button("previous", "上一首")
+        toggle = button("toggle", "播放", play)
+        button("next", "下一首")
+        divider()
+        smaller = button("smaller", "缩小字号")
+        larger = button("larger", "放大字号")
+        button("color", "歌词颜色", swatch)
+        divider()
+        button("lock", "锁定")
+        button("close", "关闭")
+    }
+
+    private fun button(key: String, label: String, image: Drawable = Glyph(key, dp(20).toFloat())) =
+        ImageButton(context).apply {
+            setImageDrawable(image)
+            scaleType = ImageView.ScaleType.CENTER
+            background = RippleDrawable(ColorStateList.valueOf(0x33ffffff), null, GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.WHITE)
+            })
             setPadding(0, 0, 0, 0)
-            setOnClickListener { reveal(); action(key) }
-            controls.addView(this, LinearLayout.LayoutParams(0, -1, 1f))
+            describe(label)
+            setOnClickListener { action(key) }
+            controls.addView(this, LinearLayout.LayoutParams(0, dp(34), 1f))
         }
-        icon("previous", "上一首", android.R.drawable.ic_media_previous)
-        toggle = icon("toggle", "播放", android.R.drawable.ic_media_play)
-        icon("next", "下一首", android.R.drawable.ic_media_next)
-        for ((key, label) in listOf("smaller" to "A−", "larger" to "A+")) {
-            controls.addView(TextView(context).apply {
-                text = label
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                setOnClickListener { reveal(); action(key) }
-            }, LinearLayout.LayoutParams(0, -1, 1f))
-        }
-        icon("lock", "锁定", android.R.drawable.ic_lock_lock)
-        icon("close", "关闭", android.R.drawable.ic_menu_close_clear_cancel)
+
+    private fun divider() {
+        controls.addView(
+            View(context).apply { setBackgroundColor(0x40ffffff) },
+            LinearLayout.LayoutParams(dp(1), dp(18)).apply {
+                marginStart = dp(6)
+                marginEnd = dp(6)
+            }
+        )
+    }
+
+    private fun View.describe(label: String) {
+        contentDescription = label
+        if (Build.VERSION.SDK_INT >= 26) tooltipText = label
+    }
+
+    private fun View.allow(on: Boolean) {
+        isEnabled = on
+        alpha = if (on) 1f else .35f
     }
 
     private fun reveal() {
-        if (controls.visibility != VISIBLE) {
-            controls.visibility = VISIBLE
-            place()
-        }
-        removeCallbacks(dismiss)
-        postDelayed(dismiss, 4000)
+        backdrop.setColor(0x73000000)
+        controls.visibility = VISIBLE
+        linger()
     }
 
-    fun show(call: MethodCall) {
-        val size = 24f + 6f * call.argument<Int>("size")!!
-        val locked = call.argument<Boolean>("locked")!!
-        val playing = call.argument<Boolean>("playing")!!
-        val next = call.argument<String>("next")
-        line.text = call.argument<String>("line")
-        following.text = next
-        following.visibility = if (next == null) GONE else VISIBLE
-        toggle.contentDescription = if (playing) "暂停" else "播放"
-        toggle.setImageResource(if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
-        backdrop.setColor(Color.argb((call.argument<Double>("opacity")!! * 255).roundToInt(), 18, 18, 20))
+    private fun conceal() {
+        removeCallbacks(dismiss)
+        backdrop.setColor(Color.TRANSPARENT)
+        controls.visibility = GONE
+    }
+
+    private fun linger() {
+        removeCallbacks(dismiss)
+        if (controls.visibility == VISIBLE) postDelayed(dismiss, 3000)
+    }
+
+    fun show(next: Lyrics) {
+        val previous = lyrics
+        lyrics = next
+        play.kind = if (next.playing) "pause" else "play"
+        toggle.describe(if (next.playing) "暂停" else "播放")
+        smaller.allow(next.size > 0)
+        larger.allow(next.size < 3)
+        swatch.setColor(next.color)
+        if (next.locked) conceal()
+        invalidate()
         // Most updates only replace text, leaving the window layout intact.
-        val flags = WindowParams.FLAG_NOT_FOCUSABLE or (if (locked) WindowParams.FLAG_NOT_TOUCHABLE else 0)
-        if (size == textSizeSp && flags == params.flags) return
-        textSizeSp = size
-        line.textSize = size
-        following.textSize = size * .65f
-        if (locked) {
-            removeCallbacks(dismiss)
-            controls.visibility = GONE
-        }
-        params.flags = flags
-        params.alpha = if (locked) .8f else 1f
+        if (parent != null && previous != null && previous.size == next.size &&
+            previous.rows == next.rows && previous.locked == next.locked) return
+        params.flags = WindowParams.FLAG_NOT_FOCUSABLE or (if (next.locked) WindowParams.FLAG_NOT_TOUCHABLE else 0)
+        // Android 12 and later pass touches through an overlay only up to 80% opacity.
+        params.alpha = if (next.locked) .8f else 1f
         place()
+    }
+
+    fun resetPosition() {
+        horizontal = .5f
+        vertical = null
+        anchor = null
+        if (parent != null) place()
     }
 
     @Suppress("DEPRECATION")
     private fun place() {
+        val shown = lyrics ?: return
         manager.defaultDisplay.getSize(screen)
-        params.width = minOf(dp(760), screen.x - dp(16))
-        controls.layoutParams.width = minOf(dp(336), params.width - dp(16))
-        params.height = minOf(screen.y, maxOf(dp(108), line.lineHeight + following.lineHeight + dp(12)) +
-            if (controls.visibility == VISIBLE) dp(42) else 0)
+        val text = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP, 24f + 6f * shown.size, resources.displayMetrics
+        )
+        outline.textSize = text
+        // The fill covers the inner half of the stroke, so the visible outline is half its width.
+        outline.strokeWidth = 2 * maxOf(dp(2).toFloat(), text / 10f)
+        fill.textSize = text
+        rowHeight = (text * 1.4f).roundToInt()
+        params.width = minOf(dp(800), screen.x - dp(32))
+        params.height = minOf(screen.y, dp(40) + shown.rows * rowHeight + (shown.rows - 1) * dp(4) + dp(12))
+        val bar = minOf(dp(298), params.width - dp(16))
+        if (controls.layoutParams.width != bar) controls.layoutParams = controls.layoutParams.apply { width = bar }
         params.x = ((screen.x - params.width) * horizontal).roundToInt()
-        params.y = ((screen.y - params.height) * vertical).roundToInt()
+        val y = vertical?.let { (it * screen.y).roundToInt() }
+            ?: anchor
+            ?: (screen.y - dp(96) - params.height).also { anchor = it }
+        params.y = y.coerceIn(0, maxOf(0, screen.y - params.height))
         if (parent == null) manager.addView(this, params) else manager.updateViewLayout(this, params)
+        invalidate()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        anchor = null
         place()
     }
 
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val shown = lyrics ?: return
+        val inset = dp(24).toFloat()
+        val room = width - 2 * inset - outline.strokeWidth
+        val rowsTop = dp(40).toFloat()
+        val first = shown.first
+        if (shown.rows == 1 || first == null) {
+            row(canvas, shown.line, shown.color, Paint.Align.CENTER, width / 2f, (rowsTop + height - dp(12)) / 2f, room)
+            return
+        }
+        val upper = rowsTop + rowHeight / 2f
+        val lower = upper + rowHeight + dp(4)
+        val other = shown.next
+        val dim = 0xb8ffffff.toInt()
+        if (first) {
+            row(canvas, shown.line, shown.color, Paint.Align.LEFT, inset, upper, room)
+            if (other != null) row(canvas, other, dim, Paint.Align.RIGHT, width - inset, lower, room)
+        } else {
+            if (other != null) row(canvas, other, dim, Paint.Align.LEFT, inset, upper, room)
+            row(canvas, shown.line, shown.color, Paint.Align.RIGHT, width - inset, lower, room)
+        }
+    }
+
+    private fun row(canvas: Canvas, text: String, color: Int, align: Paint.Align, x: Float, middle: Float, room: Float) {
+        val fitted = TextUtils.ellipsize(text, fill, room, TextUtils.TruncateAt.END).toString()
+        val baseline = middle - (fill.ascent() + fill.descent()) / 2
+        outline.textAlign = align
+        fill.textAlign = align
+        fill.color = color
+        canvas.drawText(fitted, x, baseline, outline)
+        canvas.drawText(fitted, x, baseline, fill)
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            removeCallbacks(dismiss)
+            // A press on the bar belongs to its buttons and never drags the window.
+            pressing = controls.visibility == VISIBLE &&
+                event.x >= controls.left && event.x < controls.right &&
+                event.y >= controls.top && event.y < controls.bottom
+            startX = event.rawX
+            startY = event.rawY
+            originX = params.x
+            originY = params.y
+            dragging = false
+        }
+        if (pressing) {
+            val handled = super.dispatchTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) linger()
+            return handled
+        }
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                startX = event.rawX
-                startY = event.rawY
-                originX = params.x
-                originY = params.y
-                dragging = false
-                removeCallbacks(dismiss)
-            }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.rawX - startX
                 val dy = event.rawY - startY
-                if (!dragging && hypot(dx, dy) > slop) {
-                    dragging = true
-                    val cancel = MotionEvent.obtain(event)
-                    cancel.action = MotionEvent.ACTION_CANCEL
-                    super.dispatchTouchEvent(cancel)
-                    cancel.recycle()
-                }
+                if (!dragging && hypot(dx, dy) > slop) dragging = true
                 if (dragging) {
-                    val w = screen.x - params.width
-                    val h = screen.y - params.height
-                    if (w > 0) horizontal = ((originX + dx) / w).coerceIn(0f, 1f)
-                    if (h > 0) vertical = ((originY + dy) / h).coerceIn(0f, 1f)
+                    val free = screen.x - params.width
+                    if (free > 0) horizontal = ((originX + dx) / free).coerceIn(0f, 1f)
+                    vertical = (originY + dy).coerceIn(0f, maxOf(0, screen.y - params.height).toFloat()) / screen.y
                     place()
                 }
             }
-            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> {
-                if (controls.visibility == VISIBLE) reveal()
-                if (dragging) prefs.edit().putFloat("x", horizontal).putFloat("y", vertical).apply()
+            MotionEvent.ACTION_UP -> if (dragging) {
+                vertical?.let { prefs.edit().putFloat("x", horizontal).putFloat("top", it).apply() }
+                linger()
+            } else {
+                performClick()
             }
+            MotionEvent.ACTION_CANCEL -> linger()
         }
-        return dragging || super.dispatchTouchEvent(event)
+        return true
     }
 
     fun remove() {
         removeCallbacks(dismiss)
         manager.removeView(this)
     }
+}
+
+// Control bar icons on a 24-unit grid, so no drawable resources are needed.
+private class Glyph(kind: String, private val size: Float) : Drawable() {
+    var kind = kind
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidateSelf()
+        }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = 2f
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+        textSize = 17f
+    }
+    private val path = Path()
+
+    override fun draw(canvas: Canvas) {
+        canvas.save()
+        canvas.translate(bounds.exactCenterX() - size / 2, bounds.exactCenterY() - size / 2)
+        canvas.scale(size / 24, size / 24)
+        paint.color = Color.WHITE
+        paint.style = Paint.Style.FILL
+        when (kind) {
+            "previous" -> {
+                canvas.drawRect(6f, 6f, 8f, 18f, paint)
+                triangle(canvas, 18f, 6f, 18f, 18f, 9.5f, 12f)
+            }
+            "next" -> {
+                triangle(canvas, 6f, 6f, 6f, 18f, 14.5f, 12f)
+                canvas.drawRect(16f, 6f, 18f, 18f, paint)
+            }
+            "play" -> triangle(canvas, 8f, 5f, 8f, 19f, 19f, 12f)
+            "pause" -> {
+                canvas.drawRect(6f, 5f, 10f, 19f, paint)
+                canvas.drawRect(14f, 5f, 18f, 19f, paint)
+            }
+            "smaller", "larger" -> {
+                canvas.drawText("A", 9f, 19f, paint)
+                paint.style = Paint.Style.STROKE
+                canvas.drawLine(16f, 9f, 22f, 9f, paint)
+                if (kind == "larger") canvas.drawLine(19f, 6f, 19f, 12f, paint)
+            }
+            "lock" -> {
+                canvas.drawRoundRect(5f, 10f, 19f, 21f, 2f, 2f, paint)
+                paint.style = Paint.Style.STROKE
+                canvas.drawArc(8f, 3f, 16f, 11f, 180f, 180f, false, paint)
+                canvas.drawLine(8f, 7f, 8f, 10f, paint)
+                canvas.drawLine(16f, 7f, 16f, 10f, paint)
+            }
+            "close" -> {
+                paint.style = Paint.Style.STROKE
+                canvas.drawLine(6f, 6f, 18f, 18f, paint)
+                canvas.drawLine(18f, 6f, 6f, 18f, paint)
+            }
+        }
+        canvas.restore()
+    }
+
+    private fun triangle(canvas: Canvas, ax: Float, ay: Float, bx: Float, by: Float, cx: Float, cy: Float) {
+        path.reset()
+        path.moveTo(ax, ay)
+        path.lineTo(bx, by)
+        path.lineTo(cx, cy)
+        path.close()
+        canvas.drawPath(path, paint)
+    }
+
+    override fun getIntrinsicWidth() = size.roundToInt()
+
+    override fun getIntrinsicHeight() = size.roundToInt()
+
+    override fun setAlpha(alpha: Int) = Unit
+
+    override fun setColorFilter(colorFilter: ColorFilter?) = Unit
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
 }

@@ -26,6 +26,7 @@ import '../domain/music_track.dart';
 import 'music_browse_views.dart';
 import 'music_detail_views.dart';
 import 'music_lyrics_view.dart';
+import '../application/music_float_lyrics_window.dart';
 import 'music_play_settings.dart';
 import 'music_player_route.dart';
 import 'music_widgets.dart';
@@ -251,6 +252,10 @@ class _PlayerBar extends ConsumerWidget implements PreferredSizeWidget {
     final repeatedly = track != null && versions > 1;
     void openVersions() =>
         unawaited(showMusicVersions(context, track!.title, versionList));
+    final floatOn = ref.watch(
+      musicFloatSettingsProvider.select((s) => s.overApps),
+    );
+    final toast = captureAppToast(context);
     return SafeArea(
       bottom: false,
       child: Padding(
@@ -268,6 +273,13 @@ class _PlayerBar extends ConsumerWidget implements PreferredSizeWidget {
                 (queue ? 40 : 0) +
                 (moreItems.isNotEmpty || repeatedly ? 40 : 0);
             final compact = constraints.maxWidth < needed;
+            // 词 gets a button of its own on desktop widths and goes into
+            // the menu elsewhere.
+            final wordButton =
+                musicFloatWindowAvailable &&
+                defaultTargetPlatform != TargetPlatform.android &&
+                !compact &&
+                constraints.maxWidth >= AppTokens.compact;
             // Short of room, the versions join the menu instead of taking a
             // button of their own.
             final menu = [
@@ -280,6 +292,16 @@ class _PlayerBar extends ConsumerWidget implements PreferredSizeWidget {
                 if (moreItems.isNotEmpty) const AppMenuDivider(),
               ],
               ...moreItems,
+              if (musicFloatWindowAvailable && !wordButton) ...[
+                if (moreItems.isNotEmpty || (repeatedly && compact))
+                  const AppMenuDivider(),
+                AppMenuItem(
+                  icon: AppIcons.subtitles,
+                  label: '${floatOn ? '关闭' : '打开'}$musicDesktopLyricsName',
+                  onSelected: () =>
+                      unawaited(toggleMusicDesktopLyrics(ref, toast)),
+                ),
+              ],
             ];
             return Row(
               children: [
@@ -301,6 +323,8 @@ class _PlayerBar extends ConsumerWidget implements PreferredSizeWidget {
                   AppGlassGroup(
                     children: [
                       MusicSleepButton(handler: handler, compact: compact),
+                      if (wordButton)
+                        const MusicDesktopLyricsButton(glass: true),
                       if (queue)
                         AppGlassButton.icon(
                           tooltip: '播放队列',
