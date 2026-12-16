@@ -36,14 +36,16 @@ class MusicLyricSettings {
       );
 }
 
-/// Floating lyrics, shown over other apps where the platform allows and
-/// inside the app elsewhere: on or off, with the next line, locked so
-/// clicks pass through, a text size step (0–3), the background's opacity
-/// (0–1), and where the in-app bar sits as fractions of the window (null
-/// for its default place).
+/// Floating lyrics. [shown] is the bar inside wide windows, on by default
+/// as on the web radio; [overApps] is the window over other apps on
+/// macOS, Windows and Android, off by default as on the desktop pet. Both
+/// share the next line, the lock that lets clicks pass through, a text
+/// size step (0–3) and the background's opacity (0–1). [x] and [y] place
+/// the in-app bar as fractions of the window, null for its default place.
 class MusicFloatLyricSettings {
   const MusicFloatLyricSettings({
-    this.shown = false,
+    this.shown = true,
+    this.overApps = false,
     this.next = true,
     this.locked = false,
     this.size = 1,
@@ -52,6 +54,7 @@ class MusicFloatLyricSettings {
     this.y,
   });
   final bool shown;
+  final bool overApps;
   final bool next;
   final bool locked;
   final int size;
@@ -61,6 +64,7 @@ class MusicFloatLyricSettings {
 
   MusicFloatLyricSettings copyWith({
     bool? shown,
+    bool? overApps,
     bool? next,
     bool? locked,
     int? size,
@@ -69,6 +73,7 @@ class MusicFloatLyricSettings {
     bool resetPosition = false,
   }) => MusicFloatLyricSettings(
     shown: shown ?? this.shown,
+    overApps: overApps ?? this.overApps,
     next: next ?? this.next,
     locked: locked ?? this.locked,
     size: size ?? this.size,

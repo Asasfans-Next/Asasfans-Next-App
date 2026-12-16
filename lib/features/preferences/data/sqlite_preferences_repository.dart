@@ -125,6 +125,7 @@ class SqlitePreferencesRepository implements PreferencesRepository {
     }
     return _setAll({
       'music.float.shown': '${value.shown}',
+      'music.float.overApps': '${value.overApps}',
       'music.float.next': '${value.next}',
       'music.float.locked': '${value.locked}',
       'music.float.size': '${value.size}',
@@ -252,7 +253,8 @@ class SqlitePreferencesRepository implements PreferencesRepository {
         showText: flag('music.lyrics.showText', true),
       ),
       musicFloatLyrics: MusicFloatLyricSettings(
-        shown: flag('music.float.shown', false),
+        shown: flag('music.float.shown', true),
+        overApps: flag('music.float.overApps', false),
         next: flag('music.float.next', true),
         locked: flag('music.float.locked', false),
         size: step('music.float.size'),
