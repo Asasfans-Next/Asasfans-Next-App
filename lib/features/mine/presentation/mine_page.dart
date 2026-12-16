@@ -579,6 +579,7 @@ class SettingsPage extends StatelessWidget {
                   ...musicPlaySettingRows(),
                 ],
               ),
+              const MusicLyricSections(),
               const SizedBox(height: AppTokens.sectionGap),
               const AppSection(
                 header: '日历',
