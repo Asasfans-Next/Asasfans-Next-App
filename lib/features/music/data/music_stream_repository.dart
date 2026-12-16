@@ -13,13 +13,82 @@ class MusicSource {
     this.start = Duration.zero,
     this.end,
     this.anchor,
+    this.parts = const [],
   });
+
+  /// A replay of [anchors], one for each video part it crosses, in the
+  /// order they play.
+  factory MusicSource.replay(List<FmReplayAnchor> anchors, AsfmApi api) {
+    final parts = [
+      for (final anchor in anchors)
+        MusicSource(
+          MusicSourceKind.replay,
+          uri: api.biliAudio(anchor.bvid, anchor.page),
+          start: anchor.start,
+          end: anchor.end,
+          anchor: anchor,
+        ),
+    ];
+    final first = parts.first;
+    if (parts.length == 1) return first;
+    return MusicSource(
+      MusicSourceKind.replay,
+      uri: first.uri,
+      start: first.start,
+      end: first.end,
+      anchor: first.anchor,
+      parts: List.unmodifiable(parts),
+    );
+  }
+
   final MusicSourceKind kind;
   final String? neteaseId;
   final Uri? uri;
   final Duration start;
   final Duration? end;
   final FmReplayAnchor? anchor;
+
+  /// The one-part replays a replay crossing video parts plays in turn;
+  /// empty for every other source. The source itself describes the first.
+  final List<MusicSource> parts;
+
+  /// How long the clipped audio plays; null when it runs to the file's end.
+  Duration? get duration {
+    if (parts.isNotEmpty) {
+      return parts.fold<Duration>(Duration.zero, (sum, p) => sum + p.duration!);
+    }
+    return end == null ? null : end! - start;
+  }
+
+  /// The part playing at [position] of the song, and the time within it. A
+  /// boundary belongs to the next part; past the end stays just inside the
+  /// last part, so the seek still lands on audio.
+  ({int index, Duration local}) locate(Duration position) {
+    if (parts.isEmpty) return (index: 0, local: position);
+    var index = 0;
+    var local = position.isNegative ? Duration.zero : position;
+    while (index < parts.length - 1 && local >= parts[index].duration!) {
+      local -= parts[index].duration!;
+      index++;
+    }
+    const margin = Duration(microseconds: 100000);
+    final length = parts[index].duration!;
+    final last = length > margin ? length - margin : Duration.zero;
+    if (index == parts.length - 1 && local > last) local = last;
+    return (index: index, local: local);
+  }
+
+  /// [local], a time within part [index], as a position in the whole song.
+  Duration songPosition(int index, Duration local) {
+    if (parts.isEmpty) return local;
+    var offset = Duration.zero;
+    for (final part in parts.take(index)) {
+      offset += part.duration!;
+    }
+    final length = parts[index].duration!;
+    if (local.isNegative) return offset;
+    return offset + (local > length ? length : local);
+  }
 
   ({String source, Duration start}) get lyricsTiming => (
     source: switch (kind) {
@@ -32,9 +101,10 @@ class MusicSource {
   );
 }
 
-/// A second advancing range means this replay needs a multi-part player.
-/// Other pages covering the same range are alternatives.
-List<FmReplayAnchor> _singleSegments(FmPerformance song) {
+/// The replays of [song], one list of anchors each: one for every video
+/// part the song crosses, in the order they play. Pages covering the same
+/// range of the song are alternatives; the primary one plays.
+List<List<FmReplayAnchor>> _replayGroups(FmPerformance song) {
   const kinds = [
     'official_replay',
     'erchuang_replay',
@@ -43,12 +113,15 @@ List<FmReplayAnchor> _singleSegments(FmPerformance song) {
   ];
   final groups = <(String, String), List<FmReplayAnchor>>{};
   for (final a in song.anchors) {
-    if (!kinds.contains(a.kind) || a.start.isNegative || a.end <= a.start) {
+    if (a.bvid.isEmpty ||
+        !kinds.contains(a.kind) ||
+        a.start.isNegative ||
+        a.end <= a.start) {
       continue;
     }
     (groups[(a.kind, a.bvid)] ??= []).add(a);
   }
-  final result = <FmReplayAnchor>[];
+  final result = <List<FmReplayAnchor>>[];
   for (final group in groups.values) {
     group.sort((a, b) {
       var order = a.seq.compareTo(b.seq);
@@ -56,32 +129,32 @@ List<FmReplayAnchor> _singleSegments(FmPerformance song) {
       if (order == 0) order = a.page.compareTo(b.page);
       return order == 0 ? a.start.compareTo(b.start) : order;
     });
-    final first = group.first;
-    if (group.any(
-      (a) =>
-          a.sourceStart >= first.sourceStart && a.sourceEnd > first.sourceEnd,
-    )) {
-      continue;
+    final ranges = <(Duration, Duration), FmReplayAnchor>{};
+    FmReplayAnchor? previous;
+    for (final anchor in group) {
+      final key = (anchor.sourceStart, anchor.sourceEnd);
+      final existing = ranges[key];
+      if (existing != null) {
+        if (existing.alternate && !anchor.alternate) ranges[key] = anchor;
+      } else if (previous == null ||
+          (anchor.sourceStart >= previous.sourceStart &&
+              anchor.sourceEnd > previous.sourceEnd)) {
+        ranges[key] = anchor;
+        previous = anchor;
+      }
     }
-    result.add(
-      group
-              .where(
-                (a) =>
-                    !a.alternate &&
-                    a.sourceStart == first.sourceStart &&
-                    a.sourceEnd == first.sourceEnd,
-              )
-              .firstOrNull ??
-          first,
-    );
+    result.add(ranges.values.toList());
   }
-  return result..sort((a, b) {
+  return result..sort((left, right) {
+    final a = left.first;
+    final b = right.first;
     final rank = kinds.indexOf(a.kind).compareTo(kinds.indexOf(b.kind));
     if (rank != 0) return rank;
     if (a.seq != b.seq) return a.seq.compareTo(b.seq);
-    return (a.bvid == song.replayBvid ? 0 : 1).compareTo(
+    final match = (a.bvid == song.replayBvid ? 0 : 1).compareTo(
       b.bvid == song.replayBvid ? 0 : 1,
     );
+    return match != 0 ? match : b.confidence.compareTo(a.confidence);
   });
 }
 
@@ -146,14 +219,8 @@ class MusicStreamRepository {
           end: song.biliEnd,
         ),
       if (healthy(8))
-        for (final anchor in _singleSegments(song))
-          MusicSource(
-            MusicSourceKind.replay,
-            uri: _api.biliAudio(anchor.bvid, anchor.page),
-            start: anchor.start,
-            end: anchor.end,
-            anchor: anchor,
-          ),
+        for (final group in _replayGroups(song))
+          MusicSource.replay(group, _api),
     ];
   }
 

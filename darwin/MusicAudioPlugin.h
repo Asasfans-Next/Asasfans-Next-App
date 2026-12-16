@@ -5,6 +5,6 @@
 #import <Flutter/Flutter.h>
 #endif
 
-// Keeps just_audio's playback implementation, adding PCM gain above unity.
+// Keeps just_audio's playback implementation, adding PCM levelling and gain above unity.
 @interface MusicAudioPlugin : NSObject<FlutterPlugin>
 @end

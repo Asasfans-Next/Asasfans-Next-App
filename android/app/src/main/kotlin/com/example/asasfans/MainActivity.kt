@@ -41,6 +41,9 @@ class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         FloatLyricsBridge.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        if (!flutterEngine.plugins.has(MusicLoudnessPlugin::class.java)) {
+            flutterEngine.plugins.add(MusicLoudnessPlugin())
+        }
         returnEntry = ReturnEntryBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         bilibiliApp = BilibiliAppBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         appUpdate = AppUpdateBridge(this, flutterEngine.dartExecutor.binaryMessenger)

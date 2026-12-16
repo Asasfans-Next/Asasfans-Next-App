@@ -73,6 +73,19 @@ class _StreamsFixture extends MusicStreamRepository {
   }
 }
 
+FmReplayAnchor _part(int page, int sourceStart, int length) => FmReplayAnchor(
+  kind: 'official_replay',
+  bvid: 'split',
+  page: page,
+  seq: page,
+  sourceKind: 'netease',
+  sourceStart: Duration(seconds: sourceStart),
+  sourceEnd: Duration(seconds: sourceStart + length),
+  start: Duration(seconds: page * 50),
+  end: Duration(seconds: page * 50 + length),
+  alternate: false,
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -107,21 +120,28 @@ void main() {
         _ => null,
       },
     );
-    Future<void> emit(int state) async {
+    Future<void> emit(int state, {int index = 0, int us = 0}) async {
       await messenger.handlePlatformMessage(
         events,
         const StandardMethodCodec().encodeSuccessEnvelope({
           'processingState': state,
-          'updatePosition': 0,
+          'updatePosition': us,
           'updateTime': DateTime.now().millisecondsSinceEpoch,
           'bufferedPosition': 0,
           'duration': 180000000,
-          'currentIndex': 0,
+          'currentIndex': index,
         }),
         (_) {},
       );
     }
 
+    final effects = <Map<Object?, Object?>>[];
+    final seeks = <Map<Object?, Object?>>[];
+    final volumes = <double>[];
+    mock('asasfans.next/music_loudness', (call) async {
+      effects.add(call.arguments as Map<Object?, Object?>);
+      return null;
+    });
     mock('com.ryanheise.audio_session', (_) async => null);
     mock('com.ryanheise.audio_service.client.methods', (_) async => null);
     mock('com.ryanheise.audio_service.handler.methods', (_) async => null);
@@ -132,9 +152,19 @@ void main() {
         mock(events, (_) async => null);
         mock('com.ryanheise.just_audio.data.$id', (_) async => null);
         mock('com.ryanheise.just_audio.methods.$id', (call) async {
-          if (call.method == 'seek' &&
-              (call.arguments as Map)['position'] == 0) {
-            await emit(3);
+          if (call.method == 'setVolume') {
+            volumes.add(
+              (call.arguments as Map<Object?, Object?>)['volume'] as double,
+            );
+          }
+          if (call.method == 'seek') {
+            final args = call.arguments as Map<Object?, Object?>;
+            seeks.add(args);
+            await emit(
+              3,
+              index: args['index'] as int? ?? 0,
+              us: args['position'] as int,
+            );
           }
           if (call.method == 'load') {
             loads.add(call.arguments as Map<Object?, Object?>);
@@ -142,7 +172,11 @@ void main() {
               failNext = false;
               throw PlatformException(code: '1', message: 'unavailable');
             }
-            await emit(3); // ready
+            await emit(
+              3,
+              index: loads.last['initialIndex'] as int? ?? 0,
+              us: loads.last['initialPosition'] as int? ?? 0,
+            );
             return {'duration': 180000000};
           }
           return <String, Object?>{};
@@ -152,10 +186,12 @@ void main() {
     });
     final streams = _StreamsFixture();
     final saved = <String, MusicDownload>{};
+    final heard = <String>[];
     late final MusicAudioHandler handler;
     handler = MusicAudioHandler(
       streams,
       offline: (id) => saved[id],
+      onListened: heard.add,
       onPlayModeRequest: (mode) async => handler.setPlayMode(mode),
     );
     final songs = List.generate(
@@ -330,6 +366,63 @@ void main() {
     expect(handler.source, MusicSourceKind.studio);
     expect(handler.playing, isFalse);
     expect(loads.last['initialPosition'], 9000000);
+    if (Platform.isMacOS) expect(effects.last['range'], 4);
+
+    final replay = MusicSource.replay([
+      _part(1, 3, 7),
+      _part(2, 15, 18),
+    ], AsfmApi(streams.dio));
+    streams.choices = [replay, ...streams.choices!];
+    heard.clear();
+    await handler.playPerformance(
+      songs.first,
+      source: MusicSourceKind.replay,
+      at: const Duration(seconds: 12),
+    );
+    expect(handler.replayParts, replay.parts);
+    expect(handler.duration, const Duration(seconds: 25));
+    expect(handler.mediaItem.value!.duration, handler.duration);
+    expect(loads.last['initialIndex'], 1);
+    expect(loads.last['initialPosition'], 5000000);
+    final children =
+        (loads.last['audioSource'] as Map<Object?, Object?>)['children']
+            as List;
+    expect(children.map((item) => (item as Map<Object?, Object?>)['start']), [
+      50000000,
+      100000000,
+    ]);
+    await handler.pause();
+    await handler.seek(const Duration(seconds: 7));
+    expect(seeks.last['index'], 1);
+    expect(seeks.last['position'], 0);
+    expect(handler.positionListenable.value, const Duration(seconds: 7));
+    await handler.seek(Duration.zero);
+    expect(seeks.last['index'], 0);
+    expect(handler.position, Duration.zero);
+    if (Platform.isMacOS) expect(effects.last['range'], 10);
+    await handler.setLoudnessEnabled(false);
+    if (Platform.isMacOS) expect(effects.last['range'], 0);
+    await handler.setMuted(true);
+    expect(volumes.last, 0);
+    await handler.setLoudnessEnabled(true);
+    expect(volumes.last, 0);
+    await handler.setMuted(false);
+    expect(volumes.last, 1);
+    await handler.play();
+    await emit(3, us: 6000000);
+    await Future<void>.delayed(Duration.zero);
+    await emit(3, index: 1, us: 1000000);
+    await Future<void>.delayed(Duration.zero);
+    expect(handler.position.inSeconds, 8);
+    expect(handler.playbackState.value.updatePosition.inSeconds, 8);
+    expect(heard, isEmpty);
+    await emit(3, index: 1, us: 4000000);
+    await Future<void>.delayed(Duration.zero);
+    expect(heard, [songs.first.id]);
+    await handler.pause();
+    await handler.useSource(MusicSourceKind.netease);
+    expect((loads.last['initialPosition'] as int) ~/ 1000000, 11);
+    expect(heard, [songs.first.id]);
     for (final song in songs) {
       saved[song.id] = MusicDownload(
         track: song,
@@ -468,8 +561,34 @@ void main() {
     },
   );
 
+  test('a replay across video parts plays as one song', () {
+    final dio = Dio();
+    addTearDown(dio.close);
+    final replay = MusicSource.replay([
+      _part(1, 3, 7),
+      _part(2, 15, 18),
+      _part(3, 32, 5),
+    ], AsfmApi(dio));
+    Duration sec(int value) => Duration(seconds: value);
+    expect(replay.duration, sec(30));
+    expect(replay.lyricsTiming, (source: 'netease', start: sec(3)));
+    expect(replay.locate(sec(-1)), (index: 0, local: Duration.zero));
+    expect(replay.locate(sec(7)), (index: 1, local: Duration.zero));
+    expect(replay.locate(sec(8)), (index: 1, local: sec(1)));
+    expect(replay.locate(sec(60)), (
+      index: 2,
+      local: const Duration(milliseconds: 4900),
+    ));
+    expect(replay.songPosition(1, -sec(1)), sec(7));
+    expect(replay.songPosition(1, sec(19)), sec(25));
+    expect(replay.songPosition(2, sec(3)), sec(28));
+    final single = MusicSource.replay([_part(1, 3, 7)], AsfmApi(dio));
+    expect(single.parts, isEmpty);
+    expect(single.locate(sec(60)), (index: 0, local: sec(60)));
+  });
+
   test(
-    'radio sources use healthy audio and single-range replay groups',
+    'radio sources group advancing replay ranges and prefer primary pages',
     () async {
       Map<String, Object?> anchor(
         String kind,
@@ -503,7 +622,12 @@ void main() {
               'replayAnchors': [
                 anchor('fan_archive_replay', 'fan'),
                 anchor('official_replay', 'split'),
+                anchor('official_replay', 'split', start: 63, page: 3),
                 anchor('official_replay', 'split', start: 63),
+                {
+                  ...anchor('official_replay', 'split', start: 65),
+                  'sourceEndMs': 100000,
+                },
                 anchor('erchuang_replay', 'single'),
                 anchor('erchuang_replay', 'single', page: 2),
               ],
@@ -526,9 +650,15 @@ void main() {
       expect(choices.map((s) => s.kind), [
         ...MusicSourceKind.values,
         MusicSourceKind.replay,
+        MusicSourceKind.replay,
       ]);
       expect(choices[2].uri, api.biliAudio('clip', 3));
-      expect(choices[3].uri, api.biliAudio('single', 2));
+      expect(choices[3].parts.map((part) => part.uri), [
+        api.biliAudio('split', 1),
+        api.biliAudio('split', 3),
+      ]);
+      expect(choices[3].duration, const Duration(minutes: 2));
+      expect(choices[4].uri, api.biliAudio('single', 2));
       expect(choices[3].lyricsTiming, (
         source: 'netease',
         start: const Duration(seconds: 3),

@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart' as audio;
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 
@@ -67,7 +68,21 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   MusicTrack? get current =>
       _index >= 0 && _index < _tracks.length ? _tracks[_index] : null;
   bool get playing => _engine?.playing ?? false;
-  Duration get position => _resumeAt ?? _engine?.position ?? Duration.zero;
+
+  /// Where the song is. A replay crossing video parts counts as one song.
+  Duration get position =>
+      _resumeAt ??
+      _seekingTo ??
+      _songPosition(_engine?.position ?? Duration.zero);
+
+  /// Where a load or a seek across parts is headed, until the player
+  /// reports from there.
+  Duration? _seekingTo;
+
+  Duration _songPosition(Duration local) {
+    final index = _engine?.playbackEvent.currentIndex ?? 0;
+    return _active?.songPosition(index, local) ?? local;
+  }
 
   /// [position] for what draws it. It moves several times a second, so it
   /// stays out of this object's own notifications.
@@ -96,6 +111,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
 
   void _resetSource() {
     _active = null;
+    _seekingTo = null;
     _sources = const [];
   }
 
@@ -112,6 +128,14 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   /// ask for and how far into that audio the song starts. Null when no
   /// song is open.
   ({String source, Duration start})? get lyricsTiming => _active?.lyricsTiming;
+
+  /// For a replay crossing video parts, the parts in the order they play:
+  /// each maps lyrics times into its stretch of the song, as [lyricsTiming]
+  /// does for the first. Null for every other source.
+  List<MusicSource>? get replayParts => switch (_active?.parts) {
+    final parts? when parts.isNotEmpty => parts,
+    _ => null,
+  };
 
   /// When the sleep timer pauses playback, or, with [sleepAfterSong], the
   /// end of the current song. For this run only.
@@ -141,8 +165,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   }
 
   Duration get duration {
-    final clip = _active;
-    if (clip != null && clip.end != null) return clip.end! - clip.start;
+    if (_active?.duration case final length?) return length;
     final length = current?.duration ?? Duration.zero;
     return length > Duration.zero ? length : _engine?.duration ?? Duration.zero;
   }
@@ -153,6 +176,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   bool _retried = false;
   bool _loudness = true;
   double _gain = 0;
+  static const _levelling = MethodChannel('asasfans.next/music_loudness');
   double _volume = .6;
   int _generation = 0;
   bool _disposed = false;
@@ -218,34 +242,47 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         _engine = audio.AudioPlayer(
           audioPipeline: audio.AudioPipeline(androidAudioEffects: [?_enhancer]),
         );
+        if (Platform.isAndroid) {
+          // Levelling attaches to the player's audio session.
+          _subscriptions.add(
+            _player.androidAudioSessionIdStream.listen((_) {
+              if (!_loading) unawaited(_applyLoudness());
+            }),
+          );
+        }
         _subscriptions.add(
           _player.playbackEventStream.listen((_) => _publish()),
         );
         _subscriptions.add(
           _player.playingStream.listen((playing) {
             final song = current;
-            if (song != null && !_loading && _resumeAt == null) {
+            if (song != null &&
+                !_loading &&
+                _resumeAt == null &&
+                _seekingTo == null) {
               if (!playing) {
-                _heard(song, _tally.pause(song.id, _player.position));
+                _heard(song, _tally.pause(song.id, position));
               } else if (_player.processingState ==
                   audio.ProcessingState.ready) {
                 // Where playing starts counts from, not the next tick.
-                _heard(song, _tally.progress(song.id, _player.position));
+                _heard(song, _tally.progress(song.id, position));
               }
             }
             _publish();
           }),
         );
         _subscriptions.add(
-          _player.positionStream.listen((position) {
-            _position.value = this.position;
+          _player.positionStream.listen((_) {
+            final at = position;
+            _position.value = at;
             final song = current;
             if (song != null &&
                 !_loading &&
                 _resumeAt == null &&
+                _seekingTo == null &&
                 _player.playing &&
                 _player.processingState == audio.ProcessingState.ready) {
-              _heard(song, _tally.progress(song.id, position));
+              _heard(song, _tally.progress(song.id, at));
             }
           }),
         );
@@ -452,6 +489,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     _holdPlay = false;
     _loadPlays = resume;
     _resetSource();
+    _seekingTo = at;
     _tally.jump();
     _loading = true;
     mediaItem.add(_media(song));
@@ -465,10 +503,11 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     );
     if (outcome == null || generation != _generation) return;
     _loading = false;
+    _seekingTo = null;
     if (outcome == _Open.playing) {
       mediaItem.add(_media(song).copyWith(duration: duration));
       _holdPlay = false;
-      _heard(song, _tally.progress(song.id, _player.position));
+      _heard(song, _tally.progress(song.id, position));
     } else {
       failure = _initFailed
           ? '播放器初始化失败'
@@ -502,19 +541,37 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     if (stale()) return null;
 
     Future<bool> open(Uri uri, double gain, MusicSource choice) async {
-      final child = audio.AudioSource.uri(uri);
-      final source = choice.start > Duration.zero || choice.end != null
+      audio.AudioSource clip(Uri uri, MusicSource part) =>
+          part.start > Duration.zero || part.end != null
           ? audio.ClippingAudioSource(
-              child: child,
-              start: choice.start,
-              end: choice.end,
+              child: audio.AudioSource.uri(uri),
+              start: part.start,
+              end: part.end,
             )
-          : child;
+          : audio.AudioSource.uri(uri);
+      // A replay crossing video parts plays them in turn.
+      final parts = choice.parts.isEmpty ? [choice] : choice.parts;
+      final target = choice.locate(at);
       try {
-        await _player.setAudioSource(source, initialPosition: at);
+        // just_audio_media_kit seeks to the clip start plus the position, but
+        // opens a clip at the position alone.
+        final seekAfterLoad =
+            Platform.isWindows && parts[target.index].start > Duration.zero;
+        await _player.setAudioSources(
+          [
+            for (final part in parts)
+              clip(choice.parts.isEmpty ? uri : part.uri!, part),
+          ],
+          initialIndex: target.index,
+          initialPosition: seekAfterLoad ? null : target.local,
+        );
         if (stale()) return false;
+        if (seekAfterLoad && target.local > Duration.zero) {
+          await _player.seek(target.local);
+          if (stale()) return false;
+        }
         _gain = gain;
-        await _applyLoudness();
+        await _applyLoudness(choice);
         if (stale()) return false;
         _active = choice;
         if (resume && !_holdPlay) {
@@ -617,15 +674,10 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         await _engine?.stop();
       } else {
         _retried = true;
-        final position = _player.position;
+        final at = position;
         final resume = _player.playing;
         if (_active?.neteaseId case final key?) _streams.invalidate(key);
-        await _load(
-          at: position,
-          retry: true,
-          resume: resume,
-          preferred: source,
-        );
+        await _load(at: at, retry: true, resume: resume, preferred: source);
       }
     } finally {
       _recovering = false;
@@ -647,8 +699,8 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       song,
       _tally.finish(
         song.id,
-        _player.position,
-        _player.duration ?? song.duration,
+        position,
+        _active?.duration ?? _player.duration ?? song.duration,
       ),
     );
     final repeat = playMode == MusicPlayMode.one || _tracks.length == 1;
@@ -693,12 +745,29 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     await _applyLoudness();
   }
 
-  Future<void> _applyLoudness() async {
-    if (_engine == null) return;
+  /// [_open] calls this with the source it opens, before it is [_active].
+  Future<void> _applyLoudness([MusicSource? opening]) async {
+    final choice = opening ?? _active;
+    if (_engine == null || choice == null) return;
+    // As the radio's web player levels: toward its target within 4 dB of
+    // NetEase's own gain, and within 10 dB for the rest.
+    final range = !_loudness
+        ? 0
+        : choice.kind == MusicSourceKind.netease ||
+              choice.kind == MusicSourceKind.studio
+        ? 4
+        : 10;
     final gain = _loudness ? _gain : 0.0;
     final volume = _muted ? 0.0 : _volume;
+    final level = musicVolume(gain, volume: volume);
     if (_enhancer != null) {
-      final level = musicVolume(gain, volume: volume);
+      if (await _levelAndroid(range, gain, volume)) {
+        // The levelling applies the gain and any volume above 60%, and then
+        // the track volume.
+        await _enhancer!.setEnabled(false);
+        await _player.setVolume(math.min(1, volume / .6));
+        return;
+      }
       // ExoPlayer's volume stops at 1. Positive gain goes through its DSP.
       await _player.setVolume(level.clamp(0.0, 1.0));
       await _enhancer!.setEnabled(level > 1);
@@ -706,7 +775,32 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         await _enhancer!.setTargetGain(20 * math.log(level) / math.ln10);
       }
     } else {
-      await _player.setVolume(musicVolume(gain, volume: volume));
+      if (Platform.isIOS || Platform.isMacOS) {
+        // The tap measures before any gain, so it is told the gain.
+        await _levelling.invokeMethod<void>('configure', {
+          'gain': gain,
+          'range': range,
+        });
+      }
+      await _player.setVolume(level);
+    }
+  }
+
+  /// Whether Android levels the player's session. It does not with [range]
+  /// 0, below API 28, or on a device without the effect.
+  Future<bool> _levelAndroid(int range, double gain, double volume) async {
+    try {
+      return await _levelling.invokeMethod<bool>('configure', {
+            'session': _player.androidAudioSessionId ?? 0,
+            'range': range,
+            'gain': gain,
+            'boost': math.max(0.0, 20 * math.log(volume / .6) / math.ln10),
+          }) ??
+          false;
+    } on MissingPluginException {
+      // A media button can start the radio before the app's window, which
+      // registers the levelling, has opened.
+      return false;
     }
   }
 
@@ -722,7 +816,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       return;
     }
     if (_player.processingState == audio.ProcessingState.completed) {
-      await _player.seek(Duration.zero);
+      await seek(Duration.zero);
     }
     unawaited(
       _player.play().catchError((Object _) {
@@ -744,7 +838,25 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       _publish();
       return;
     }
-    await _engine?.seek(position);
+    final active = _active;
+    if (active == null || active.parts.isEmpty) {
+      await _engine?.seek(position);
+      return;
+    }
+    final target = active.locate(position);
+    // just_audio reports the new time within the old part until the player
+    // has moved to the new one.
+    final at = active.songPosition(target.index, target.local);
+    _seekingTo = at;
+    _publish();
+    try {
+      await _player.seek(target.local, index: target.index);
+    } finally {
+      if (_active == active && _seekingTo == at) {
+        _seekingTo = null;
+        _publish();
+      }
+    }
   }
 
   @override
@@ -867,7 +979,9 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
               },
         playing: playing,
         updatePosition: position,
-        bufferedPosition: _engine?.bufferedPosition ?? Duration.zero,
+        bufferedPosition: _songPosition(
+          _engine?.bufferedPosition ?? Duration.zero,
+        ),
         repeatMode: playMode == MusicPlayMode.one
             ? AudioServiceRepeatMode.one
             : AudioServiceRepeatMode.none,
@@ -894,6 +1008,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     duration,
     source,
     lyricsTiming,
+    replayParts,
     playMode,
     listEnd,
     failure,
@@ -919,6 +1034,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
     }
+    if (_enhancer != null) unawaited(_levelAndroid(0, 0, 0));
     unawaited(_engine?.dispose());
     _position.dispose();
     super.dispose();
