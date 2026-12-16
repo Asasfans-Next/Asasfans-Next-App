@@ -17,6 +17,14 @@ import '../application/music_recent.dart';
 import '../data/asfm_api.dart';
 import 'music_browse_views.dart';
 import 'music_cards.dart';
+import 'music_cover.dart';
+
+final _latestFavorite = FutureProvider.autoDispose((ref) async {
+  final repository = ref.watch(libraryRepositoryProvider);
+  final ids = await ref.watch(musicFavoriteIdsProvider.future);
+  if (ids.isEmpty) return null;
+  return (await repository.musicFavorites(limit: 1)).firstOrNull;
+});
 
 /// 歌单: the places songs are kept for the listener, then the radio's
 /// playlists.
@@ -33,20 +41,25 @@ class MusicPlaylistsView extends ConsumerWidget {
     );
     final recent = ref.watch(musicRecentProvider);
     final recentItems = recent?.items;
+    final favorite = ref.watch(_latestFavorite).valueOrNull;
+    final recentId = recentItems?.firstOrNull?.id;
     final entries = [
       (
-        AppIcons.favoriteOn,
+        favorite == null
+            ? const ToneBadge(icon: AppIcons.favoriteOn, member: '嘉然', size: 36)
+            : MusicCover.fromTrack(favorite, size: 44),
         '我的收藏',
         kept.hasError
             ? '读取失败'
             : kept.valueOrNull == null
             ? '正在读取'
             : '${kept.requireValue.length} 首',
-        '嘉然',
         '/music/favorites',
       ),
       (
-        AppIcons.history,
+        recentId == null
+            ? const ToneBadge(icon: AppIcons.history, member: '乃琳', size: 36)
+            : MusicCover(trackId: recentId, members: const [], size: 44),
         '最近播放',
         !signedIn
             ? '登录后记录'
@@ -57,18 +70,16 @@ class MusicPlaylistsView extends ConsumerWidget {
             : recent.status == MusicRecentStatus.error
             ? '读取失败'
             : '正在读取',
-        '乃琳',
         '/music/recent',
       ),
       (
-        AppIcons.downloaded,
+        const ToneBadge(icon: AppIcons.downloaded, member: '贝拉', size: 36),
         '已下载',
         downloads.failed
             ? '读取失败'
             : downloads.loaded
             ? '${downloads.items.length} 首'
             : '正在读取',
-        '贝拉',
         '/music/downloads',
       ),
     ];
@@ -107,20 +118,20 @@ class MusicPlaylistsView extends ConsumerWidget {
   }
 }
 
-/// The listener's own places as cards: a tinted badge, the name and how
+/// The listener's own places as cards: cover, the name and how
 /// many. Side by side while they fit, one under another when they do not.
 class _EntryCards extends StatelessWidget {
   const _EntryCards({required this.entries});
 
-  /// Icon, name, detail, badge tone, route.
-  final List<(IconData, String, String, String, String)> entries;
+  /// Artwork, name, detail, route.
+  final List<(Widget, String, String, String)> entries;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scale = MediaQuery.textScalerOf(context).scale(1);
-    Widget tile((IconData, String, String, String, String) entry) {
-      final (icon, name, detail, tone, path) = entry;
+    Widget tile((Widget, String, String, String) entry) {
+      final (leading, name, detail, path) = entry;
       return AppCard(
         padding: EdgeInsets.zero,
         child: AppPressable(
@@ -130,7 +141,7 @@ class _EntryCards extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
             child: Row(
               children: [
-                ToneBadge(icon: icon, member: tone, size: 36),
+                leading,
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

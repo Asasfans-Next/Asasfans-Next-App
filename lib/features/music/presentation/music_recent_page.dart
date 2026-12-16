@@ -12,7 +12,6 @@ import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/app_toast.dart';
-import '../../../shared/widgets/member_tone.dart';
 import '../../account/application/main_account_providers.dart';
 import '../application/music_browse.dart';
 import '../application/music_providers.dart';
@@ -21,6 +20,7 @@ import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
 import 'music_browse_views.dart';
 import 'music_cards.dart';
+import 'music_cover.dart';
 import 'music_detail_views.dart';
 import 'music_song_tile.dart';
 
@@ -239,10 +239,9 @@ class _RecentList extends ConsumerWidget {
                     children: [
                       musicHeading(
                         context,
-                        const ToneBadge(
-                          icon: AppIcons.history,
-                          member: '乃琳',
-                          size: 56,
+                        (size) => MusicCover.fromTrack(
+                          tracks.firstOrNull,
+                          size: size,
                         ),
                         '最近播放',
                         [if (state.hasValue) '${rows.length} 首'],

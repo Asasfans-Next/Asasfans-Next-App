@@ -22,6 +22,8 @@ class _Queue extends MusicAudioHandler {
     int start = 0,
     bool shuffle = false,
     bool fromReplay = false,
+    Duration at = Duration.zero,
+    MusicSourceKind? source,
   }) async {
     requested = values;
     if (fromReplay) replayStart = start;

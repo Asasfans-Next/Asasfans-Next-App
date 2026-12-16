@@ -13,6 +13,7 @@ import '../../../shared/widgets/media_image_policy.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../application/music_browse.dart';
 import '../data/asfm_api.dart';
+import '../domain/music_track.dart';
 
 /// A song's cover: its real cover or replay still cropped square from the
 /// centre when available, with the generated cover as placeholder and
@@ -33,6 +34,15 @@ class MusicCover extends StatelessWidget {
     this.frame,
     this.trackId,
   });
+
+  factory MusicCover.fromTrack(MusicTrack? track, {required double size}) =>
+      MusicCover(
+        members: track?.members ?? const [],
+        size: size,
+        cover: track?.cover,
+        frame: track?.frame,
+        trackId: track?.id,
+      );
 
   final List<String> members;
   final double size;
@@ -198,13 +208,17 @@ class _LookupMusicCover extends ConsumerWidget {
     final resolved = ref.watch(
       musicCurrentProvider(trackId).select(
         (value) => switch (value.valueOrNull) {
-          final song? => (cover: song.cover, frame: song.frame),
+          final song? => (
+            cover: song.cover,
+            frame: song.frame,
+            members: song.members,
+          ),
           null => null,
         },
       ),
     );
     return MusicCover(
-      members: members,
+      members: resolved?.members ?? members,
       size: size,
       radius: radius,
       glyph: glyph,

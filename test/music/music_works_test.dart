@@ -69,6 +69,19 @@ Future<void> _open(WidgetTester tester, {bool dated = true}) async {
 }
 
 void main() {
+  test('Original works show the recording type only in the versions list', () {
+    expect(musicTrackTag('original_recording', original: true), '原创');
+    expect(
+      musicTrackTag('original_recording', original: true, versionOnly: true),
+      '录音室',
+    );
+    expect(
+      musicTrackTag('live_clip', original: true, versionOnly: true),
+      isEmpty,
+    );
+    expect(musicTrackTag('official_cover', original: false), '官方翻唱');
+    expect(musicTrackTag('official_mv', original: false), 'MV');
+  });
   testWidgets('member selection clears an incompatible version type', (
     tester,
   ) async {

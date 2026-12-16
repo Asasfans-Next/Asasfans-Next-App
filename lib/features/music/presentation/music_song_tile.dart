@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -236,11 +237,33 @@ Future<void> _keepWithUndo(
   );
 }
 
-/// Version tag shown on a song row when it is not a plain live performance.
-String _specialVersionLabel(MusicTrack track) => switch (track.versionType) {
-  'live_clip' || 'live_replay' || null || '' => '',
-  _ => track.versionLabel,
+Future<void> copyMusicLink(Uri link, AppToastCallback toast) async {
+  await Clipboard.setData(ClipboardData(text: link.toString()));
+  toast('已复制链接');
+}
+
+const musicVersionTypes = {
+  'live_clip': ('直播切片', AppIcons.play),
+  'studio_remix': ('录音室精修', AppIcons.vocalStudio),
+  'official_cover': ('官方翻唱投稿', AppIcons.music),
+  'official_mv': ('官方 MV', AppIcons.video),
+  'live_replay': ('录播中截取', AppIcons.recordings),
+  'original_recording': ('原创曲录音', AppIcons.followOn),
 };
+
+String musicTrackTag(
+  String? type, {
+  required bool original,
+  bool versionOnly = false,
+}) {
+  if (original && !versionOnly) return '原创';
+  return switch (type) {
+    'studio_remix' || 'original_recording' => '录音室',
+    'official_cover' => '官方翻唱',
+    'official_mv' => 'MV',
+    _ => '',
+  };
+}
 
 /// The page a song row is listed on. A session's songs and a work's
 /// versions leave out the menu's way back to that page, and a work's
@@ -404,13 +427,19 @@ class MusicSongTile extends ConsumerWidget {
         : track.title;
     final singers = byWork ? '' : track.singers;
     final date = track.dateLabel;
-    final version = _specialVersionLabel(track);
+    final record =
+        ref.read(asfmApiProvider).seen(track.id) ??
+        (saved ? ref.watch(musicCurrentProvider(track.id)).valueOrNull : null);
+    final version = musicTrackTag(
+      record?.versionType ?? track.versionType,
+      original: record?.isOriginal ?? false,
+      versionOnly: byWork,
+    );
     final duration = track.duration > Duration.zero
         ? musicDuration(track.duration)
         : '';
     final tail = [
       if (!columns && date.isNotEmpty) date,
-      if (version.isNotEmpty) version,
       if (note case final note? when note.isNotEmpty) note,
     ].join(' · ');
     final columnStyle = theme.textTheme.bodyMedium?.copyWith(
@@ -429,10 +458,7 @@ class MusicSongTile extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: detailStyle,
                 ),
-              if (saved ||
-                  date.isNotEmpty ||
-                  duration.isNotEmpty ||
-                  version.isNotEmpty) ...[
+              if (saved || date.isNotEmpty || duration.isNotEmpty) ...[
                 if (singers.isNotEmpty) const SizedBox(height: 1),
                 Wrap(
                   spacing: 8,
@@ -465,8 +491,6 @@ class MusicSongTile extends ConsumerWidget {
                       ),
                     if (duration.isNotEmpty)
                       Text(duration, maxLines: 1, style: detailStyle),
-                    if (version.isNotEmpty)
-                      Text(version, maxLines: 1, style: detailStyle),
                   ],
                 ),
               ],
@@ -548,23 +572,38 @@ class MusicSongTile extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text.rich(
-                        keywordMarks(
-                          title,
-                          keyword,
-                          TextStyle(color: colors.primary),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          height: 1.35,
-                          fontWeight: FontWeight.w600,
-                          color: selected
-                              ? colors.primary
-                              : playable
-                              ? null
-                              : colors.onSurfaceVariant,
-                        ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text.rich(
+                              keywordMarks(
+                                title,
+                                keyword,
+                                TextStyle(color: colors.primary),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                height: 1.35,
+                                fontWeight: FontWeight.w600,
+                                color: selected
+                                    ? colors.primary
+                                    : playable
+                                    ? null
+                                    : colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          if (version.isNotEmpty) ...[
+                            const SizedBox(width: 4),
+                            Text(
+                              version,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.primary,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 1),
                       subtitle,
@@ -747,6 +786,17 @@ List<AppMenuEntry> _songMenuItems({
   final saved = downloads.of(track.id) != null;
 
   return [
+    if (asfmTrackPage(
+          id: track.id,
+          sessionId: current?.sessionId ?? track.sessionId,
+          workId: current?.workId ?? track.workId,
+        )
+        case final link?)
+      AppMenuItem(
+        icon: AppIcons.link,
+        label: '复制链接',
+        onSelected: () => copyMusicLink(link, toast),
+      ),
     if (playable) ...[
       AppMenuItem(
         icon: AppIcons.playNext,

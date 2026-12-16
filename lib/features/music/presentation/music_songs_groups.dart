@@ -233,6 +233,7 @@ Widget _sessionHeader(
             width: width,
             wide: true,
             frame: session?.frame ?? first.frame,
+            members: members,
             cover: session?.replayCover ?? first.cover,
           ),
         );

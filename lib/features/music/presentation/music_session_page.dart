@@ -203,6 +203,14 @@ class _MusicSessionPageState extends ConsumerState<MusicSessionPage> {
               tooltip: '场次操作',
               items: [
                 AppMenuItem(
+                  icon: AppIcons.link,
+                  label: '复制链接',
+                  onSelected: () => copyMusicLink(
+                    asfmSessionPage(session.id),
+                    captureAppToast(context),
+                  ),
+                ),
+                AppMenuItem(
                   icon: AppIcons.daySchedule,
                   label: '看这天的日程',
                   onSelected: () {
@@ -267,6 +275,7 @@ class _MusicSessionPageState extends ConsumerState<MusicSessionPage> {
             context,
             width: wide ? box.maxWidth.clamp(0, 960) / 3 : box.maxWidth,
             wide: true,
+            members: session.members,
             cover: session.replayCover,
             frame: session.frame,
           );

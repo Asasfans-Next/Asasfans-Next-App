@@ -13,7 +13,6 @@ import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/app_toast.dart';
-import '../../../shared/widgets/member_tone.dart';
 import '../../account/application/main_account_providers.dart';
 import '../../library/application/library_providers.dart';
 import '../../library/presentation/library_common.dart';
@@ -23,6 +22,7 @@ import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
 import 'music_browse_views.dart';
 import 'music_cards.dart';
+import 'music_cover.dart';
 import 'music_detail_views.dart';
 import 'music_song_tile.dart';
 
@@ -175,10 +175,12 @@ class _FavoriteSongs extends ConsumerWidget {
               children: [
                 musicHeading(
                   context,
-                  const ToneBadge(
-                    icon: AppIcons.favoriteOn,
-                    member: '嘉然',
-                    size: 56,
+                  (size) => MusicCover.fromTrack(
+                    items
+                        .where((item) => item.removal == null)
+                        .firstOrNull
+                        ?.track,
+                    size: size,
                   ),
                   '我的收藏',
                   ['${items.length} 首'],

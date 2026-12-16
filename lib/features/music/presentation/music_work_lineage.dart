@@ -36,8 +36,11 @@ class _Lineage extends ConsumerWidget {
       selected: name == member,
       onSelected: (selected) => onChanged(selected ? name : null),
     );
-    Widget mark(String type, Color color) =>
-        Icon(_types[type]?.$2 ?? AppIcons.music, size: 18, color: color);
+    Widget mark(String type, Color color) => Icon(
+      musicVersionTypes[type]?.$2 ?? AppIcons.music,
+      size: 18,
+      color: color,
+    );
     Widget point(FmPerformance song, [String? row]) {
       final name =
           row ?? (song.members.length == 1 ? song.members.single : 'A-SOUL');
@@ -47,7 +50,7 @@ class _Lineage extends ConsumerWidget {
       final description = [
         '${_date(song.date!)} · ${musicLength(song.duration)}',
         song.members.isEmpty ? 'A-SOUL' : song.members.join('、'),
-        _types[song.versionType]?.$1 ?? song.versionType,
+        musicVersionTypes[song.versionType]?.$1 ?? song.versionType,
         ?_session(song),
       ].join('\n');
       return Tooltip(
@@ -272,7 +275,7 @@ class _Lineage extends ConsumerWidget {
                   children: [
                     mark(type, theme.colorScheme.onSurfaceVariant),
                     Text(
-                      _types[type]?.$1 ?? type,
+                      musicVersionTypes[type]?.$1 ?? type,
                       style: theme.textTheme.labelMedium,
                     ),
                   ],

@@ -6,9 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
-import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/member_tone.dart';
+import '../../content/application/content_providers.dart';
 import '../../content/presentation/content_images.dart';
 import '../application/music_browse.dart';
 import '../data/asfm_api.dart';
@@ -48,6 +48,9 @@ class MusicMemberPage extends ConsumerWidget {
     const AppEmpty(title: '没有找到这位成员', detail: '返回电台首页查看成员。'),
     (member) {
       final theme = Theme.of(context);
+      final avatar = member.avatar == null
+          ? ref.watch(memberAvatarsProvider)[member.name]
+          : Uri.tryParse(member.avatar!);
       final tone = MemberTone.of(member.name, theme.brightness);
       final maximum = member.byYear.fold(
         1,
@@ -85,7 +88,7 @@ class MusicMemberPage extends ConsumerWidget {
               children: [
                 musicHeading(
                   context,
-                  DecoratedBox(
+                  (size) => DecoratedBox(
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.all(color: tone.color, width: 2),
@@ -94,10 +97,8 @@ class MusicMemberPage extends ConsumerWidget {
                       padding: const EdgeInsets.all(4),
                       child: ContentAvatar(
                         name: member.name,
-                        size: 60,
-                        image: member.avatar == null
-                            ? null
-                            : Uri.tryParse(member.avatar!),
+                        size: size - 12,
+                        image: avatar,
                       ),
                     ),
                   ),
@@ -183,13 +184,14 @@ class MusicMemberPage extends ConsumerWidget {
             ),
           ),
         if (member.originalWorks.isNotEmpty)
-          SliverToBoxAdapter(
-            child: AppSection(
-              header: '原唱作品',
-              margin: gap,
+          section(
+            '原唱作品',
+            MusicShelfRow(
+              gutter: 0,
+              itemWidth: 168,
               children: [
                 for (final work in member.originalWorks)
-                  musicWorkRow(context, work),
+                  musicWorkCard(context, work),
               ],
             ),
           ),

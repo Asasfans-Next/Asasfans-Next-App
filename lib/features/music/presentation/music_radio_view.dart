@@ -317,8 +317,48 @@ Widget _picksCard(
   final tracks = [
     for (final item in data?.items ?? const <FmPerformance>[]) item.track,
   ];
-  final title = pick.mood == null ? pick.genre ?? '精选' : '情绪 · ${pick.mood}';
   final selection = ref.read(_selection.notifier);
+  Widget menu(
+    String label,
+    String? selected,
+    List<String> names,
+    Map<String, int> counts,
+    _Pick Function(String) choose,
+  ) => AppMenu(
+    items: [
+      if (selected != null)
+        AppMenuItem(
+          label: '清除$label',
+          onSelected: () => selection.state = _featured,
+        ),
+      for (final name in names)
+        AppMenuItem(
+          label: '$name  ${counts[name] ?? 0}',
+          enabled: (counts[name] ?? 0) > 0,
+          selected: name == selected,
+          onSelected: () =>
+              selection.state = name == selected ? _featured : choose(name),
+        ),
+    ],
+    builder: (context, toggle, open) => AppButton(
+      tonal: true,
+      selected: open || selected != null,
+      onPressed: toggle,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              selected == null ? label : '$label · $selected',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const Icon(AppIcons.expand),
+        ],
+      ),
+    ),
+  );
   final theme = Theme.of(context);
   return AppCard(
     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -333,7 +373,32 @@ Widget _picksCard(
             spacing: 8,
             runSpacing: 8,
             children: [
-              Text(title, style: theme.textTheme.titleLarge),
+              Text('精选', style: theme.textTheme.titleLarge),
+              _block(
+                facets,
+                '曲风和情绪',
+                () => ref.invalidate(musicFacetsProvider(musicSongQuery)),
+                (options) => Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    menu(
+                      '曲风',
+                      pick.genre,
+                      [..._rank(_genres, options.byGenre), '其他'],
+                      options.byGenre,
+                      (value) => (genre: value, mood: null),
+                    ),
+                    menu(
+                      '情绪',
+                      pick.mood,
+                      _rank(_moods, options.byMood),
+                      options.byMood,
+                      (value) => (genre: null, mood: value),
+                    ),
+                  ],
+                ),
+              ),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -357,55 +422,6 @@ Widget _picksCard(
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 8),
-        _block(
-          facets,
-          '曲风和情绪',
-          () => ref.invalidate(musicFacetsProvider(musicSongQuery)),
-          (options) => _strip(16, [
-            AppChoice(
-              label: const Text('精选'),
-              selected: pick == _featured,
-              onSelected: (_) => selection.state = _featured,
-            ),
-            AppMenu(
-              items: [
-                for (final mood in _rank(_moods, options.byMood))
-                  AppMenuItem(
-                    label: '$mood  ${options.byMood[mood] ?? 0}',
-                    enabled: (options.byMood[mood] ?? 0) > 0,
-                    selected: mood == pick.mood,
-                    onSelected: () =>
-                        selection.state = (genre: null, mood: mood),
-                  ),
-                if (pick.mood != null)
-                  AppMenuItem(
-                    label: '清除情绪',
-                    onSelected: () => selection.state = _featured,
-                  ),
-              ],
-              builder: (context, toggle, open) => AppButton(
-                tonal: true,
-                selected: open || pick.mood != null,
-                onPressed: toggle,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(pick.mood ?? '情绪'),
-                    const Icon(AppIcons.expand),
-                  ],
-                ),
-              ),
-            ),
-            for (final genre in [..._rank(_genres, options.byGenre), '其他'])
-              AppChoice(
-                label: Text(genre),
-                selected: pick.genre == genre,
-                onSelected: (on) =>
-                    selection.state = (genre: on ? genre : null, mood: null),
-              ),
-          ]),
         ),
         const SizedBox(height: 8),
         if (picks.isLoading)
@@ -520,7 +536,8 @@ Widget _todayCards(
                 children: [
                   musicArtwork(
                     context,
-                    width: 52,
+                    width: MediaQuery.sizeOf(context).width < 480 ? 96 : 120,
+                    wide: true,
                     frame: day.sessionFrames[first.sessionId] ?? first.frame,
                     cover: first.cover,
                     members: names,

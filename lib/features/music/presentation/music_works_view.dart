@@ -37,7 +37,7 @@ const _genres = [
   '其他',
 ];
 
-/// 作品: the songs the members have sung, one row each.
+/// 作品: the songs the members have sung, one cover each.
 class MusicWorksView extends ConsumerWidget {
   const MusicWorksView({super.key, required this.header});
   final Widget header;

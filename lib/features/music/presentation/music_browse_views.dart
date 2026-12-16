@@ -4,22 +4,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_fields.dart';
-import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/auto_fill_viewport.dart';
 import '../../../shared/widgets/media_image_policy.dart';
+import '../../../shared/widgets/member_tone.dart';
 import '../../content/presentation/content_images.dart';
 import '../application/music_browse.dart';
 import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
 import 'music_cover.dart';
+import 'music_cards.dart';
 import 'music_works_view.dart' show MusicWorkPlayButton;
 
 /// The radio page at [section]; the 电台 section is the bare `/music`.
@@ -339,95 +339,75 @@ class MusicWorksSliver extends ConsumerWidget {
         child: AppEmpty(title: '没有找到作品', detail: '试试其他歌名、译名或原唱，或减少筛选条件。'),
       );
     }
-    if (page.failure == null) return _paged(context, page, '作品', musicWorkRow);
     return SliverMainAxisGroup(
       slivers: [
         if (items.isNotEmpty)
-          DecoratedSliver(
-            decoration: AppCard.decorationOf(context, lift: false),
-            sliver: SliverList.builder(
-              itemCount: items.length,
-              itemBuilder: (context, i) {
-                final row = musicWorkRow(context, items[i]);
-                return i == 0
-                    ? row
-                    : Column(
-                        children: [
-                          Divider(indent: row.textStartIndent),
-                          row,
-                        ],
-                      );
-              },
+          SliverLayoutBuilder(
+            builder: (context, constraints) {
+              const gap = AppTokens.itemGap;
+              final columns =
+                  ((constraints.crossAxisExtent + gap) ~/ (144 + gap)).clamp(
+                    1,
+                    items.length,
+                  );
+              final width =
+                  ((constraints.crossAxisExtent + gap) / columns - gap).clamp(
+                    0.0,
+                    200.0,
+                  );
+              return SliverList.builder(
+                itemCount: (items.length + columns - 1) ~/ columns,
+                itemBuilder: (context, index) => Padding(
+                  padding: const EdgeInsets.only(bottom: gap),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: gap,
+                    children: [
+                      for (final work
+                          in items.skip(index * columns).take(columns))
+                        SizedBox(
+                          width: width,
+                          child: musicWorkCard(context, work),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        if (page.failure != null)
+          SliverToBoxAdapter(
+            child: AppError(
+              message: items.isEmpty ? '作品加载失败' : '加载更多作品',
+              retryLabel: items.isEmpty ? '重新加载' : '重试',
+              compact: items.isNotEmpty,
+              onRetry: page.retry,
             ),
+          )
+        else if (!page.done)
+          SliverLayoutBuilder(
+            builder: (context, constraints) {
+              if (!page.loading) {
+                if (constraints.remainingCacheExtent > 0) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (context.mounted) page.loadMore();
+                  });
+                }
+                return const SliverToBoxAdapter();
+              }
+              return SliverToBoxAdapter(
+                child: items.isEmpty
+                    ? const AppLoading.list()
+                    : const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Center(child: AppLoading.inline()),
+                      ),
+              );
+            },
           ),
-        SliverToBoxAdapter(
-          child: AppError(
-            message: items.isEmpty ? '作品加载失败' : '加载更多作品',
-            retryLabel: items.isEmpty ? '重新加载' : '重试',
-            compact: items.isNotEmpty,
-            onRetry: page.retry,
-          ),
-        ),
       ],
     );
   }
-}
-
-Widget _paged<T>(
-  BuildContext context,
-  MusicPagedList<T> page,
-  String noun,
-  AppRow Function(BuildContext, T) row,
-) {
-  final items = page.items;
-  if (items.isEmpty && page.done) {
-    return SliverToBoxAdapter(child: AppEmpty(title: '没有符合条件的$noun'));
-  }
-  return SliverMainAxisGroup(
-    slivers: [
-      if (items.isNotEmpty)
-        DecoratedSliver(
-          decoration: AppCard.decorationOf(context, lift: false),
-          sliver: SliverList.builder(
-            itemCount: items.length,
-            itemBuilder: (context, i) {
-              final child = row(context, items[i]);
-              return i == 0
-                  ? child
-                  : Column(
-                      children: [
-                        Divider(indent: child.textStartIndent),
-                        child,
-                      ],
-                    );
-            },
-          ),
-        ),
-      if (page.failure case final failure?)
-        SliverToBoxAdapter(child: musicBrowseError(failure, noun, page.retry))
-      else if (!page.done)
-        SliverLayoutBuilder(
-          builder: (context, constraints) {
-            if (!page.loading) {
-              if (constraints.remainingCacheExtent > 0) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (context.mounted) page.loadMore();
-                });
-              }
-              return const SliverToBoxAdapter();
-            }
-            return SliverToBoxAdapter(
-              child: items.isEmpty
-                  ? const AppLoading.list()
-                  : const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Center(child: AppLoading.inline()),
-                    ),
-            );
-          },
-        ),
-    ],
-  );
 }
 
 Widget musicBrowseError(Object error, String noun, VoidCallback retry) =>
@@ -437,17 +417,6 @@ Widget musicBrowseError(Object error, String noun, VoidCallback retry) =>
         message: error is ApiFailure ? error.message : '$noun加载失败',
         onRetry: retry,
       );
-
-const _digits = TextStyle(fontFeatures: AppTheme.tabular);
-Text _title(String value) => Text(
-  value,
-  maxLines: 1,
-  overflow: TextOverflow.ellipsis,
-  style: const TextStyle(
-    fontWeight: FontWeight.w600,
-    fontFeatures: AppTheme.tabular,
-  ),
-);
 
 String musicCatalogStats(FmCatalogPlaylist item) {
   final ms = item.duration.inMilliseconds;
@@ -466,35 +435,18 @@ String musicLength(Duration d) => d.inHours == 0
 String musicSessionDate(DateTime date) =>
     "${date.toIso8601String().substring(0, 10).replaceAll('-', '.')}  周${'一二三四五六日'[date.weekday - 1]}";
 
-AppRow musicWorkRow(BuildContext context, FmWork work, {bool member = false}) =>
-    AppRow(
-      leadingWidth: 44,
-      leading: musicArtwork(
-        context,
-        cover: work.cover,
-        frame: work.frame,
-        members: work.members,
-        width: 44,
-      ),
-      title: _title(work.title),
-      subtitle: Text(
-        [
-          switch (work.originalArtist) {
-            final artist? when artist.isNotEmpty => '原唱 $artist',
-            _ => '原唱未登记',
-          },
-          if (member && work.memberCount != null)
-            '她唱过 ${work.memberCount} 次'
-          else
-            '唱过 ${work.count} 次',
-        ].join(' · '),
-        style: _digits,
-      ),
-      trailing: work.hasAudio
-          ? MusicWorkPlayButton(key: ValueKey(work.id), work: work)
-          : null,
-      onTap: () => context.push(musicWorkPath(work.id)),
-    );
+Widget musicWorkCard(BuildContext context, FmWork work) => MusicPlaylistCard(
+  title: work.title,
+  detail: work.originalArtist ?? '原唱未登记',
+  count: '唱过 ${work.count} 次',
+  cover: work.cover,
+  frame: work.frame,
+  members: work.members,
+  play: work.hasAudio
+      ? MusicWorkPlayButton(key: ValueKey(work.id), work: work)
+      : null,
+  onTap: () => context.push(musicWorkPath(work.id)),
+);
 
 Widget musicArtwork(
   BuildContext context, {
@@ -505,16 +457,38 @@ Widget musicArtwork(
   bool wide = false,
   double radius = AppTokens.smallRadius,
 }) {
-  final height = wide ? width * 9 / 16 : width;
+  if (!wide) {
+    return MusicCover(
+      members: members,
+      size: width,
+      cover: cover,
+      frame: frame,
+      radius: radius,
+    );
+  }
+  final height = width * 9 / 16;
   final ratio = MediaQuery.devicePixelRatioOf(context);
   final url = musicImageUrl(cover: cover, frame: frame, pixels: width * ratio);
   final colors = Theme.of(context).colorScheme;
-  final fallback = wide
-      ? ColoredBox(
-          color: colors.surfaceContainerHigh,
-          child: Icon(AppIcons.video, color: colors.onSurfaceVariant),
-        )
-      : MusicCover(members: members, size: width);
+  final fallback = ColoredBox(
+    color: colors.surfaceContainerHigh,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Icon(AppIcons.video, color: colors.onSurfaceVariant),
+        if (members.isNotEmpty)
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: MemberBar(
+              members: members,
+              fallback: colors.primary,
+              thickness: 3,
+              horizontal: true,
+            ),
+          ),
+      ],
+    ),
+  );
   return SizedBox(
     width: width,
     height: height,

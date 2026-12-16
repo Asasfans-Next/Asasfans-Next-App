@@ -7,6 +7,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
@@ -19,6 +20,9 @@ import '../../../shared/widgets/glass/app_glass_navigation.dart';
 import '../../../shared/widgets/glass/app_glass_surface.dart';
 import '../../preferences/application/preferences_controller.dart';
 import '../application/music_audio_handler.dart';
+import '../application/music_browse.dart';
+import '../data/asfm_api.dart';
+import 'music_browse_views.dart';
 import '../application/music_providers.dart';
 import '../domain/music_track.dart';
 import 'music_cover.dart';
@@ -702,6 +706,7 @@ class MusicMiniPlayer extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
+                      _VersionsButton(track: track),
                       MusicFavoriteButton(track: track),
                       MusicPlayButton(handler: handler),
                       AppButton.icon(
@@ -725,6 +730,81 @@ class MusicMiniPlayer extends ConsumerWidget {
   }
 }
 
+class _VersionsButton extends ConsumerStatefulWidget {
+  const _VersionsButton({required this.track});
+  final MusicTrack track;
+  @override
+  ConsumerState<_VersionsButton> createState() => _VersionsButtonState();
+}
+
+class _VersionsButtonState extends ConsumerState<_VersionsButton> {
+  bool loading = false;
+
+  Future<void> _open(FmPerformance song) async {
+    setState(() => loading = true);
+    late final FmWork work;
+    try {
+      work = await ref.read(musicWorkProvider(song.workId).future);
+    } catch (_) {
+      if (mounted) {
+        showAppToast(
+          context,
+          '版本加载失败',
+          actionLabel: '重试',
+          onAction: () {
+            if (mounted && widget.track.id == song.id) _open(song);
+          },
+        );
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+    if (!mounted || widget.track.id != song.id) return;
+    final box = context.findRenderObject()! as RenderBox;
+    final others = work.performances
+        .where((v) => v.id != song.id && v.hasAudio)
+        .take(6);
+    final handler = ref.read(musicAudioHandlerProvider);
+    final router = GoRouter.of(context);
+    await showAppContextMenu(
+      context,
+      position: box.localToGlobal(box.size.bottomLeft(Offset.zero)),
+      items: [
+        for (final v in others)
+          AppMenuItem(
+            icon: AppIcons.play,
+            label:
+                "${v.members.isEmpty ? 'A-SOUL' : v.members.join('、')}\n${v.date == null ? '没有日期' : v.track.dateLabel} · ${musicVersionTypes[v.versionType]?.$1 ?? v.versionType}",
+            onSelected: () => handler.playPerformance(v.track),
+          ),
+        if (others.isNotEmpty) const AppMenuDivider(),
+        AppMenuItem(
+          icon: AppIcons.material,
+          label: '全部 ${song.versions} 个版本',
+          onSelected: () => router.push(musicWorkPath(song.workId)),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final song = ref.watch(musicCurrentProvider(widget.track.id)).valueOrNull;
+    if (song == null || song.versions <= 1) return const SizedBox.shrink();
+    return AppButton.icon(
+      tooltip: '其他版本（共 ${song.versions} 个）',
+      onPressed: loading ? null : () => _open(song),
+      icon: loading
+          ? const AppLoading.inline(size: 16)
+          : Badge(
+              label: Text('${song.versions}'),
+              child: const Icon(AppIcons.material),
+            ),
+    );
+  }
+}
+
 /// A wide window's player along its foot, as on desktop music apps: the
 /// song on the left, the controls and progress in the middle, the player
 /// page on the right. [bare] leaves out the card, for the shell to draw one
@@ -743,6 +823,7 @@ class MusicPlayerBar extends ConsumerWidget {
     );
     if (track == null) return const SizedBox.shrink();
     void open() => unawaited(context.push('/music/player'));
+    final song = ref.watch(musicCurrentProvider(track.id)).valueOrNull;
     final content = LayoutBuilder(
       builder: (context, constraints) {
         final side = math.min(300.0, constraints.maxWidth * .28);
@@ -803,6 +884,26 @@ class MusicPlayerBar extends ConsumerWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
+                  if (side >= 240 && song?.sessionId != null)
+                    AppButton.icon(
+                      tooltip: '去这场直播',
+                      onPressed: () =>
+                          context.push(musicSessionPath(song!.sessionId!)),
+                      icon: const Icon(AppIcons.daySchedule),
+                    ),
+                  if (side >= 192 && song?.replayLink != null)
+                    AppButton.icon(
+                      tooltip: '看录播',
+                      icon: const Icon(AppIcons.recordings),
+                      onPressed: () => openMusicWatch(
+                        links: ref.read(externalLinkServiceProvider),
+                        handler: handler,
+                        toast: captureAppToast(context),
+                        link: song!.replayLink!,
+                        failure: '暂时无法打开 B 站录播',
+                      ),
+                    ),
+                  _VersionsButton(track: track),
                   MusicFavoriteButton(track: track),
                   AppButton.icon(
                     tooltip: '播放队列',
@@ -835,6 +936,10 @@ class MusicDockPlayer extends ConsumerWidget {
     if (track == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
     if (expanded) {
+      final transport = MediaQuery.sizeOf(context).height >= 780;
+      final hasNext = ref.watch(
+        musicAudioHandlerProvider.select((h) => h.hasNext),
+      );
       final wideContent = Builder(
         builder: (context) {
           final ink =
@@ -898,12 +1003,29 @@ class MusicDockPlayer extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    MusicPlayButton(handler: handler, size: 30),
+                    _VersionsButton(track: track),
+                    if (!transport) MusicPlayButton(handler: handler, size: 30),
                   ],
                 ),
                 const SizedBox(height: 8),
                 MusicProgressLine(handler: handler),
+                if (transport)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      AppButton.icon(
+                        tooltip: '上一首',
+                        icon: const Icon(AppIcons.skipPrevious),
+                        onPressed: hasNext ? handler.skipToPrevious : null,
+                      ),
+                      MusicPlayButton(handler: handler, size: 30),
+                      AppButton.icon(
+                        tooltip: '下一首',
+                        icon: const Icon(AppIcons.skipNext),
+                        onPressed: hasNext ? handler.skipToNext : null,
+                      ),
+                    ],
+                  ),
               ],
             ),
           );
@@ -967,6 +1089,7 @@ class MusicDockPlayer extends ConsumerWidget {
           ),
           const SizedBox(height: 2),
           MusicPlayButton(handler: handler),
+          _VersionsButton(track: track),
           MusicFavoriteButton(track: track),
         ],
       ),

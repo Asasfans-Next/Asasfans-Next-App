@@ -47,33 +47,46 @@ List<MusicTrack> musicDetailTracks(WidgetRef ref, List<FmPerformance> items) =>
 
 Widget musicHeading(
   BuildContext context,
-  Widget leading,
+  Widget Function(double size) leading,
   String title,
   List<String> lines,
 ) {
   final theme = Theme.of(context);
-  return Row(
+  final info = Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 3,
     children: [
-      leading,
-      const SizedBox(width: 16),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 3,
-          children: [
-            Text(title, style: theme.textTheme.titleLarge),
-            for (final line in lines)
-              Text(
-                line,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  fontFeatures: AppTheme.tabular,
-                ),
-              ),
-          ],
+      Text(title, style: theme.textTheme.titleLarge),
+      for (final line in lines)
+        Text(
+          line,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            fontFeatures: AppTheme.tabular,
+          ),
         ),
-      ),
     ],
+  );
+  return LayoutBuilder(
+    builder: (context, box) {
+      if (box.maxWidth < 480) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            Center(child: leading(box.maxWidth.clamp(0.0, 200.0))),
+            info,
+          ],
+        );
+      }
+      return Row(
+        spacing: 16,
+        children: [
+          leading((box.maxWidth * .3).clamp(136.0, 200.0)),
+          Expanded(child: info),
+        ],
+      );
+    },
   );
 }
 

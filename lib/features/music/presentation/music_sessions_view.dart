@@ -283,6 +283,7 @@ class _SessionCard extends ConsumerWidget {
               context,
               width: narrow ? box.maxWidth : box.maxWidth.clamp(0, 800) * .28,
               wide: true,
+              members: session.members,
               cover: session.replayCover,
               frame: session.frame,
             );

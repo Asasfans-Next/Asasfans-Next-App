@@ -213,6 +213,7 @@ class MusicSessionCard extends ConsumerWidget {
               LayoutBuilder(
                 builder: (context, constraints) => musicArtwork(
                   context,
+                  members: session.members,
                   cover: session.replayCover,
                   frame: session.frame,
                   width: constraints.maxWidth,
@@ -337,6 +338,8 @@ class MusicPlaylistCard extends StatelessWidget {
     required this.onTap,
     this.cover,
     this.frame,
+    this.play,
+    this.count,
     this.members = const [],
   });
 
@@ -345,6 +348,8 @@ class MusicPlaylistCard extends StatelessWidget {
   final VoidCallback onTap;
   final String? cover;
   final String? frame;
+  final Widget? play;
+  final String? count;
   final List<String> members;
 
   static const _padding = 8.0;
@@ -362,15 +367,21 @@ class MusicPlaylistCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              LayoutBuilder(
-                builder: (context, constraints) => musicArtwork(
-                  context,
-                  cover: cover,
-                  frame: frame,
-                  members: members,
-                  width: constraints.maxWidth,
-                  radius: AppShape.inner(AppTokens.cardRadius, _padding),
-                ),
+              Stack(
+                children: [
+                  LayoutBuilder(
+                    builder: (context, constraints) => musicArtwork(
+                      context,
+                      cover: cover,
+                      frame: frame,
+                      members: members,
+                      width: constraints.maxWidth,
+                      radius: AppShape.inner(AppTokens.cardRadius, _padding),
+                    ),
+                  ),
+                  if (play != null)
+                    Positioned(right: 4, bottom: 4, child: play!),
+                ],
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
@@ -392,6 +403,15 @@ class MusicPlaylistCard extends StatelessWidget {
                         fontFeatures: AppTheme.tabular,
                       ),
                     ),
+                    if (count != null)
+                      Text(
+                        count!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontFeatures: AppTheme.tabular,
+                        ),
+                      ),
                   ],
                 ),
               ),

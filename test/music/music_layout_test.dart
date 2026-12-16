@@ -279,6 +279,8 @@ class _QueueFixture extends MusicAudioHandler {
     int start = 0,
     bool shuffle = false,
     bool fromReplay = false,
+    Duration at = Duration.zero,
+    MusicSourceKind? source,
   }) async {
     requested = values;
     randomize = shuffle;
@@ -1109,7 +1111,7 @@ void main() {
       }
 
       // Standard phone width keeps single-line subtitle; plain live omits version
-      // tag, non-live versions append their label, and undated songs omit dates.
+      // tag, studio versions share a title tag, and undated songs omit dates.
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       await tester.pumpWidget(
@@ -1161,8 +1163,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text(' · 2026.10.15 · 精修'), findsOneWidget);
-      expect(find.text(' · 原曲'), findsOneWidget);
+      expect(find.text(' · 2026.10.15'), findsOneWidget);
+      expect(find.text('录音室'), findsNWidgets(2));
     },
   );
 

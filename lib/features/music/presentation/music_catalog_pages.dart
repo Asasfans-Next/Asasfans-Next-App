@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/theme/app_icons.dart';
@@ -10,6 +9,7 @@ import '../application/music_browse.dart';
 import '../data/asfm_api.dart';
 import 'music_browse_views.dart';
 import 'music_detail_views.dart';
+import 'music_song_tile.dart';
 import 'music_playlist_detail.dart';
 
 class MusicCatalogPage extends ConsumerWidget {
@@ -33,7 +33,8 @@ class MusicCatalogPage extends ConsumerWidget {
               children: [
                 musicHeading(
                   context,
-                  musicArtwork(context, width: 80, cover: playlist.cover),
+                  (size) =>
+                      musicArtwork(context, width: size, cover: playlist.cover),
                   playlist.title,
                   [
                     if (playlist.category.isNotEmpty) playlist.category,
@@ -49,13 +50,10 @@ class MusicCatalogPage extends ConsumerWidget {
                     AppButton.icon(
                       icon: const Icon(AppIcons.link),
                       tooltip: '复制歌单链接',
-                      onPressed: () async {
-                        final url = asfmPlaylistPage(id);
-                        await Clipboard.setData(
-                          ClipboardData(text: url.toString()),
-                        );
-                        if (context.mounted) showAppToast(context, '已复制链接');
-                      },
+                      onPressed: () => copyMusicLink(
+                        asfmPlaylistPage(id),
+                        captureAppToast(context),
+                      ),
                     ),
                   ],
                 ),

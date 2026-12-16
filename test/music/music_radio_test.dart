@@ -77,16 +77,18 @@ void main() {
   testWidgets('曲风按数量排序，重复点选回到精选，切回时复用这一批', (tester) async {
     final api = _Radio();
     await _show(tester, api);
-    final rock = find.widgetWithText(AppChoice, '摇滚');
-    expect(
-      tester.getCenter(rock).dx,
-      lessThan(tester.getCenter(find.text('流行')).dx),
-    );
-    expect(
-      tester.getCenter(find.text('其他')).dx,
-      greaterThan(tester.getCenter(find.text('流行')).dx),
-    );
     for (var i = 0; i < 3; i++) {
+      await tester.tap(find.text(i == 1 ? '曲风 · 摇滚' : '曲风'));
+      await tester.pumpAndSettle();
+      final rock = find.text('摇滚  4');
+      expect(
+        tester.getCenter(rock).dy,
+        lessThan(tester.getCenter(find.text('流行  0')).dy),
+      );
+      expect(
+        tester.getCenter(find.text('其他  8')).dy,
+        greaterThan(tester.getCenter(find.text('流行  0')).dy),
+      );
       await tester.tap(rock);
       await tester.pumpAndSettle();
     }

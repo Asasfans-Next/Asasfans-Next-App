@@ -11,6 +11,7 @@ import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/app_states.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/member_tone.dart';
 import '../application/music_browse.dart';
 import '../application/music_providers.dart';
@@ -22,14 +23,6 @@ import 'music_song_tile.dart';
 
 part 'music_work_lineage.dart';
 
-const _types = {
-  'live_clip': ('直播切片', AppIcons.play),
-  'studio_remix': ('录音室精修', AppIcons.vocalStudio),
-  'official_cover': ('官方翻唱投稿', AppIcons.music),
-  'official_mv': ('官方 MV', AppIcons.video),
-  'live_replay': ('录播中截取', AppIcons.recordings),
-  'original_recording': ('原创曲录音', AppIcons.followOn),
-};
 const _sorts = [
   ('newest', '最近在前'),
   ('oldest', '最早在前'),
@@ -135,11 +128,15 @@ class MusicWorkPage extends ConsumerWidget {
               children: [
                 musicHeading(
                   context,
-                  musicArtwork(
+                  (size) => musicArtwork(
                     context,
-                    width: 80,
+                    width: size,
                     cover: work.cover ?? work.performances.firstOrNull?.cover,
-                    frame: work.frame ?? work.performances.firstOrNull?.frame,
+                    frame:
+                        work.frame ??
+                        (work.cover == null
+                            ? work.performances.firstOrNull?.frame
+                            : null),
                     members: work.members,
                   ),
                   work.title,
@@ -173,9 +170,23 @@ class MusicWorkPage extends ConsumerWidget {
                     '别名 ${work.aliases.join('、')}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                MusicPlayActions(
-                  tracks: tracks,
-                  playSemantics: '播放全部 $playable 个版本',
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    MusicPlayActions(
+                      tracks: tracks,
+                      playSemantics: '播放全部 $playable 个版本',
+                    ),
+                    AppButton.icon(
+                      icon: const Icon(AppIcons.link),
+                      tooltip: '复制链接',
+                      onPressed: () => copyMusicLink(
+                        asfmWorkPage(id),
+                        captureAppToast(context),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -210,8 +221,11 @@ class MusicWorkPage extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: AppSegments<String>(
-                      values: ['', ..._types.keys.where(options.contains)],
-                      labelOf: (key) => _types[key]?.$1 ?? '全部',
+                      values: [
+                        '',
+                        ...musicVersionTypes.keys.where(options.contains),
+                      ],
+                      labelOf: (key) => musicVersionTypes[key]?.$1 ?? '全部',
                       selected: type,
                       onChanged: (value) =>
                           ref.read(_type(id).notifier).state = value,
