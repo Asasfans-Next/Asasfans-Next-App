@@ -56,11 +56,8 @@ class _MusicPlayerPageState extends ConsumerState<MusicPlayerPage> {
   Widget build(BuildContext context) {
     final handler = ref.watch(musicAudioHandlerProvider.notifier);
     final track = ref.watch(musicAudioHandlerProvider.select((h) => h.current));
-    // A keyboard does what a media player's does: Space plays or pauses
-    // while nothing on the page has focus (a focused button or menu item
-    // keeps Space for itself), ⌘→ / ⌘← (Ctrl on other systems) change song
-    // as they do over the sections, and Esc puts the page away. A held key
-    // does not repeat.
+    // A keyboard does what a media player's does (see [musicPlayerKey]),
+    // and Esc or L puts the page away. A held key does not repeat.
     final apple =
         defaultTargetPlatform == TargetPlatform.macOS ||
         defaultTargetPlatform == TargetPlatform.iOS;
@@ -68,26 +65,21 @@ class _MusicPlayerPageState extends ConsumerState<MusicPlayerPage> {
       autofocus: true,
       onKeyEvent: (node, event) {
         if (event is! KeyDownEvent) return KeyEventResult.ignored;
-        final keys = HardwareKeyboard.instance;
-        if (apple ? keys.isMetaPressed : keys.isControlPressed) {
-          final skip = switch (event.logicalKey) {
-            LogicalKeyboardKey.arrowRight => handler.skipToNext,
-            LogicalKeyboardKey.arrowLeft => handler.skipToPrevious,
-            _ => null,
-          };
-          if (skip != null) {
-            unawaited(skip());
-            return KeyEventResult.handled;
-          }
-        }
-        if (event.logicalKey == LogicalKeyboardKey.space &&
-            node.hasPrimaryFocus) {
-          if (track != null && !handler.loading) {
-            unawaited(handler.playing ? handler.pause() : handler.play());
-          }
+        if (musicPlayerKey(
+          event,
+          handler,
+          apple,
+          focused: node.hasPrimaryFocus,
+        )) {
           return KeyEventResult.handled;
         }
-        if (event.logicalKey == LogicalKeyboardKey.escape) {
+        final keys = HardwareKeyboard.instance;
+        if (event.logicalKey == LogicalKeyboardKey.escape ||
+            (event.logicalKey == LogicalKeyboardKey.keyL &&
+                !keys.isShiftPressed &&
+                !keys.isMetaPressed &&
+                !keys.isControlPressed &&
+                !keys.isAltPressed)) {
           unawaited(Navigator.maybePop(context));
           return KeyEventResult.handled;
         }

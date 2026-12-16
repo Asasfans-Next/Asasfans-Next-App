@@ -237,6 +237,11 @@ class _AppShellState extends ConsumerState<AppShell>
   }
 
   /// Whether a text field has the keyboard, which keeps its keys.
+  static bool _modified() {
+    final keys = HardwareKeyboard.instance;
+    return keys.isMetaPressed || keys.isControlPressed || keys.isAltPressed;
+  }
+
   static bool _typing() {
     final focused = FocusManager.instance.primaryFocus?.context;
     return focused != null &&
@@ -457,8 +462,10 @@ class _AppShellState extends ConsumerState<AppShell>
 
         // On a keyboard: ⌘F / Ctrl+F searches, ⌘1–5 / Ctrl+1–5 picks a
         // section, ⌘\ / Ctrl+\ folds the desktop sidebar, and ⌘→ / ⌘← (Ctrl
-        // on other systems) change song, as desktop players do. A text field
-        // keeps those arrows for moving by word.
+        // on other systems) change song, as desktop players do. As on the web
+        // radio, Shift+→ / Shift+← also change song, Space plays or pauses
+        // while nothing has focus, M mutes and L opens the player page. A
+        // text field keeps all of them.
         final apple =
             defaultTargetPlatform == TargetPlatform.macOS ||
             defaultTargetPlatform == TargetPlatform.iOS;
@@ -485,23 +492,26 @@ class _AppShellState extends ConsumerState<AppShell>
             autofocus: true,
             // Not a shortcut: those come before the text field's own keys,
             // and this one gives way to them.
-            onKeyEvent: (_, event) {
-              final keys = HardwareKeyboard.instance;
-              final skip = switch (event.logicalKey) {
-                LogicalKeyboardKey.arrowRight => true,
-                LogicalKeyboardKey.arrowLeft => false,
-                _ => null,
-              };
-              if (skip == null ||
-                  event is! KeyDownEvent ||
-                  !hasMusic ||
-                  !(apple ? keys.isMetaPressed : keys.isControlPressed) ||
-                  _typing()) {
+            onKeyEvent: (node, event) {
+              if (event is! KeyDownEvent || !hasMusic || _typing()) {
                 return KeyEventResult.ignored;
               }
               final handler = ref.read(musicAudioHandlerProvider);
-              unawaited(skip ? handler.skipToNext() : handler.skipToPrevious());
-              return KeyEventResult.handled;
+              if (musicPlayerKey(
+                event,
+                handler,
+                apple,
+                focused: node.hasPrimaryFocus,
+              )) {
+                return KeyEventResult.handled;
+              }
+              if (event.logicalKey == LogicalKeyboardKey.keyL &&
+                  !HardwareKeyboard.instance.isShiftPressed &&
+                  !_modified()) {
+                unawaited(context.push('/music/player'));
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
             },
             child: PopScope(
               canPop: selected == 0 || !widget.isTabRoot,

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
@@ -61,50 +62,78 @@ class MusicQueue extends StatelessWidget {
               onTrigger: remove,
             ),
           ],
-          child: AppRow(
-            onTap: () => unawaited(handler.skipToQueueItem(index)),
-            selected: index == at,
-            contentPadding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
-            leading: MusicCover(
-              members: track.members,
-              cover: track.cover,
-              frame: track.frame,
-              size: 40,
-              radius: AppTokens.smallRadius,
-            ),
-            leadingWidth: 40,
-            title: Text(
-              track.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: subtitle.isEmpty
-                ? null
-                : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AppButton.icon(
-                  tooltip: '从队列移除',
-                  onPressed: remove,
-                  icon: const Icon(AppIcons.close, size: 18),
-                ),
-                if (reorderable)
-                  ReorderableDragStartListener(
-                    index: index - next,
-                    child: Tooltip(
-                      message: '拖动调整顺序',
-                      child: SizedBox.square(
-                        dimension: handle,
-                        child: Icon(
-                          AppIcons.dragHandle,
-                          size: 20,
-                          color: colors.onSurfaceVariant,
+          // Alt+↑ / Alt+↓ on a focused upcoming song moves it, as the web
+          // radio's queue does, for those without a pointer to drag with.
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: (_, event) {
+              final up = switch (event.logicalKey) {
+                LogicalKeyboardKey.arrowUp => true,
+                LogicalKeyboardKey.arrowDown => false,
+                _ => null,
+              };
+              if (!reorderable ||
+                  up == null ||
+                  event is KeyUpEvent ||
+                  !HardwareKeyboard.instance.isAltPressed) {
+                return KeyEventResult.ignored;
+              }
+              final to = up ? index - 1 : index + 1;
+              if (to >= next && to < tracks.length) {
+                handler.moveInQueue(index, to);
+              }
+              return KeyEventResult.handled;
+            },
+            child: AppRow(
+              onTap: () => unawaited(handler.skipToQueueItem(index)),
+              selected: index == at,
+              contentPadding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
+              leading: MusicCover(
+                members: track.members,
+                cover: track.cover,
+                frame: track.frame,
+                size: 40,
+                radius: AppTokens.smallRadius,
+              ),
+              leadingWidth: 40,
+              title: Text(
+                track.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: subtitle.isEmpty
+                  ? null
+                  : Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppButton.icon(
+                    tooltip: '从队列移除',
+                    onPressed: remove,
+                    icon: const Icon(AppIcons.close, size: 18),
+                  ),
+                  if (reorderable)
+                    ReorderableDragStartListener(
+                      index: index - next,
+                      child: Tooltip(
+                        message: '拖动调整顺序',
+                        child: SizedBox.square(
+                          dimension: handle,
+                          child: Icon(
+                            AppIcons.dragHandle,
+                            size: 20,
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

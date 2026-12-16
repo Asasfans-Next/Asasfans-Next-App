@@ -4,6 +4,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -798,6 +799,8 @@ class _VersionsButtonState extends ConsumerState<_VersionsButton> {
       icon: loading
           ? const AppLoading.inline(size: 16)
           : Badge(
+              backgroundColor: AppTheme.brand,
+              textColor: Colors.white,
               label: Text('${song.versions}'),
               child: const Icon(AppIcons.material),
             ),
@@ -936,7 +939,9 @@ class MusicDockPlayer extends ConsumerWidget {
     if (track == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
     if (expanded) {
-      final transport = MediaQuery.sizeOf(context).height >= 780;
+      // The web radio adds 上一首 / 下一首 on a tall rail; here the rail
+      // also lists every section, so only a window tall enough for both.
+      final transport = MediaQuery.sizeOf(context).height >= 900;
       final hasNext = ref.watch(
         musicAudioHandlerProvider.select((h) => h.hasNext),
       );
@@ -1165,4 +1170,41 @@ class _MusicVolumeControlState extends ConsumerState<MusicVolumeControl> {
       ],
     );
   }
+}
+
+/// The web radio's player keys wherever a song is open: ⌘→ / ⌘← (Ctrl on
+/// other systems) and Shift+→ / Shift+← change song, Space plays or pauses
+/// while [focused] (nothing else holds focus, so a focused button keeps
+/// Space for itself), and M mutes. True when [event] was one of them.
+bool musicPlayerKey(
+  KeyEvent event,
+  MusicAudioHandler handler,
+  bool apple, {
+  required bool focused,
+}) {
+  final keys = HardwareKeyboard.instance;
+  final command = apple ? keys.isMetaPressed : keys.isControlPressed;
+  final plain =
+      !keys.isMetaPressed && !keys.isControlPressed && !keys.isAltPressed;
+  final skip = switch (event.logicalKey) {
+    LogicalKeyboardKey.arrowRight => handler.skipToNext,
+    LogicalKeyboardKey.arrowLeft => handler.skipToPrevious,
+    _ => null,
+  };
+  if (skip != null && (command || (plain && keys.isShiftPressed))) {
+    unawaited(skip());
+    return true;
+  }
+  if (!plain || keys.isShiftPressed) return false;
+  if (event.logicalKey == LogicalKeyboardKey.space && focused) {
+    if (handler.current != null && !handler.loading) {
+      unawaited(handler.playing ? handler.pause() : handler.play());
+    }
+    return true;
+  }
+  if (event.logicalKey == LogicalKeyboardKey.keyM) {
+    unawaited(handler.setMuted(!handler.muted));
+    return true;
+  }
+  return false;
 }
