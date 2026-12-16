@@ -479,7 +479,10 @@ MusicTrack _song(
   members: members,
   duration: const Duration(minutes: 4, seconds: 12),
   status: '完整',
+  cover: art(_songArt[int.parse(id) % _songArt.length]).toString(),
 );
+
+const _songArt = ['square-a', 'land-a', 'square-b', 'port-a', 'land-c'];
 
 /// Songs dated by Beijing day: the 22nd matches e7, the newest stream.
 final fixtureSongs = <MusicTrack>[
@@ -683,7 +686,7 @@ class FixtureAsfmApi extends AsfmApi {
             ...{for (final item in list) ...item.members},
           ],
           replayUrl: null,
-          replayCover: null,
+          replayCover: art('land-b').toString(),
           frame: null,
           replayDuration: const Duration(hours: 2),
           eventTag: '普通直播',
@@ -823,7 +826,7 @@ class FixtureAsfmApi extends AsfmApi {
     title: '冬夜歌单',
     description: '适合冬天晚上听的歌回',
     category: '主题',
-    cover: null,
+    cover: art('square-b').toString(),
     songCount: _performances.length,
     duration: const Duration(minutes: 42),
     items: detail ? _performances : const [],
@@ -839,6 +842,141 @@ class FixtureAsfmApi extends AsfmApi {
   Future<FmCatalogPlaylist> playlist(String id) async {
     if (fail) throw const ApiFailure(ApiFailureKind.offline);
     return _playlist(detail: true);
+  }
+
+  @override
+  Future<FmPicks> picks({
+    String? mood,
+    String? genre,
+    int batch = 0,
+    int limit = 12,
+  }) async {
+    if (fail) throw const ApiFailure(ApiFailureKind.offline);
+    final sessions = {for (final s in _buildSessions()) s.id: s};
+    return FmPicks(
+      date: DateTime.utc(2026, 9, 25),
+      batch: batch,
+      items: _performances.take(limit).toList(),
+      sessions: sessions,
+    );
+  }
+
+  @override
+  Future<FmOnThisDay> onThisDay(String monthDay, {int limit = 12}) async {
+    if (fail) throw const ApiFailure(ApiFailureKind.offline);
+    final items = [
+      for (final item in _performances)
+        if (item.date != null && item.date!.year < 2026) item,
+    ];
+    return FmOnThisDay(monthDay, items.length, items);
+  }
+
+  @override
+  Future<FmPerformance> song(String id) async =>
+      _performances.firstWhere((item) => item.id == id);
+
+  @override
+  Future<FmLyrics> lyrics(String id, {String? source}) async {
+    if (fail) throw const ApiFailure(ApiFailureKind.offline);
+    const lines = [
+      '风吹过的街道 灯一盏一盏亮起',
+      '我把想说的话 藏进这一首歌里',
+      '你听见了吗 远方传来的回音',
+      '每一次相遇 都像是久别重逢',
+      '就算走得很慢 也会走到你身边',
+      '月光落在窗前 照亮回家的路',
+      '把今天唱完 明天再见',
+    ];
+    return FmLyrics(
+      text: [
+        for (final (i, line) in lines.indexed)
+          '[${(i * 12 ~/ 60).toString().padLeft(2, '0')}:'
+              '${(i * 12 % 60).toString().padLeft(2, '0')}.00]$line',
+      ].join('\n'),
+      audioSource: 'any',
+      live: true,
+      offsets: const {},
+    );
+  }
+
+  FmMember _member(String name, int index) => FmMember(
+    name: name,
+    englishName: const ['Diana', 'Bella', 'Eileen', 'Xinyi', 'Sino'][index],
+    avatar: art(index.isEven ? 'square-a' : 'square-b').toString(),
+    performances: 320 - index * 40,
+    works: 140 - index * 15,
+    sessions: 90 - index * 10,
+    solos: 120 - index * 12,
+    firstDate: DateTime.utc(2021, 1, 1),
+    lastDate: DateTime.utc(2026, 9, 22),
+  );
+
+  @override
+  Future<List<FmMember>> members() async {
+    if (fail) throw const ApiFailure(ApiFailureKind.offline);
+    return [for (final (i, name) in asfmMembers.indexed) _member(name, i)];
+  }
+
+  @override
+  Future<FmMember> member(String name) async {
+    if (fail) throw const ApiFailure(ApiFailureKind.offline);
+    final index = asfmMembers.indexOf(name);
+    final base = _member(name, index < 0 ? 0 : index);
+    final works = _buildWorks();
+    return FmMember(
+      name: base.name,
+      englishName: base.englishName,
+      avatar: base.avatar,
+      performances: base.performances,
+      works: base.works,
+      sessions: base.sessions,
+      solos: base.solos,
+      firstDate: base.firstDate,
+      lastDate: base.lastDate,
+      byYear: const [
+        (year: 2024, count: 80),
+        (year: 2025, count: 120),
+        (year: 2026, count: 96),
+      ],
+      topWorks: works,
+      partners: const [(name: '乃琳', count: 42), (name: '贝拉', count: 30)],
+      recentSessions: _buildSessions(),
+      originalWorks: works.take(2).toList(),
+    );
+  }
+
+  @override
+  Future<FmStats> stats({int? year}) async {
+    if (fail) throw const ApiFailure(ApiFailureKind.offline);
+    return FmStats(
+      generatedAt: DateTime.utc(2026, 9, 25),
+      totals: (
+        performances: 1860,
+        works: 620,
+        sessions: 410,
+        playableAudio: 1700,
+        lyricsCount: 1200,
+      ),
+      byYear: const [
+        (year: 2024, performances: 520, sessions: 120, works: 260),
+        (year: 2025, performances: 640, sessions: 140, works: 300),
+        (year: 2026, performances: 700, sessions: 150, works: 310),
+      ],
+      byLanguage: const [
+        (name: '国语', count: 1200),
+        (name: '日语', count: 380),
+        (name: '粤语', count: 160),
+      ],
+      byMember: const [
+        (member: '嘉然', total: 620, solo: 300, chorus: 320),
+        (member: '贝拉', total: 480, solo: 220, chorus: 260),
+        (member: '乃琳', total: 520, solo: 240, chorus: 280),
+      ],
+      topWorks: _buildWorks(),
+      topCollaborations: const [
+        (pair: '嘉然+乃琳', members: ['嘉然', '乃琳'], count: 64),
+      ],
+    );
   }
 
   @override
