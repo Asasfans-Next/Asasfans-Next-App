@@ -9,6 +9,7 @@
 #include "float_lyrics_window.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
+#include "radio_meter.h"
 
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
@@ -91,6 +92,20 @@ bool FlutterWindow::OnCreate() {
         result->Success();
       });
 
+  radio_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "asasfans.next/music_loudness",
+      &flutter::StandardMethodCodec::GetInstance());
+  radio_channel_->SetMethodCallHandler(
+      [meter = std::make_shared<RadioMeter>()](
+          const flutter::MethodCall<flutter::EncodableValue>& call,
+          std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        if (call.method_name() == "peak") {
+          result->Success(flutter::EncodableValue(meter->Read()));
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([this]() {
     ClearStartupView();
   });
@@ -106,6 +121,7 @@ void FlutterWindow::OnDestroy() {
   ClearStartupView();
   // The channel talks through the engine; release it first.
   float_lyrics_.reset();
+  radio_channel_.reset();
   appearance_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

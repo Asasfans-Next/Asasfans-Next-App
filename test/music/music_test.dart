@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:asasfans_next/features/music/application/music_audio_handler.dart';
 import 'package:asasfans_next/features/music/application/music_downloads.dart';
+import 'package:asasfans_next/features/music/application/music_windows_level.dart';
 import 'package:asasfans_next/features/music/data/asfm_api.dart';
 import 'package:asasfans_next/features/music/data/music_download_store.dart';
 import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
@@ -713,6 +714,25 @@ void main() {
       );
       expect(adapter.requests.single.queryParameters['ids'], '[123,124]');
       expect(musicVolume(-6), closeTo(.5012, .001));
+    },
+  );
+
+  test(
+    'Windows adjusts replay peaks, preserves mute and resets per source',
+    () {
+      final level = WindowsMusicLevel();
+      final baseline = level.volume(.6, 0);
+      for (var i = 0; i < 20; i++) {
+        level.sample(.05, .6, 10);
+      }
+      expect(level.volume(.6, 0), greaterThan(baseline));
+      expect(level.volume(0, 0), 0);
+      level.sample(1, .6, 10);
+      expect(level.volume(.6, 0), lessThan(baseline));
+      level.reset();
+      level.sample(0, .6, 10);
+      expect(level.volume(.6, 0), baseline);
+      expect(level.volume(.6, 10), 1);
     },
   );
 

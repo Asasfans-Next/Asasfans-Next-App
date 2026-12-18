@@ -15,6 +15,7 @@ import '../data/music_download_store.dart';
 import '../data/music_stream_repository.dart';
 import '../domain/listen_tally.dart';
 import '../domain/music_track.dart';
+import 'music_windows_level.dart';
 
 /// Signed stream URLs never enter media metadata or the saved queue.
 class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
@@ -58,7 +59,9 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   static MusicDownload? _none(String _) => null;
   audio.AudioPlayer? _engine;
   audio.AudioPlayer get _player => _engine!;
-  audio.AndroidLoudnessEnhancer? _enhancer;
+  final _windowsLevel = WindowsMusicLevel();
+  Timer? _peakTimer;
+  int _levelRevision = 0;
   Future<void>? _ready;
   final _subscriptions = <StreamSubscription<dynamic>>[];
   List<MusicTrack> _tracks = [];
@@ -110,6 +113,9 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   MusicSource? _active;
 
   void _resetSource() {
+    _levelRevision++;
+    _peakTimer?.cancel();
+    _windowsLevel.reset();
     _active = null;
     _seekingTo = null;
     _sources = const [];
@@ -238,18 +244,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         if (Platform.isWindows) {
           JustAudioMediaKit.ensureInitialized(linux: false, windows: true);
         }
-        _enhancer = Platform.isAndroid ? audio.AndroidLoudnessEnhancer() : null;
-        _engine = audio.AudioPlayer(
-          audioPipeline: audio.AudioPipeline(androidAudioEffects: [?_enhancer]),
-        );
-        if (Platform.isAndroid) {
-          // Levelling attaches to the player's audio session.
-          _subscriptions.add(
-            _player.androidAudioSessionIdStream.listen((_) {
-              if (!_loading) unawaited(_applyLoudness());
-            }),
-          );
-        }
+        _engine = audio.AudioPlayer();
         _subscriptions.add(
           _player.playbackEventStream.listen((_) => _publish()),
         );
@@ -557,6 +552,12 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         // opens a clip at the position alone.
         final seekAfterLoad =
             Platform.isWindows && parts[target.index].start > Duration.zero;
+        _gain = gain.clamp(-14.0, 10.0);
+        if (Platform.isAndroid) {
+          // ExoPlayer decodes the first buffers during preparation.
+          await _applyLoudness(choice);
+          if (stale()) return false;
+        }
         await _player.setAudioSources(
           [
             for (final part in parts)
@@ -570,7 +571,6 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
           await _player.seek(target.local);
           if (stale()) return false;
         }
-        _gain = gain;
         await _applyLoudness(choice);
         if (stale()) return false;
         _active = choice;
@@ -749,8 +749,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   Future<void> _applyLoudness([MusicSource? opening]) async {
     final choice = opening ?? _active;
     if (_engine == null || choice == null) return;
-    // As the radio's web player levels: toward its target within 4 dB of
-    // NetEase's own gain, and within 10 dB for the rest.
+    final revision = ++_levelRevision;
     final range = !_loudness
         ? 0
         : choice.kind == MusicSourceKind.netease ||
@@ -760,48 +759,38 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     final gain = _loudness ? _gain : 0.0;
     final volume = _muted ? 0.0 : _volume;
     final level = musicVolume(gain, volume: volume);
-    if (_enhancer != null) {
-      if (await _levelAndroid(range, gain, volume)) {
-        // The levelling applies the gain and any volume above 60%, and then
-        // the track volume.
-        await _enhancer!.setEnabled(false);
-        await _player.setVolume(math.min(1, volume / .6));
-        return;
-      }
-      // ExoPlayer's volume stops at 1. Positive gain goes through its DSP.
-      await _player.setVolume(level.clamp(0.0, 1.0));
-      await _enhancer!.setEnabled(level > 1);
-      if (level > 1) {
-        await _enhancer!.setTargetGain(20 * math.log(level) / math.ln10);
-      }
-    } else {
-      if (Platform.isIOS || Platform.isMacOS) {
-        // The tap measures before any gain, so it is told the gain.
-        await _levelling.invokeMethod<void>('configure', {
-          'gain': gain,
-          'range': range,
-        });
-      }
-      await _player.setVolume(level);
+    if (Platform.isWindows) {
+      _peakTimer?.cancel();
+      if (!_loudness) _windowsLevel.reset();
+      await _player.setVolume(_windowsLevel.volume(volume, gain));
+      if (revision != _levelRevision || range == 0 || volume == 0) return;
+      var reading = false;
+      _peakTimer = Timer.periodic(const Duration(seconds: 1) ~/ 20, (_) async {
+        if (!playing || _loading || reading) return;
+        reading = true;
+        try {
+          final peak = await _levelling.invokeMethod<double>('peak');
+          if (peak == null || revision != _levelRevision || !playing) return;
+          final before = _windowsLevel.volume(volume, gain);
+          _windowsLevel.sample(peak, volume, range);
+          final next = _windowsLevel.volume(volume, gain);
+          if (next != before) await _player.setVolume(next);
+        } finally {
+          reading = false;
+        }
+      });
+      return;
     }
-  }
-
-  /// Whether Android levels the player's session. It does not with [range]
-  /// 0, below API 28, or on a device without the effect.
-  Future<bool> _levelAndroid(int range, double gain, double volume) async {
-    try {
-      return await _levelling.invokeMethod<bool>('configure', {
-            'session': _player.androidAudioSessionId ?? 0,
-            'range': range,
-            'gain': gain,
-            'boost': math.max(0.0, 20 * math.log(volume / .6) / math.ln10),
-          }) ??
-          false;
-    } on MissingPluginException {
-      // A media button can start the radio before the app's window, which
-      // registers the levelling, has opened.
-      return false;
+    if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS) {
+      await _levelling.invokeMethod<void>('configure', {
+        'gain': gain,
+        'range': range,
+        'boost': math.max(1.0, level),
+        'generation': _generation,
+      });
+      if (revision != _levelRevision) return;
     }
+    await _player.setVolume(Platform.isAndroid ? math.min(1.0, level) : level);
   }
 
   @override
@@ -1034,7 +1023,8 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
     }
-    if (_enhancer != null) unawaited(_levelAndroid(0, 0, 0));
+    _peakTimer?.cancel();
+    _levelRevision++;
     unawaited(_engine?.dispose());
     _position.dispose();
     super.dispose();

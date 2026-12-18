@@ -7,17 +7,20 @@
 #include <stdatomic.h>
 #include <math.h>
 
-// Levelling follows the radio's web player: a short-term RMS measured after
-// the track gain is pulled toward -16 dB within +/- range dB, falling fast
-// (0.45 s) and rising slowly (1.2 s), and held while the input is below -45 dB.
+// Measure pre-AGC energy in short windows, independently of the player's volume.
 static const double kTargetDb = -16, kGateDb = -45;
-static const double kAttack = 0.45, kRelease = 1.2;
-// The web averages 0.38 of each new 166 ms reading into the RMS.
-static const double kAverage = 0.38, kReading = 0.166;
-// Its peak limiter after the levelling: -1.5 dB, 3 ms attack, 150 ms release.
-static const double kLimit = 0.841395, kLimitAttack = 0.003, kLimitRelease = 0.15;
+static const double kAttack = 0.008, kRelease = 1.2;
+static const double kLimit = 0.841395, kLimitRelease = 0.15;
+
+// A load can contain several replay parts. Each tap owns its format but
+// picks up the previous part's envelope when it starts rendering.
+typedef struct {
+    _Atomic(double) meanSquare, level, limit;
+} MusicEnvelope;
 
 typedef struct {
+    CFTypeRef owner;
+    MusicEnvelope *shared;
     // Set by the player.
     _Atomic(float) gain;
     _Atomic(float) preGainDb;
@@ -34,7 +37,9 @@ static void GainInit(MTAudioProcessingTapRef tap, void *clientInfo, void **stora
 }
 
 static void GainFinalize(MTAudioProcessingTapRef tap) {
-    free(MTAudioProcessingTapGetStorage(tap));
+    MusicGain *state = MTAudioProcessingTapGetStorage(tap);
+    CFRelease(state->owner);
+    free(state);
 }
 
 static void GainPrepare(MTAudioProcessingTapRef tap, CMItemCount frames,
@@ -59,7 +64,7 @@ static inline void WriteSample(AudioBuffer *buffer, UInt32 i, double value, bool
 }
 
 // The mean of the channels' powers, so opposite-phase channels do not cancel.
-static double MeanSquare(const AudioBufferList *buffers, UInt32 frames, bool floating, UInt32 bits) {
+static double MeanSquare(const AudioBufferList *buffers, UInt32 start, UInt32 frames, bool floating, UInt32 bits) {
     double energy = 0;
     UInt32 samples = 0;
     for (UInt32 b = 0; b < buffers->mNumberBuffers; b++) {
@@ -67,7 +72,7 @@ static double MeanSquare(const AudioBufferList *buffers, UInt32 frames, bool flo
         UInt32 count = frames * buffer->mNumberChannels;
         samples += count;
         for (UInt32 i = 0; i < count; i++) {
-            double sample = ReadSample(buffer, i, floating, bits);
+            double sample = ReadSample(buffer, start * buffer->mNumberChannels + i, floating, bits);
             energy += sample * sample;
         }
     }
@@ -80,22 +85,16 @@ static double NextLevel(MusicGain *state, double power, double seconds, double r
     double level = state->level;
     if (power <= 0) return level;
     double preDb = atomic_load_explicit(&state->preGainDb, memory_order_relaxed);
-    double levelDb = 20 * log10(level);
-    double instantDb = 10 * log10(power) + preDb;
-    if (instantDb < kGateDb || instantDb + levelDb < kGateDb) return level;
-
-    // The web averages after its levelling gain; a block of any length
-    // weighs as much as the same time in 166 ms readings would.
-    double levelled = power * pow(10, preDb / 10) * level * level;
-    double weight = 1 - pow(1 - kAverage, seconds / kReading);
-    state->meanSquare = state->meanSquare == 0 ? levelled
-        : state->meanSquare + weight * (levelled - state->meanSquare);
-    double averageDb = 10 * log10(state->meanSquare);
-    double inputDb = averageDb - levelDb;
-    if (averageDb < kGateDb || inputDb < kGateDb) return level;
-
+    power *= pow(10, preDb / 10);
+    if (10 * log10(power) < kGateDb) return level;
+    double previous = state->meanSquare > 0 ? state->meanSquare : power;
+    state->meanSquare = power + (previous - power) * exp(-seconds / 0.35);
+    bool fast = power > previous * 16;
+    if (fast) state->meanSquare = fmax(state->meanSquare, power * 0.85);
+    double inputDb = 10 * log10(fast ? power : state->meanSquare);
     double wanted = pow(10, fmax(-range, fmin(range, kTargetDb - inputDb)) / 20);
-    double tau = wanted < level ? kAttack : kRelease;
+    bool urgent = fast || state->meanSquare * level * level > 0.0631;
+    double tau = wanted >= level ? kRelease : (urgent ? kAttack : 0.15);
     return wanted + (level - wanted) * exp(-seconds / tau);
 }
 
@@ -117,25 +116,25 @@ static void GainProcess(MTAudioProcessingTapRef tap, CMItemCount frames,
     double gain = atomic_load_explicit(&state->gain, memory_order_relaxed);
     double range = atomic_load_explicit(&state->rangeDb, memory_order_relaxed);
     double rate = state->format.mSampleRate;
-    double from = state->level;
-    if (range > 0) {
-        state->level = NextLevel(state, MeanSquare(buffers, count, floating, bits),
-                                 count / rate, range);
-    } else {
-        state->meanSquare = 0;
-        state->level = 1;
-        state->limit = 1;
-    }
-    if (gain == 1 && from == 1 && state->level == 1) return;
-
-    // Ramp the levelling gain across the block, the same for every channel,
-    // whether the channels are interleaved or not.
-    double step = (state->level - from) / count;
-    double attack = 1 - exp(-1 / (kLimitAttack * rate));
-    double release = 1 - exp(-1 / (kLimitRelease * rate));
-    for (UInt32 frame = 0; frame < count; frame++) {
-        double scale = gain * (from + (frame + 1) * step);
+    state->meanSquare = atomic_load_explicit(&state->shared->meanSquare, memory_order_relaxed);
+    state->level = atomic_load_explicit(&state->shared->level, memory_order_relaxed);
+    state->limit = atomic_load_explicit(&state->shared->limit, memory_order_relaxed);
+    // AVFoundation varies callback sizes. Keep the same 128-frame control
+    // window for a 512-frame callback and a long block after a seek.
+    double recover = exp(-1 / (kLimitRelease * rate));
+    for (UInt32 start = 0; start < count; start += 128) {
+        UInt32 length = count - start < 128 ? count - start : 128;
+        double from = state->level;
         if (range > 0) {
+            double power = MeanSquare(buffers, start, length, floating, bits);
+            state->level = NextLevel(state, power, length / rate, range);
+        } else {
+            state->meanSquare = 0;
+            state->level = 1;
+        }
+        double step = (state->level - from) / length;
+        for (UInt32 frame = start; frame < start + length; frame++) {
+            double scale = gain * (from + (frame - start + 1) * step);
             double peak = 0;
             for (UInt32 b = 0; b < buffers->mNumberBuffers; b++) {
                 const AudioBuffer *buffer = &buffers->mBuffers[b];
@@ -144,18 +143,23 @@ static void GainProcess(MTAudioProcessingTapRef tap, CMItemCount frames,
                     peak = fmax(peak, fabs(ReadSample(buffer, i, floating, bits) * scale));
                 }
             }
-            double wanted = peak > kLimit ? kLimit / peak : 1;
-            state->limit += (wanted - state->limit) * (wanted < state->limit ? attack : release);
+            // Protect the very first transient, even when only the volume
+            // boost is enabled. One envelope preserves the stereo image.
+            double next = 1 + (state->limit - 1) * recover;
+            state->limit = peak * next > kLimit ? kLimit / peak : next;
             scale *= state->limit;
-        }
-        for (UInt32 b = 0; b < buffers->mNumberBuffers; b++) {
-            AudioBuffer *buffer = &buffers->mBuffers[b];
-            for (UInt32 c = 0; c < buffer->mNumberChannels; c++) {
-                UInt32 i = frame * buffer->mNumberChannels + c;
-                WriteSample(buffer, i, ReadSample(buffer, i, floating, bits) * scale, floating, bits);
+            for (UInt32 b = 0; b < buffers->mNumberBuffers; b++) {
+                AudioBuffer *buffer = &buffers->mBuffers[b];
+                for (UInt32 c = 0; c < buffer->mNumberChannels; c++) {
+                    UInt32 i = frame * buffer->mNumberChannels + c;
+                    WriteSample(buffer, i, ReadSample(buffer, i, floating, bits) * scale, floating, bits);
+                }
             }
         }
     }
+    atomic_store_explicit(&state->shared->meanSquare, state->meanSquare, memory_order_relaxed);
+    atomic_store_explicit(&state->shared->level, state->level, memory_order_relaxed);
+    atomic_store_explicit(&state->shared->limit, state->limit, memory_order_relaxed);
 }
 
 // The per-player method channel remains owned by just_audio.
@@ -174,11 +178,11 @@ static void GainProcess(MTAudioProcessingTapRef tap, CMItemCount frames,
 @implementation MusicGainPlayer {
     float _extraGain;
     BOOL _advancing;
+    NSMutableData *_envelope;
 }
 
-// Each item carries its own tap, so every song and every part of a replay
-// starts levelling afresh, as the web player does on each load.
 - (FlutterError *)applyGainToItem:(AVPlayerItem *)item {
+    if (_extraGain == 0) return nil;
     MTAudioProcessingTapRef tap = item.audioMix.inputParameters.firstObject.audioTapProcessor;
     if (tap) {
         MusicGain *state = MTAudioProcessingTapGetStorage(tap);
@@ -187,7 +191,6 @@ static void GainProcess(MTAudioProcessingTapRef tap, CMItemCount frames,
         atomic_store_explicit(&state->rangeDb, _rangeDb, memory_order_relaxed);
         return nil;
     }
-    if (_extraGain <= 1 && _rangeDb == 0) return nil;
     AVAssetTrack *track = [item.asset tracksWithMediaType:AVMediaTypeAudio].firstObject;
     if (!track) {
         return [FlutterError errorWithCode:@"music_gain" message:@"无法读取音频轨道" details:nil];
@@ -196,8 +199,15 @@ static void GainProcess(MTAudioProcessingTapRef tap, CMItemCount frames,
     atomic_init(&gain->gain, _extraGain);
     atomic_init(&gain->preGainDb, _preGainDb);
     atomic_init(&gain->rangeDb, _rangeDb);
-    gain->level = 1;
-    gain->limit = 1;
+    if (!_envelope) {
+        _envelope = [NSMutableData dataWithLength:sizeof(MusicEnvelope)];
+        MusicEnvelope *initial = _envelope.mutableBytes;
+        atomic_init(&initial->meanSquare, 0);
+        atomic_init(&initial->level, 1);
+        atomic_init(&initial->limit, 1);
+    }
+    gain->owner = CFBridgingRetain(_envelope);
+    gain->shared = _envelope.mutableBytes;
     MTAudioProcessingTapCallbacks callbacks = {
         kMTAudioProcessingTapCallbacksVersion_0, gain,
         GainInit, GainFinalize, GainPrepare, GainUnprepare, GainProcess
@@ -205,6 +215,7 @@ static void GainProcess(MTAudioProcessingTapRef tap, CMItemCount frames,
     OSStatus status = MTAudioProcessingTapCreate(
         kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap);
     if (status != noErr) {
+        CFRelease(gain->owner);
         free(gain);
         return [FlutterError errorWithCode:@"music_gain" message:@"无法调整音频增益" details:@(status)];
     }
@@ -221,7 +232,8 @@ static void GainProcess(MTAudioProcessingTapRef tap, CMItemCount frames,
 - (void)handleMethodCall:(FlutterMethodCall *)call result:(FlutterResult)result {
     if ([call.method isEqualToString:@"load"]) {
         // The new song's settings follow its load.
-        _extraGain = 1;
+        _envelope = nil;
+        _extraGain = 0;
         _rangeDb = 0;
     }
     if (![call.method isEqualToString:@"setVolume"]) {

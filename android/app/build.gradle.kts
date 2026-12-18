@@ -187,3 +187,29 @@ dependencies {
 }
 
 flutter { source = "../.." }
+
+// just_audio 0.10.6 constructs its own Media3 renderer factory. Supply our
+// audio sink at that one construction site in the generated build directory.
+// Register with the engine so a media-button start also has the channel.
+project(":just_audio") {
+    val original = file("src/main/java")
+    val radioDir = layout.buildDirectory.dir("radioSources")
+    val radioSources = tasks.register<Sync>("radioSources") {
+        into(radioDir)
+        from(original) {
+            include("**/*.java")
+            filter { line: String ->
+                line.replace("new DefaultRenderersFactory(context)", "new MusicRenderers(context)")
+                    .replace("BinaryMessenger messenger = binding.getBinaryMessenger();",
+                        "BinaryMessenger messenger = binding.getBinaryMessenger(); MusicRenderers.attach(messenger);")
+            }
+        }
+        from(rootProject.file("fm")) { include("*.java") }
+    }
+    plugins.withId("com.android.library") {
+        extensions.configure<com.android.build.gradle.LibraryExtension> {
+            sourceSets.getByName("main").java.setSrcDirs(listOf(radioDir.get().asFile))
+        }
+        tasks.named("preBuild").configure { dependsOn(radioSources) }
+    }
+}

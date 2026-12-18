@@ -45,6 +45,7 @@ class FlutterWindow : public Win32Window {
   // through this channel. No value means the system decides.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       appearance_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> radio_channel_;
   std::optional<bool> dark_override_;
 
   // Applies the app's choice to the frame, or the system theme.
