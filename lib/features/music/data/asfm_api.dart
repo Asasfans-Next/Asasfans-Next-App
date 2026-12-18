@@ -653,7 +653,9 @@ class FmStats {
 }
 
 class FmLyrics {
+  final Map<int, List<MusicWord>> wordTimings;
   const FmLyrics({
+    this.wordTimings = const {},
     required this.text,
     required this.audioSource,
     required this.live,
@@ -1065,6 +1067,20 @@ class AsfmApi {
     );
     return FmLyrics(
       text: _optional(body['lrcText']),
+      wordTimings: {
+        for (final entry in _map(
+          body['wordTimings'] ?? const <String, Object?>{},
+        ).entries)
+          int.parse(entry.key): [
+            for (final word in _map(entry.value)['words'] as List)
+              if (word case [
+                final String part,
+                final int start,
+                final int duration,
+              ])
+                (text: part, startMs: start, durationMs: duration),
+          ],
+      },
       audioSource: _optional(body['audioSourceKind']),
       live: body['hasLiveTimeline'] == true,
       offsets: {

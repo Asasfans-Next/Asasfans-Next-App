@@ -87,6 +87,49 @@ Map<String, Object?> _performance(String id, {Map<String, Object?>? more}) => {
 };
 
 void main() {
+  test(
+    'word timing follows the sorted line and keeps the original text',
+    () async {
+      final api = AsfmApi(
+        Dio()
+          ..httpClientAdapter = _Adapter(
+            (_) => (
+              200,
+              {
+                'lrcText': '[00:02]晚安\n[00:01]你好',
+                'hasLiveTimeline': true,
+                'audioSourceKind': 'netease',
+                'wordTimings': {
+                  '0': {
+                    'method': 'mms',
+                    'words': [
+                      ['你', 0, 120],
+                      ['好', 190, 430],
+                    ],
+                  },
+                  '1': {
+                    'method': 'krc',
+                    'words': [
+                      ['不同', 0, 120],
+                    ],
+                  },
+                },
+              },
+            ),
+          ),
+      );
+      final data = await api.lyrics('1', source: 'netease');
+      final parsed = parseLyrics(
+        data.text!,
+        shift: const Duration(milliseconds: 150),
+        wordTimings: data.wordTimings,
+      );
+      expect(parsed.lines.first.at, const Duration(milliseconds: 1150));
+      expect(parsed.lines.first.words.last.startMs, 190);
+      expect(parsed.lines.last.words, isEmpty);
+    },
+  );
+
   MusicSongQuery filters({
     String q = ' 歌 ',
     String singing = 'chorus',

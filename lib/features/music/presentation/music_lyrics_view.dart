@@ -153,6 +153,8 @@ class _LyricsListState extends ConsumerState<_LyricsList> {
   late int _activeIndex = widget.lyrics.indexAt(widget.handler.position);
   var _manual = false;
   Timer? _resumeFollow;
+  Timer? _wordTimer;
+  late final ValueNotifier<Duration> _clock;
 
   static List<GlobalKey> _makeKeys(int count) =>
       List<GlobalKey>.generate(count, (_) => GlobalKey());
@@ -160,6 +162,15 @@ class _LyricsListState extends ConsumerState<_LyricsList> {
   @override
   void initState() {
     super.initState();
+    _clock = ValueNotifier(widget.handler.position);
+    if (widget.lyrics.timed &&
+        widget.lyrics.lines.any((line) => line.words.isNotEmpty)) {
+      _wordTimer = Timer.periodic(const Duration(milliseconds: 32), (_) {
+        if (widget.handler.playing && TickerMode.valuesOf(context).enabled) {
+          _onPosition();
+        }
+      });
+    }
     widget.handler.positionListenable.addListener(_onPosition);
     if (_activeIndex >= 0) {
       _scheduleScrollTo(_activeIndex, jump: true);
@@ -178,6 +189,8 @@ class _LyricsListState extends ConsumerState<_LyricsList> {
   @override
   void dispose() {
     _resumeFollow?.cancel();
+    _wordTimer?.cancel();
+    _clock.dispose();
     widget.handler.positionListenable.removeListener(_onPosition);
     _scroll.dispose();
     super.dispose();
@@ -185,7 +198,10 @@ class _LyricsListState extends ConsumerState<_LyricsList> {
 
   void _onPosition() {
     if (!widget.lyrics.timed) return;
-    final next = widget.lyrics.indexAt(widget.handler.position);
+    final position = widget.handler.position;
+    if (_clock.value == position) return;
+    _clock.value = position;
+    final next = widget.lyrics.indexAt(position);
     if (next == _activeIndex) return;
     setState(() => _activeIndex = next);
     if (!_manual) {
@@ -370,7 +386,8 @@ class _LyricsListState extends ConsumerState<_LyricsList> {
                                   KeyedSubtree(
                                     key: _lineKeys[i],
                                     child: _LyricLineRow(
-                                      text: line.text,
+                                      line: line,
+                                      clock: _clock,
                                       centered: settings.centered,
                                       distance: _activeIndex < 0 || _manual
                                           ? 0
@@ -431,7 +448,8 @@ class _LyricsListState extends ConsumerState<_LyricsList> {
 
 class _LyricLineRow extends StatelessWidget {
   const _LyricLineRow({
-    required this.text,
+    required this.line,
+    required this.clock,
     required this.active,
     required this.centered,
     required this.distance,
@@ -440,7 +458,8 @@ class _LyricLineRow extends StatelessWidget {
     required this.duration,
     required this.onTap,
   });
-  final String text;
+  final MusicLyricLine line;
+  final ValueListenable<Duration> clock;
   final bool active;
   final bool centered;
   final int distance;
@@ -464,10 +483,37 @@ class _LyricLineRow extends StatelessWidget {
             duration: duration,
             curve: AppCurves.standard,
             style: style ?? DefaultTextStyle.of(context).style,
-            child: Text(
-              text,
-              textAlign: centered ? TextAlign.center : TextAlign.left,
-            ),
+            child: active && line.words.isNotEmpty
+                ? ValueListenableBuilder<Duration>(
+                    valueListenable: clock,
+                    builder: (context, position, _) {
+                      final elapsed = (position - line.at!).inMilliseconds;
+                      final colors = Theme.of(context).colorScheme;
+                      return Text.rich(
+                        TextSpan(
+                          children: [
+                            for (final word in line.words)
+                              TextSpan(
+                                text: word.text,
+                                style: TextStyle(
+                                  color: elapsed < word.startMs
+                                      ? colors.onSurfaceVariant
+                                      : elapsed < word.startMs + word.durationMs
+                                      ? colors.primary
+                                      : colors.onSurface,
+                                ),
+                              ),
+                          ],
+                        ),
+                        semanticsLabel: line.text,
+                        textAlign: centered ? TextAlign.center : TextAlign.left,
+                      );
+                    },
+                  )
+                : Text(
+                    line.text,
+                    textAlign: centered ? TextAlign.center : TextAlign.left,
+                  ),
           ),
         ),
       ),

@@ -299,11 +299,11 @@ final musicLyricsProvider = FutureProvider.autoDispose<MusicLyrics?>((
   }
   // A replay crossing video parts maps each line into the part it falls in.
   if (parts != null) {
-    final lines = parseLyrics(text).lines;
+    final lines = parseLyrics(text, wordTimings: lyrics.wordTimings).lines;
     final timed = [
       for (final line in lines)
         if (lyricPlaybackTime(line.at, parts, lyrics) case final at?)
-          MusicLyricLine(at, line.text),
+          MusicLyricLine(at, line.text, line.words),
     ]..sort((a, b) => a.at!.compareTo(b.at!));
     return timed.isNotEmpty
         ? MusicLyrics(timed)
@@ -314,7 +314,11 @@ final musicLyricsProvider = FutureProvider.autoDispose<MusicLyrics?>((
   final shift = Duration(
     microseconds: ((offset ?? 0) * Duration.microsecondsPerSecond).round(),
   );
-  return parseLyrics(text, shift: shift - (timing?.start ?? Duration.zero));
+  return parseLyrics(
+    text,
+    shift: shift - (timing?.start ?? Duration.zero),
+    wordTimings: lyrics.wordTimings,
+  );
 });
 
 /// Looks saved songs up in the radio's catalogue, gathering the ids asked

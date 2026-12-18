@@ -147,10 +147,13 @@ enum MusicSourceKind {
   final String label;
 }
 
+typedef MusicWord = ({String text, int startMs, int durationMs});
+
 /// One line of lyrics; [at] is where it starts in the audio being played,
 /// null for lyrics without times.
 class MusicLyricLine {
-  const MusicLyricLine(this.at, this.text);
+  const MusicLyricLine(this.at, this.text, [this.words = const []]);
+  final List<MusicWord> words;
   final Duration? at;
   final String text;
 }
@@ -175,12 +178,16 @@ class MusicLyrics {
 /// [text] as lines: LRC time tags give each line its start (several tags
 /// repeat a line), shifted by [shift]; text without tags is kept untimed.
 /// Blank lines and metadata tags are dropped.
-MusicLyrics parseLyrics(String text, {Duration shift = Duration.zero}) {
+MusicLyrics parseLyrics(
+  String text, {
+  Duration shift = Duration.zero,
+  Map<int, List<MusicWord>> wordTimings = const {},
+}) {
   final offsetTag = RegExp(r'\[offset:([+-]?\d+)\]', caseSensitive: false);
   final offset = Duration(
     milliseconds: int.tryParse(offsetTag.firstMatch(text)?[1] ?? '') ?? 0,
   );
-  final tag = RegExp(r'\[(\d{1,3}):(\d{1,2}(?:\.\d{1,3})?)\]');
+  final tag = RegExp(r'\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]');
   final timed = <MusicLyricLine>[];
   final plain = <MusicLyricLine>[];
   for (final raw in text.replaceAll(offsetTag, '').split(RegExp(r'\r?\n'))) {
@@ -197,7 +204,7 @@ MusicLyrics parseLyrics(String text, {Duration shift = Duration.zero}) {
       final at = Duration(
         milliseconds:
             (int.parse(match.group(1)!) * 60000 +
-                    double.parse(match.group(2)!) * 1000)
+                    double.parse(match.group(2)!.replaceAll(':', '.')) * 1000)
                 .round(),
       );
       final adjusted = at + offset;
@@ -210,7 +217,18 @@ MusicLyrics parseLyrics(String text, {Duration shift = Duration.zero}) {
     }
   }
   if (timed.isEmpty) return MusicLyrics(List.unmodifiable(plain));
-  timed.sort((a, b) => a.at!.compareTo(b.at!));
+  // Equal timestamps keep the LRC order used by the server.
+  final order = {for (final (i, line) in timed.indexed) line: i};
+  timed.sort(
+    (a, b) =>
+        a.at == b.at ? order[a]!.compareTo(order[b]!) : a.at!.compareTo(b.at!),
+  );
+  for (final (i, line) in timed.indexed) {
+    final words = wordTimings[i];
+    if (words != null && words.map((w) => w.text).join() == line.text) {
+      timed[i] = MusicLyricLine(line.at, line.text, words);
+    }
+  }
   return MusicLyrics(List.unmodifiable(timed));
 }
 
