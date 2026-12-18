@@ -412,10 +412,12 @@ class MusicSongTile extends ConsumerWidget {
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final rowWidth =
         availableWidth ?? (windowWidth - AppTokens.gutter(windowWidth) * 2);
-    final effectiveSpan = availableWidth ?? windowWidth;
     // Keep multi-column mode only when title, date, and duration all have room.
     final columns =
         rowWidth >= columnsWidth && rowWidth >= 380 * textScale.clamp(1.0, 1.8);
+    final showMenu = columns || rowWidth >= 300;
+    final effectiveSpan =
+        (availableWidth ?? windowWidth) - (showMenu && !columns ? 48 : 0);
     // On narrow phones, narrow cards, or enlarged text, split singers and
     // date/duration onto two lines so singers are not squeezed out by the date.
     final twoLineSubtitle = !columns && effectiveSpan < 180 * textScale + 150;
@@ -635,7 +637,7 @@ class MusicSongTile extends ConsumerWidget {
                 ] else
                   const SizedBox(width: 4),
                 MusicFavoriteButton(track: track, confirm: true),
-                if (columns)
+                if (showMenu)
                   Builder(
                     builder: (button) => AppButton.icon(
                       tooltip: '曲目操作',

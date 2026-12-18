@@ -6,6 +6,7 @@ import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_dialog.dart';
 import '../../../shared/widgets/app_list.dart';
+import '../../../shared/widgets/app_menu.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_panel.dart';
 import '../../../shared/widgets/app_states.dart';
@@ -95,7 +96,7 @@ Future<void> addToMusicPlaylist(
   final router = GoRouter.maybeOf(context);
   final library = container.read(personalPlaylistsProvider)!;
   if (ids.length > 500) {
-    toast('每张歌单最多 500 首，请减少所选曲目');
+    toast('每张歌单最多 500 首');
     return;
   }
   final target = ids.isEmpty
@@ -311,7 +312,7 @@ class _DetailState extends ConsumerState<_Detail> {
   Future<void> run(
     Future<void> Function(PersonalPlaylists library) action,
   ) async {
-    if (busy) return;
+    if (!mounted || busy) return;
     final library = ref.read(personalPlaylistsProvider);
     if (library == null) {
       await context.push('/mine/account');
@@ -356,9 +357,8 @@ class _DetailState extends ConsumerState<_Detail> {
     if (enable && (!shared || reset)) {
       final ok = await showAppConfirm(
         context,
-        title: reset ? '更换分享链接？' : '开启链接分享？',
-        message: '${reset ? "原链接将立即失效。" : ""}持有链接的人可以收听最新曲目并另存副本。',
-        confirmLabel: '复制链接',
+        title: reset ? '更换链接并停用原链接？' : '开启歌单链接分享？',
+        confirmLabel: reset ? '更换并复制' : '开启并复制',
       );
       if (!ok || !mounted) return;
     }
@@ -385,7 +385,6 @@ class _DetailState extends ConsumerState<_Detail> {
     final ok = await showAppConfirm(
       context,
       title: '删除「${list.name}」？',
-      message: shared ? '分享链接将同时失效。' : null,
       confirmLabel: '删除',
       destructive: true,
     );
@@ -526,20 +525,27 @@ class _DetailState extends ConsumerState<_Detail> {
                             onPressed: busy ? null : () => run(share),
                             label: Text(shared ? '复制链接' : '分享'),
                           ),
-                          if (shared) ...[
-                            AppButton(
-                              onPressed: busy
-                                  ? null
-                                  : () => run((v) => share(v, reset: true)),
-                              child: const Text('更换链接'),
+                          if (shared)
+                            AppMenu(
+                              tooltip: '管理分享',
+                              items: [
+                                AppMenuItem(
+                                  icon: AppIcons.refresh,
+                                  label: '更换链接',
+                                  enabled: !busy,
+                                  onSelected: () =>
+                                      run((v) => share(v, reset: true)),
+                                ),
+                                AppMenuItem(
+                                  icon: AppIcons.close,
+                                  label: '关闭分享',
+                                  destructive: true,
+                                  enabled: !busy,
+                                  onSelected: () =>
+                                      run((v) => share(v, enable: false)),
+                                ),
+                              ],
                             ),
-                            AppButton(
-                              onPressed: busy
-                                  ? null
-                                  : () => run((v) => share(v, enable: false)),
-                              child: const Text('关闭分享'),
-                            ),
-                          ],
                         ],
                       ],
                     ),
