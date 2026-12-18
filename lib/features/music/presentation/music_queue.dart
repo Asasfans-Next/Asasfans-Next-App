@@ -11,6 +11,7 @@ import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../application/music_audio_handler.dart';
 import '../domain/music_track.dart';
+import 'music_personal_playlists.dart';
 import 'music_cover.dart';
 
 /// The queue as the web radio shows it: 正在播放, then 接下来 (the songs
@@ -147,7 +148,24 @@ class MusicQueue extends StatelessWidget {
           sliver: SliverMainAxisGroup(
             slivers: [
               if (current != null) ...[
-                SliverToBoxAdapter(child: heading('正在播放')),
+                SliverToBoxAdapter(
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      heading('正在播放'),
+                      AppButton.withIcon(
+                        icon: const Icon(AppIcons.enqueue),
+                        label: const Text('存为歌单'),
+                        onPressed: () => addToMusicPlaylist(
+                          context,
+                          tracks.skip(at).map((v) => v.id),
+                          scope: '正在播放和接下来',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 SliverToBoxAdapter(child: row(current, at)),
               ],
               SliverToBoxAdapter(child: heading('接下来')),

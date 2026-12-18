@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/calendar/presentation/calendar_page.dart';
 import '../../features/music/application/music_browse.dart';
 import '../../features/music/presentation/music_catalog_pages.dart';
+import '../../features/music/presentation/music_personal_playlists.dart';
 import '../../features/music/presentation/music_downloads_page.dart';
 import '../../features/music/presentation/music_favorites_page.dart';
 import '../../features/music/presentation/music_member_page.dart';
@@ -140,6 +141,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   ),
                 ),
                 routes: [
+                  GoRoute(
+                    path: 'personal/:id',
+                    builder: (_, state) => MusicPersonalPage(
+                      source: (id: state.pathParameters['id']!, shared: false),
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'share',
+                    redirect: (_, state) =>
+                        state.extra is String ? null : '/music?tab=playlists',
+                    builder: (_, state) => MusicPersonalPage(
+                      source: (id: state.extra! as String, shared: true),
+                    ),
+                  ),
                   GoRoute(
                     path: 'catalog/:id',
                     builder: (_, state) =>

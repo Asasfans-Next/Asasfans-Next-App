@@ -33,6 +33,7 @@ import '../domain/music_track.dart';
 import 'music_browse_views.dart';
 import 'music_cards.dart';
 import 'music_cover.dart';
+import 'music_personal_playlists.dart';
 import 'music_session_page.dart';
 
 Future<void> _openExternalLink(
@@ -828,6 +829,16 @@ List<AppMenuEntry> _songMenuItems({
               ),
             )
           : () => unawaited(_keepWithUndo(toast, container, track)),
+    ),
+    AppMenuItem(
+      icon: AppIcons.enqueue,
+      label: '加入歌单',
+      onSelected: () {
+        final caller = liveContext();
+        if (caller != null) {
+          unawaited(addToMusicPlaylist(caller, [current?.id ?? track.id]));
+        }
+      },
     ),
     if (workId != null)
       AppMenuItem(

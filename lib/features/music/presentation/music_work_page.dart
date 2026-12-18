@@ -90,8 +90,6 @@ class MusicWorkPage extends ConsumerWidget {
     }
     return musicDetailPage(ref, '作品', provider, (work) {
       final all = work.performances.toList()..sort(_chronological);
-      final tracks = musicDetailTracks(ref, all.reversed.toList());
-      final playable = musicPlayableTracks(ref, tracks).length;
       final member = ref.watch(_member(id));
       final type = ref.watch(_type(id));
       final sort = ref.watch(_sort(id));
@@ -110,6 +108,8 @@ class MusicWorkPage extends ConsumerWidget {
           return order == 0 ? _chronological(b, a) : order;
         });
       }
+      final tracks = musicPlayableTracks(ref, musicDetailTracks(ref, visible));
+      final playable = tracks.length;
       final dated = all.where((song) => song.date != null).toList();
       final sessions = {for (final song in visible) song.id: _session(song)};
       final confirmed =
@@ -176,7 +176,7 @@ class MusicWorkPage extends ConsumerWidget {
                   children: [
                     MusicPlayActions(
                       tracks: tracks,
-                      playSemantics: '播放全部 $playable 个版本',
+                      playSemantics: '播放所选 $playable 个版本',
                     ),
                     AppButton.icon(
                       icon: const Icon(AppIcons.link),

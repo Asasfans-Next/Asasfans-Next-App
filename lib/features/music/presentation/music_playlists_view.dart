@@ -18,6 +18,8 @@ import '../data/asfm_api.dart';
 import 'music_browse_views.dart';
 import 'music_cards.dart';
 import 'music_cover.dart';
+import '../application/personal_playlists.dart';
+import 'music_personal_playlists.dart';
 
 final _latestFavorite = FutureProvider.autoDispose((ref) async {
   final repository = ref.watch(libraryRepositoryProvider);
@@ -89,7 +91,10 @@ class MusicPlaylistsView extends ConsumerWidget {
       resetKey: (search, category),
       section: MusicSection.playlists,
       header: header,
-      onRefresh: () async => ref.invalidate(musicCatalogPlaylistsProvider),
+      onRefresh: () async {
+        ref.invalidate(playlistShelfProvider);
+        ref.invalidate(musicCatalogPlaylistsProvider);
+      },
       slivers: (context, gutter) => [
         SliverToBoxAdapter(
           child: Padding(
@@ -98,6 +103,7 @@ class MusicPlaylistsView extends ConsumerWidget {
               spacing: 16,
               children: [
                 _EntryCards(entries: entries),
+                PersonalPlaylistShelf(search: search),
                 MusicSearchField(
                   value: search,
                   hintText: '搜索歌单',
@@ -175,6 +181,45 @@ class _EntryCards extends StatelessWidget {
       builder: (context, constraints) {
         final abreast =
             constraints.maxWidth / entries.length >= 150 * scale + 10;
+        if (!abreast && constraints.maxWidth / entries.length >= 97 * scale) {
+          return Row(
+            spacing: 6,
+            children: [
+              for (final (leading, name, detail, path) in entries)
+                Expanded(
+                  child: AppCard(
+                    padding: EdgeInsets.zero,
+                    child: AppPressable(
+                      radius: AppTokens.cardRadius,
+                      onTap: () => context.push(path),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 12,
+                          horizontal: 4,
+                        ),
+                        child: Column(
+                          spacing: 4,
+                          children: [
+                            SizedBox.square(
+                              dimension: 44,
+                              child: Center(child: leading),
+                            ),
+                            Text(name, style: theme.textTheme.titleSmall),
+                            Text(
+                              detail,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontFeatures: AppTheme.tabular,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        }
         if (!abreast) {
           return Column(
             spacing: 10,

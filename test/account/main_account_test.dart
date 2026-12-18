@@ -35,6 +35,8 @@ const item = ContentSnapshot(
 );
 
 class FakeMainApi implements MainAccountApi {
+  @override
+  AccountPlaylists get playlists => throw UnimplementedError();
   bool expired = false;
   int revoked = 0;
   String? sentTo;

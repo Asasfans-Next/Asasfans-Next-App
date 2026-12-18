@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import '../../music/domain/personal_playlist.dart';
 import '../domain/main_account.dart';
 import 'cap_solver.dart';
 import '../../library/data/cloud_collections.dart';
@@ -8,6 +9,8 @@ import '../../content/data/dynamic_post_repository.dart';
 import '../../content/data/dynamic_fanart_repository.dart';
 
 abstract interface class MainAccountApi {
+  AccountPlaylists get playlists;
+
   /// [account] is a username or a verified email address.
   Future<MainSession> login(String account, String password);
 
@@ -59,6 +62,8 @@ abstract interface class MainAccountApi {
 /// Dedicated first-party transport. Public feeds, feedback and media use their own clients.
 class HttpMainAccountApi implements MainAccountApi {
   HttpMainAccountApi(this.dio, this.baseUrl);
+  @override
+  late final playlists = AccountPlaylists(this);
   final Dio dio;
   final Uri baseUrl;
 
@@ -95,7 +100,7 @@ class HttpMainAccountApi implements MainAccountApi {
           missing: status == 404,
         );
       }
-      throw const MainAccountFailure('账号服务连接失败，请重试');
+      throw MainAccountFailure('账号服务连接失败，请重试', unavailable: status >= 500);
     }
   }
 
@@ -326,4 +331,94 @@ class HttpMainAccountApi implements MainAccountApi {
             method: 'PUT',
           ))['historyEnabled']
           as bool;
+}
+
+/// Personal playlists use the main account, while performances come from FM.
+class AccountPlaylists {
+  AccountPlaylists(this._api);
+  final HttpMainAccountApi _api;
+
+  Future<List<PlaylistEntry>> list(String token) async {
+    final data = await _api._request('fm/playlists', token: token);
+    return [
+      for (final row in data['items'] as List)
+        (
+          id: row['id'] as String,
+          name: row['name'] as String,
+          count: row['count'] as int,
+          shared: row['shared'] as bool,
+          firstId: row['firstId'] as String?,
+        ),
+    ];
+  }
+
+  Future<PersonalPlaylist> get(String token, String id) async =>
+      PersonalPlaylist.fromJson(
+        await _api._request('fm/playlists/$id', token: token),
+      );
+
+  Future<PersonalPlaylist> save(String token, PersonalPlaylist list) async {
+    if (!validPlaylistName(list.name)) {
+      throw const MainAccountFailure('请输入 1 至 40 字的歌单名');
+    }
+    if (list.ids.length > 500) throw const MainAccountFailure('每张歌单最多 500 首');
+    return PersonalPlaylist.fromJson(
+      await _api._request(
+        'fm/playlists/${list.id}',
+        token: token,
+        method: 'PUT',
+        body: {
+          'name': list.name.trim(),
+          'performanceIds': list.ids,
+          'baseRevision': list.revision,
+        },
+      ),
+    );
+  }
+
+  Future<void> delete(String token, PersonalPlaylist list) async {
+    await _api._request(
+      'fm/playlists/${list.id}',
+      token: token,
+      method: 'DELETE',
+      query: {'revision': list.revision},
+    );
+  }
+
+  Future<String?> share(
+    String token,
+    String id, {
+    bool reset = false,
+    bool enable = true,
+  }) async =>
+      (await _api._request(
+            'fm/playlists/$id/share',
+            token: token,
+            method: enable ? 'POST' : 'DELETE',
+            query: reset ? {'reset': 1} : null,
+          ))['token']
+          as String?;
+
+  Future<PersonalPlaylist> resolve(String key) async =>
+      PersonalPlaylist.fromJson(
+        await _api._request('fm/shares/resolve', body: {'token': key}),
+      );
+
+  Future<PersonalPlaylist> copy(
+    String token,
+    String key,
+    PersonalPlaylist preview,
+    String id,
+  ) async => PersonalPlaylist.fromJson(
+    await _api._request(
+      'fm/shares/copy',
+      token: token,
+      body: {
+        'token': key,
+        'revision': preview.revision,
+        'id': id,
+        'name': preview.name,
+      },
+    ),
+  );
 }

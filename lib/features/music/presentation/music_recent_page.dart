@@ -246,7 +246,10 @@ class _RecentList extends ConsumerWidget {
                         '最近播放',
                         [if (state.hasValue) '${rows.length} 首'],
                       ),
-                      MusicPlayActions(tracks: state.hasValue ? tracks : []),
+                      MusicPlayActions(
+                        allowAdd: false,
+                        tracks: state.hasValue ? tracks : [],
+                      ),
                     ],
                   ),
                 ),

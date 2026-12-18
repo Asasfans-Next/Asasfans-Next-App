@@ -35,12 +35,14 @@ class MainAccountFailure implements Exception {
     this.message, {
     this.expired = false,
     this.missing = false,
+    this.unavailable = false,
   });
   final String message;
   final bool expired;
 
   /// The account has no such thing: a 404.
   final bool missing;
+  final bool unavailable;
   @override
   String toString() => message;
 }

@@ -1,4 +1,7 @@
 import 'package:asasfans_next/app/asasfans_app.dart';
+import 'package:asasfans_next/features/music/application/personal_playlists.dart';
+import 'package:asasfans_next/features/music/domain/personal_playlist.dart';
+import 'package:asasfans_next/features/account/domain/main_account.dart';
 import 'package:asasfans_next/app/router/app_router.dart';
 import 'package:asasfans_next/features/music/application/music_audio_handler.dart';
 import 'package:asasfans_next/features/music/application/music_browse.dart';
@@ -143,6 +146,68 @@ Future<ProviderContainer> _open(WidgetTester tester, String path) async {
 }
 
 void main() {
+  testWidgets('分享页按曲序播放并保留下架项，退出账号清空编辑页', (tester) async {
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const user = MainSession('demo', MainUser('user', '测试'));
+    final session = StateProvider<MainSession?>((ref) => null);
+    const share = (id: 'preview', shared: true);
+    const owner = (id: 'mine', shared: false);
+    const song = MusicTrack(
+      id: '123',
+      date: null,
+      title: '演唱版本',
+      members: ['贝拉'],
+      duration: Duration(minutes: 3),
+      status: 'live',
+    );
+    const data = (
+      list: PersonalPlaylist('mine', '晚场', 1, false, ['missing', '123']),
+      songs: <PlaylistSong>[
+        (id: 'missing', title: '已下架', track: null),
+        (id: '123', title: '演唱版本', track: song),
+      ],
+      offline: false,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...offlineTodayOverrides(),
+          asfmApiProvider.overrideWithValue(_api()),
+          musicAudioHandlerProvider.overrideWith((_) => _Queue()),
+          playlistSessionProvider.overrideWith((ref) => ref.watch(session)),
+          playlistDetailProvider(share).overrideWith((_) async => data),
+          playlistDetailProvider(owner).overrideWith((_) async => data),
+        ],
+        child: const AsasfansApp(),
+      ),
+    );
+    final c = ProviderScope.containerOf(
+      tester.element(find.byType(AsasfansApp)),
+    );
+    final router = c.read(appRouterProvider);
+    router.go('/music/share', extra: 'preview');
+    await tester.pumpAndSettle();
+    expect(find.text('另存为我的歌单'), findsOneWidget);
+    expect(find.text('已下架'), findsOneWidget);
+    await tester.tap(find.text('播放全部'));
+    expect(
+      (c.read(musicAudioHandlerProvider) as _Queue).requested.single.id,
+      '123',
+    );
+    c.read(session.notifier).state = user;
+    router.go('/music/personal/mine');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
+    expect(find.text('删除歌单'), findsOneWidget);
+    c.read(session.notifier).state = null;
+    await tester.pumpAndSettle();
+    expect(find.text('删除歌单'), findsNothing);
+    expect(find.text('登录后查看我的歌单'), findsOneWidget);
+  });
   testWidgets('works append the next page as the list reaches its end', (
     tester,
   ) async {

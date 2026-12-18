@@ -10,6 +10,7 @@ import '../application/music_providers.dart';
 import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
 import 'music_browse_views.dart';
+import 'music_personal_playlists.dart';
 import 'music_cards.dart';
 import 'music_song_tile.dart';
 
@@ -69,7 +70,8 @@ Widget musicHeading(
   );
   return LayoutBuilder(
     builder: (context, box) {
-      if (box.maxWidth < 480) {
+      if (box.maxWidth < 280 ||
+          MediaQuery.textScalerOf(context).scale(1) > 1.5) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 12,
@@ -82,7 +84,7 @@ Widget musicHeading(
       return Row(
         spacing: 16,
         children: [
-          leading((box.maxWidth * .3).clamp(136.0, 200.0)),
+          leading((box.maxWidth * .3).clamp(84.0, 200.0)),
           Expanded(child: info),
         ],
       );
@@ -97,6 +99,7 @@ class MusicPlayActions extends ConsumerWidget {
     super.key,
     required this.tracks,
     this.fromReplay = false,
+    this.allowAdd = true,
     this.playSemantics,
     this.onReplay,
   });
@@ -104,6 +107,7 @@ class MusicPlayActions extends ConsumerWidget {
 
   /// Queues that start from a session play from its replay where they can.
   final bool fromReplay;
+  final bool allowAdd;
 
   /// What a screen reader says for 播放全部, such as 播放本场 12 首曲目.
   final String? playSemantics;
@@ -136,6 +140,14 @@ class MusicPlayActions extends ConsumerWidget {
           label: const Text('随机播放'),
           onPressed: playable ? () => play(true) : null,
         ),
+        if (allowAdd && tracks.isNotEmpty)
+          AppButton.withIcon(
+            tonal: true,
+            icon: const Icon(AppIcons.enqueue),
+            label: const Text('加入歌单'),
+            onPressed: () =>
+                addToMusicPlaylist(context, tracks.map((v) => v.id)),
+          ),
         if (onReplay != null)
           AppButton.withIcon(
             tonal: true,
