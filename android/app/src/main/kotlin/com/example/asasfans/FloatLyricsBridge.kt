@@ -57,6 +57,10 @@ object FloatLyricsBridge {
                         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         result.success(null)
                     }
+                    "progress" -> {
+                        window?.paintProgress(sweepOf(call.arguments))
+                        result.success(null)
+                    }
                     "show" -> {
                         if (!Settings.canDrawOverlays(context)) {
                             hide()
@@ -100,7 +104,15 @@ object FloatLyricsBridge {
     }
 }
 
+private data class Sweep(val from: Int, val to: Int, val fraction: Float)
+private fun sweepOf(arguments: Any?): Sweep? {
+    val map = arguments as? Map<*, *> ?: return null
+    return Sweep(map["from"] as? Int ?: return null, map["to"] as? Int ?: return null,
+        (map["fraction"] as? Number)?.toFloat() ?: return null)
+}
+
 private class Lyrics(
+    var sweep: Sweep?,
     val line: String,
     val next: String?,
     val first: Boolean?,
@@ -117,6 +129,7 @@ private fun parseLyrics(arguments: Any?): Lyrics? {
     val next = map["next"]
     val first = map["first"]
     return Lyrics(
+        sweep = sweepOf(map),
         line = map["line"] as? String ?: return null,
         next = if (next == null) null else next as? String ?: return null,
         first = if (first == null) null else first as? Boolean ?: return null,
@@ -252,6 +265,11 @@ private class LyricsWindow(context: Context, val action: (String) -> Unit) : Fra
         if (controls.visibility == VISIBLE) postDelayed(dismiss, 3000)
     }
 
+    fun paintProgress(sweep: Sweep?) {
+        lyrics?.sweep = sweep
+        invalidate()
+    }
+
     fun show(next: Lyrics) {
         val previous = lyrics
         lyrics = next
@@ -287,7 +305,7 @@ private class LyricsWindow(context: Context, val action: (String) -> Unit) : Fra
         )
         outline.textSize = text
         // The fill covers the inner half of the stroke, so the visible outline is half its width.
-        outline.strokeWidth = 2 * maxOf(dp(2).toFloat(), text / 10f)
+        outline.strokeWidth = 2 * maxOf(dp(1).toFloat(), text * .075f)
         fill.textSize = text
         rowHeight = (text * 1.4f).roundToInt()
         params.width = minOf(dp(800), screen.x - dp(32))
@@ -317,30 +335,50 @@ private class LyricsWindow(context: Context, val action: (String) -> Unit) : Fra
         val rowsTop = dp(40).toFloat()
         val first = shown.first
         if (shown.rows == 1 || first == null) {
-            row(canvas, shown.line, shown.color, Paint.Align.CENTER, width / 2f, (rowsTop + height - dp(12)) / 2f, room)
+            row(canvas, shown.line, shown.color, Paint.Align.CENTER, width / 2f, (rowsTop + height - dp(12)) / 2f, room, shown.sweep)
             return
         }
         val upper = rowsTop + rowHeight / 2f
         val lower = upper + rowHeight + dp(4)
         val other = shown.next
-        val dim = 0xb8ffffff.toInt()
+        val dim = 0xd1ffffff.toInt()
         if (first) {
-            row(canvas, shown.line, shown.color, Paint.Align.LEFT, inset, upper, room)
+            row(canvas, shown.line, shown.color, Paint.Align.LEFT, inset, upper, room, shown.sweep)
             if (other != null) row(canvas, other, dim, Paint.Align.RIGHT, width - inset, lower, room)
         } else {
             if (other != null) row(canvas, other, dim, Paint.Align.LEFT, inset, upper, room)
-            row(canvas, shown.line, shown.color, Paint.Align.RIGHT, width - inset, lower, room)
+            row(canvas, shown.line, shown.color, Paint.Align.RIGHT, width - inset, lower, room, shown.sweep)
         }
     }
 
-    private fun row(canvas: Canvas, text: String, color: Int, align: Paint.Align, x: Float, middle: Float, room: Float) {
-        val fitted = TextUtils.ellipsize(text, fill, room, TextUtils.TruncateAt.END).toString()
+    private fun row(canvas: Canvas, text: String, color: Int, align: Paint.Align, x: Float,
+                    middle: Float, room: Float, sweep: Sweep? = null) {
+        val fitted = if (sweep == null) TextUtils.ellipsize(text, fill, room, TextUtils.TruncateAt.END).toString() else text
         val baseline = middle - (fill.ascent() + fill.descent()) / 2
-        outline.textAlign = align
-        fill.textAlign = align
+        val width = fill.measureText(fitted)
+        val edge = sweep?.let {
+            val start = fill.measureText(fitted, 0, it.from.coerceAtMost(fitted.length))
+            val end = fill.measureText(fitted, 0, it.to.coerceAtMost(fitted.length))
+            start + (end - start) * it.fraction
+        }
+        val left = if (edge != null && width > room) {
+            (this.width - room) / 2 - (edge - room * .55f).coerceIn(0f, width - room)
+        } else when (align) {
+            Paint.Align.RIGHT -> x - width
+            Paint.Align.CENTER -> x - width / 2
+            else -> x
+        }
+        canvas.save()
+        canvas.clipRect(0f, middle - rowHeight / 2f, this.width.toFloat(), middle + rowHeight / 2f)
+        canvas.drawText(fitted, left, baseline, outline)
+        if (edge != null) {
+            fill.color = if (color == Color.WHITE) Color.LTGRAY else Color.WHITE
+            canvas.drawText(fitted, left, baseline, fill)
+            canvas.clipRect(left, 0f, left + edge, height.toFloat())
+        }
         fill.color = color
-        canvas.drawText(fitted, x, baseline, outline)
-        canvas.drawText(fitted, x, baseline, fill)
+        canvas.drawText(fitted, left, baseline, fill)
+        canvas.restore()
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {

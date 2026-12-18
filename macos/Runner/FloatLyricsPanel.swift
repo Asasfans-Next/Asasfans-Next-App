@@ -15,6 +15,10 @@ final class FloatLyricsBridge {
         return result(true)
       case "requestPermission":
         break
+      case "progress":
+        if let args = call.arguments as? [String: Any], let sweep = Sweep(args) {
+          self.panel?.paintProgress(sweep)
+        }
       case "show":
         guard let args = call.arguments as? [String: Any],
               let line = args["line"] as? String,
@@ -29,7 +33,7 @@ final class FloatLyricsBridge {
         let lyrics = FloatLyrics(line: line, next: next?.isEmpty == true ? nil : next,
                                  first: args["first"] as? Bool, rows: rows,
                                  color: FloatLyrics.argbColor(color.int64Value), size: size,
-                                 playing: playing, locked: locked)
+                                 playing: playing, locked: locked, sweep: Sweep(args))
         if self.panel == nil {
           self.panel = FloatLyricsPanel(channel: self.channel)
         }
@@ -53,6 +57,20 @@ final class FloatLyricsBridge {
   }
 }
 
+private struct Sweep: Equatable {
+  let from: Int
+  let to: Int
+  let fraction: CGFloat
+
+  init?(_ args: [String: Any]) {
+    guard let from = args["from"] as? Int, let to = args["to"] as? Int,
+          let fraction = args["fraction"] as? Double else { return nil }
+    self.from = from
+    self.to = to
+    self.fraction = CGFloat(fraction)
+  }
+}
+
 private struct FloatLyrics: Equatable {
   var line: String
   var next: String?
@@ -63,6 +81,7 @@ private struct FloatLyrics: Equatable {
   var size: Int
   var playing: Bool
   var locked: Bool
+  var sweep: Sweep?
 
   var fontSize: CGFloat { CGFloat(24 + 6 * size) }
   var rowHeight: CGFloat { (fontSize * 1.4).rounded() }
@@ -121,6 +140,8 @@ private final class FloatLyricsPanel: NSPanel, NSWindowDelegate {
     }
     lyrics.updateHover()
   }
+
+  func paintProgress(_ sweep: Sweep) { lyrics.paintProgress(sweep) }
 
   func hide() {
     stopPolling()
@@ -311,6 +332,11 @@ private final class LyricsView: NSView {
     button.alphaValue = enabled ? 1 : 0.35
   }
 
+  func paintProgress(_ sweep: Sweep) {
+    state?.sweep = sweep
+    needsDisplay = true
+  }
+
   func update(_ state: FloatLyrics) {
     setEnabled("smaller", state.size > 0)
     setEnabled("larger", state.size < 3)
@@ -358,27 +384,27 @@ private final class LyricsView: NSView {
     if !state.locked {
       // Nearly clear when idle: fully transparent pixels would pass the pointer
       // through, and hover and drag would only work on the glyphs.
-      NSColor.black.withAlphaComponent(hovered ? 0.45 : 1 / 255).setFill()
+      NSColor(calibratedRed: 0.09, green: 0.08, blue: 0.11, alpha: hovered ? 0.68 : 1 / 255).setFill()
       NSBezierPath(roundedRect: bounds, xRadius: 16, yRadius: 16).fill()
     }
     let font = NSFont.boldSystemFont(ofSize: state.fontSize)
-    let other = NSColor.white.withAlphaComponent(0.72)
+    let other = NSColor.white.withAlphaComponent(0.82)
     if state.rows == 2, let first = state.first {
       let rowTop = { (row: Int) in Self.barHeight + CGFloat(row) * (state.rowHeight + Self.rowGap) }
-      drawText(state.line, color: state.color, font: font, alignment: first ? .left : .right,
+      drawText(state.line, color: state.color, sweep: state.sweep, font: font, alignment: first ? .left : .right,
                top: rowTop(first ? 0 : 1), height: state.rowHeight, in: context)
       if let next = state.next {
         drawText(next, color: other, font: font, alignment: first ? .right : .left,
                  top: rowTop(first ? 1 : 0), height: state.rowHeight, in: context)
       }
     } else {
-      drawText(state.line, color: state.color, font: font, alignment: .center,
+      drawText(state.line, color: state.color, sweep: state.sweep, font: font, alignment: .center,
                top: Self.barHeight, height: state.rowsHeight, in: context)
     }
   }
 
   // Outline pass first, then the fill on top, so the fill keeps its glyph shape.
-  private func drawText(_ text: String, color: NSColor, font: NSFont, alignment: NSTextAlignment,
+  private func drawText(_ text: String, color: NSColor, sweep: Sweep? = nil, font: NSFont, alignment: NSTextAlignment,
                         top: CGFloat, height: CGFloat, in context: CGContext) {
     let maxWidth = bounds.width - 2 * Self.inset
     guard !text.isEmpty, maxWidth > 0 else { return }
@@ -387,27 +413,39 @@ private final class LyricsView: NSView {
     let outline = NSColor.black.cgColor
     // The fill covers the inner half of the stroke, so the visible outline is
     // half the stroke width. Core Text takes the width as a percentage of the size.
-    let visible = max(2, font.pointSize / 10)
-    let stroke = Self.line(text, width: maxWidth, attributes: [
+    let visible = max(1.5, font.pointSize * 0.075)
+    let stroke = Self.line(text, width: sweep == nil ? maxWidth : nil, attributes: [
       NSAttributedString.Key(kCTFontAttributeName as String): font,
       NSAttributedString.Key(kCTForegroundColorAttributeName as String): outline,
       NSAttributedString.Key(kCTStrokeColorAttributeName as String): outline,
       NSAttributedString.Key(kCTStrokeWidthAttributeName as String): 2 * visible / font.pointSize * 100,
     ])
-    let fill = Self.line(text, width: maxWidth, attributes: [
+    let fill = Self.line(text, width: sweep == nil ? maxWidth : nil, attributes: [
       NSAttributedString.Key(kCTFontAttributeName as String): font,
-      NSAttributedString.Key(kCTForegroundColorAttributeName as String): color.cgColor,
+      NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
     ])
     let width = CGFloat(CTLineGetTypographicBounds(fill, nil, nil, nil))
+    let edge = sweep.map { value -> CGFloat in
+      let count = text.utf16.count
+      if value.from >= count { return width }
+      let a = CTLineGetOffsetForStringIndex(fill, value.from, nil)
+      let b = value.to >= count ? width : CTLineGetOffsetForStringIndex(fill, value.to, nil)
+      return a + (b - a) * value.fraction
+    }
     let x: CGFloat
-    switch alignment {
-    case .left: x = Self.inset
-    case .right: x = bounds.width - Self.inset - width
-    default: x = ((bounds.width - width) / 2).rounded()
+    if let edge, width > maxWidth {
+      x = Self.inset - min(width - maxWidth, max(0, edge - maxWidth * 0.55))
+    } else {
+      switch alignment {
+      case .left: x = Self.inset
+      case .right: x = bounds.width - Self.inset - width
+      default: x = ((bounds.width - width) / 2).rounded()
+      }
     }
     // Font metrics rather than the line's, so the baseline does not shift with the script.
     let baseline = (top + (height - font.ascender + font.descender) / 2 + font.ascender).rounded()
     context.saveGState()
+    context.clip(to: CGRect(x: Self.inset - visible, y: top, width: maxWidth + visible * 2, height: height))
     // The view is flipped; flip the glyphs back upright.
     context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
     context.setLineJoin(.round)
@@ -420,16 +458,24 @@ private final class LyricsView: NSView {
     context.endTransparencyLayer()
     context.setAlpha(1)
     context.setShadow(offset: .zero, blur: 0, color: nil)
+    if let edge {
+      context.setFillColor((color.redComponent == 1 && color.greenComponent == 1 && color.blueComponent == 1 ? NSColor.lightGray : NSColor.white).cgColor)
+      context.textPosition = CGPoint(x: x, y: baseline)
+      CTLineDraw(fill, context)
+      context.clip(to: CGRect(x: x, y: top, width: max(0, edge), height: height))
+    }
+    context.setFillColor(color.cgColor)
     context.textPosition = CGPoint(x: x, y: baseline)
     CTLineDraw(fill, context)
     context.restoreGState()
     context.textMatrix = .identity
   }
 
-  private static func line(_ text: String, width: CGFloat,
+  private static func line(_ text: String, width: CGFloat?,
                            attributes: [NSAttributedString.Key: Any]) -> CTLine {
     let line = CTLineCreateWithAttributedString(
       NSAttributedString(string: text, attributes: attributes) as CFAttributedString)
+    guard let width else { return line }
     let ellipsis = CTLineCreateWithAttributedString(
       NSAttributedString(string: "\u{2026}", attributes: attributes) as CFAttributedString)
     return CTLineCreateTruncatedLine(line, Double(width), .end, ellipsis) ?? line

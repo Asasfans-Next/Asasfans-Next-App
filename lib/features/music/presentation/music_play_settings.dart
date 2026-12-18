@@ -172,21 +172,20 @@ class _MusicLyricSectionsState extends ConsumerState<MusicLyricSections> {
               floating.size,
               (v) => controller.setMusicFloatLyrics(floating.copyWith(size: v)),
             ),
-            if (musicFloatWindowAvailable)
-              _choiceRow<int>(
-                icon: AppIcons.material,
-                title: '歌词颜色',
-                values: [for (var i = 0; i < musicFloatColors.length; i++) i],
-                selected: floating.color,
-                labelOf: (i) => musicFloatColors[i].$1,
-                onSelected: state.canEdit
-                    ? (v) => save(
-                        controller.setMusicFloatLyrics(
-                          floating.copyWith(color: v),
-                        ),
-                      )
-                    : null,
-              ),
+            _choiceRow<int>(
+              icon: AppIcons.material,
+              title: '歌词颜色',
+              values: [for (var i = 0; i < musicFloatColors.length; i++) i],
+              selected: floating.color,
+              labelOf: (i) => musicFloatColors[i].$1,
+              onSelected: state.canEdit
+                  ? (v) => save(
+                      controller.setMusicFloatLyrics(
+                        floating.copyWith(color: v),
+                      ),
+                    )
+                  : null,
+            ),
             if (musicFloatBarAvailable)
               Column(
                 children: [

@@ -13,6 +13,12 @@ namespace Gdiplus {
 class Graphics;
 }
 
+struct LyricSweep {
+  int32_t from;
+  int32_t to;
+  float fraction;
+};
+
 class FloatLyricsWindow {
  public:
   FloatLyricsWindow(flutter::BinaryMessenger* messenger, HWND main_window);
@@ -41,6 +47,7 @@ class FloatLyricsWindow {
   float scale_ = 1;
   std::wstring line_;
   std::wstring next_;
+  std::optional<LyricSweep> sweep_;
   // Two-row placement of |line_|: true the top row, false the bottom row,
   // none a single centred line.
   std::optional<bool> first_;

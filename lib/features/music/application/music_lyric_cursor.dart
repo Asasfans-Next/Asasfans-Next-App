@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,10 +14,28 @@ import 'music_providers.dart';
 class MusicLyricCursor extends ChangeNotifier {
   MusicLyricCursor(this._handler, this.lyrics) {
     _handler.positionListenable.addListener(_moved);
-    _moved();
+    _handler.addListener(_playback);
+    _playback();
   }
 
   final MusicAudioHandler _handler;
+  final sweep = ValueNotifier<LyricSweep?>(null);
+  late final _hasWords =
+      lyrics?.lines.any((line) => line.words.isNotEmpty) ?? false;
+  Timer? _clock;
+
+  void _playback() {
+    if (_hasWords && _handler.playing && !_handler.loading) {
+      _clock ??= Timer.periodic(
+        const Duration(seconds: 1) ~/ 30,
+        (_) => _moved(),
+      );
+    } else {
+      _clock?.cancel();
+      _clock = null;
+    }
+    _moved();
+  }
 
   /// The playing song's lyrics; null while loading, after a failure and
   /// when the song has none.
@@ -39,15 +59,20 @@ class MusicLyricCursor extends ChangeNotifier {
   }
 
   void _moved() {
-    final at = lyrics?.indexAt(_handler.position) ?? -1;
-    if (at == _index) return;
+    final position = _handler.position;
+    final at = lyrics?.indexAt(position) ?? -1;
+    final changed = at != _index;
     _index = at;
-    notifyListeners();
+    sweep.value = current?.sweepAt(position);
+    if (changed) notifyListeners();
   }
 
   @override
   void dispose() {
+    _clock?.cancel();
+    _handler.removeListener(_playback);
     _handler.positionListenable.removeListener(_moved);
+    sweep.dispose();
     super.dispose();
   }
 }

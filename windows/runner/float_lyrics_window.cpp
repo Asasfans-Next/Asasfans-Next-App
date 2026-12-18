@@ -98,6 +98,14 @@ const T* Field(const EncodableMap& args, const char* key) {
   return it == args.end() ? nullptr : std::get_if<T>(&it->second);
 }
 
+std::optional<LyricSweep> ReadSweep(const EncodableMap& args) {
+  const auto* from = Field<int32_t>(args, "from");
+  const auto* to = Field<int32_t>(args, "to");
+  const auto* fraction = Field<double>(args, "fraction");
+  if (!from || !to || !fraction) return std::nullopt;
+  return LyricSweep{*from, *to, static_cast<float>(*fraction)};
+}
+
 // 0xAARRGGBB, which arrives as a 64-bit integer above 0x7FFFFFFF.
 std::optional<uint32_t> Argb(const EncodableMap& args) {
   if (const auto* wide = Field<int64_t>(args, "color")) {
@@ -153,11 +161,11 @@ std::wstring Fit(const FontFamily& family, const std::wstring& text,
 // their full shape.
 void Outline(Graphics& g, const FontFamily& family, const std::wstring& text,
              const RectF& box, StringAlignment align, float font,
-             const Color& fill) {
+             const Color& fill, std::optional<LyricSweep> sweep = std::nullopt) {
   if (text.empty()) return;
   // The visible outline; the pen is twice as wide since the fill covers its
   // inner half, as on macOS and Android.
-  const float stroke = max(2.f, font / 10);
+  const float stroke = max(1.5f, font * .075f);
   StringFormat format(StringFormat::GenericTypographic());
   format.SetAlignment(align);
   format.SetLineAlignment(StringAlignmentCenter);
@@ -165,8 +173,25 @@ void Outline(Graphics& g, const FontFamily& family, const std::wstring& text,
   format.SetFormatFlags(format.GetFormatFlags() | StringFormatFlagsNoWrap);
   format.SetTrimming(StringTrimmingNone);
   GraphicsPath path;
-  path.AddString(Fit(family, text, font, box.Width - 2 * stroke).c_str(), -1,
-                 &family, FontStyleBold, font, box, &format);
+  const auto viewport = g.Save();
+  RectF layout = box;
+  float edge = 0;
+  if (sweep) {
+    const float width = InkWidth(family, text, font);
+    auto prefix = [&](int32_t index) {
+      return index <= 0 ? 0.f : InkWidth(family, text.substr(0, static_cast<size_t>(index)), font);
+    };
+    const float start = prefix(sweep->from);
+    edge = start + (prefix(sweep->to) - start) * sweep->fraction;
+    if (width > box.Width) {
+      layout.X -= std::clamp(edge - .55f * box.Width, 0.f, width - box.Width);
+      layout.Width = width + 2 * font;
+      format.SetAlignment(StringAlignmentNear);
+    }
+    g.SetClip(RectF(box.X - stroke, box.Y, box.Width + 2 * stroke, box.Height), CombineModeIntersect);
+  }
+  const auto fitted = sweep ? text : Fit(family, text, font, box.Width - 2 * stroke);
+  path.AddString(fitted.c_str(), -1, &family, FontStyleBold, font, layout, &format);
   Pen shadow(Color(56, 0, 0, 0), 2 * stroke + 2);
   shadow.SetLineJoin(LineJoinRound);
   const GraphicsState state = g.Save();
@@ -176,8 +201,16 @@ void Outline(Graphics& g, const FontFamily& family, const std::wstring& text,
   Pen pen(Color(179, 0, 0, 0), 2 * stroke);
   pen.SetLineJoin(LineJoinRound);
   g.DrawPath(&pen, &path);
+  if (sweep) {
+    SolidBrush rest(fill.GetValue() == 0xFFFFFFFFu ? Color(210, 210, 210) : Color(255, 255, 255));
+    g.FillPath(&rest, &path);
+    RectF bounds;
+    path.GetBounds(&bounds);
+    g.SetClip(RectF(bounds.X, bounds.Y, edge, bounds.Height), CombineModeIntersect);
+  }
   SolidBrush brush(fill);
   g.FillPath(&brush, &path);
+  g.Restore(viewport);
 }
 }  // namespace
 
@@ -212,6 +245,14 @@ FloatLyricsWindow::FloatLyricsWindow(flutter::BinaryMessenger* messenger,
           }
           return result->Success();
         }
+        if (method == "progress") {
+          const auto* data = std::get_if<EncodableMap>(call.arguments());
+          if (data && window_ && IsWindowVisible(window_)) {
+            sweep_ = ReadSweep(*data);
+            Render();
+          }
+          return result->Success();
+        }
         if (method != "show") return result->NotImplemented();
 
         const auto* args = std::get_if<EncodableMap>(call.arguments());
@@ -230,6 +271,7 @@ FloatLyricsWindow::FloatLyricsWindow(flutter::BinaryMessenger* messenger,
         }
         const bool lock_changed = locked_ != *locked;
         line_ = Wide(*line);
+        sweep_ = ReadSweep(*args);
         next_ = next ? Wide(*next) : L"";
         first_ = first ? std::optional<bool>(*first) : std::nullopt;
         rows_ = *rows;
@@ -423,7 +465,7 @@ void FloatLyricsWindow::Draw(Gdiplus::Graphics& g, float width) const {
     backdrop.AddArc(right, bottom, 32.f, 32.f, 0.f, 90.f);
     backdrop.AddArc(0.f, bottom, 32.f, 32.f, 90.f, 90.f);
     backdrop.CloseFigure();
-    SolidBrush dark(Color(115, 0, 0, 0));
+    SolidBrush dark(Color(174, 23, 20, 28));
     g.FillPath(&dark, &backdrop);
     SolidBrush divider(Color(76, 255, 255, 255));
     for (float x : kDividers) {
@@ -440,7 +482,7 @@ void FloatLyricsWindow::Draw(Gdiplus::Graphics& g, float width) const {
     format.SetFormatFlags(StringFormatFlagsNoWrap);
     SolidBrush highlight(Color(41, 255, 255, 255));
     if (locked_) {
-      SolidBrush dark(Color(115, 0, 0, 0));
+      SolidBrush dark(Color(174, 23, 20, 28));
       g.FillEllipse(&dark, ButtonBounds(kUnlock, width));
     }
     const int from = locked_ ? kUnlock : 0;
@@ -463,7 +505,7 @@ void FloatLyricsWindow::Draw(Gdiplus::Graphics& g, float width) const {
   const float strip = static_cast<float>(kStrip);
   const float inner = width - kInset * 2;
   const Color current(static_cast<ARGB>(color_));
-  const Color other(184, 255, 255, 255);
+  const Color other(210, 255, 255, 255);
   if (rows_ == 2 && first_.has_value()) {
     // Lines take turns between a left-aligned top row and a right-aligned
     // bottom row.
@@ -472,14 +514,14 @@ void FloatLyricsWindow::Draw(Gdiplus::Graphics& g, float width) const {
     const float lower = upper + row + static_cast<float>(kRowGap);
     Outline(g, family, top ? line_ : next_,
             RectF(kInset, upper - font, inner, font * 2), StringAlignmentNear,
-            font, top ? current : other);
+            font, top ? current : other, top ? sweep_ : std::nullopt);
     Outline(g, family, top ? next_ : line_,
             RectF(kInset, lower - font, inner, font * 2), StringAlignmentFar,
-            font, top ? other : current);
+            font, top ? other : current, top ? std::nullopt : sweep_);
   } else {
     const float middle = (strip + height - static_cast<float>(kPadding)) / 2;
     Outline(g, family, line_, RectF(kInset, middle - font, inner, font * 2),
-            StringAlignmentCenter, font, current);
+            StringAlignmentCenter, font, current, sweep_);
   }
 }
 

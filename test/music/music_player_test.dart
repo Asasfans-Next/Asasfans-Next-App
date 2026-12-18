@@ -1,5 +1,10 @@
 import 'dart:async';
 
+import 'package:asasfans_next/features/music/application/music_float_lyrics_window.dart';
+import 'package:asasfans_next/features/preferences/domain/app_preferences.dart';
+import 'package:audio_service/audio_service.dart' as audio;
+import 'package:flutter/services.dart';
+
 import 'package:asasfans_next/app/providers.dart';
 import 'package:asasfans_next/app/theme/app_theme.dart';
 import 'package:asasfans_next/core/platform/external_link_service.dart';
@@ -11,6 +16,7 @@ import 'package:asasfans_next/features/music/data/music_stream_repository.dart';
 import 'package:asasfans_next/features/music/domain/music_track.dart';
 import 'package:asasfans_next/features/music/presentation/music_browse_views.dart';
 import 'package:asasfans_next/features/music/presentation/music_player_page.dart';
+import 'package:asasfans_next/features/music/presentation/music_float_lyrics.dart';
 import 'package:asasfans_next/features/music/presentation/music_player_route.dart';
 import 'package:asasfans_next/features/music/presentation/music_widgets.dart';
 import 'package:asasfans_next/shared/theme/app_icons.dart';
@@ -208,6 +214,130 @@ Widget _playerApp({
 }
 
 void main() {
+  testWidgets('原生悬浮窗在同一句内只更新填色，暂停回拖和换句保持同步', (tester) async {
+    const channel = MethodChannel('asasfans.next/float_lyrics');
+    final calls = <MethodCall>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return call.method == 'available' || call.method == 'permitted'
+          ? true
+          : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final handler = _FakeHandler(
+      initialPosition: const Duration(milliseconds: 1100),
+    );
+    handler.playbackState.add(
+      audio.PlaybackState(processingState: audio.AudioProcessingState.ready),
+    );
+    final c = ProviderContainer(
+      overrides: [
+        offlinePreferences(
+          const AppPreferences(
+            musicFloatLyrics: MusicFloatLyricSettings(overApps: true),
+          ),
+        ),
+        musicAudioHandlerProvider.overrideWith((_) => handler),
+        musicLyricsProvider.overrideWith(
+          (_) async => const MusicLyrics([
+            MusicLyricLine(Duration(seconds: 1), '星光', [
+              (text: '星', startMs: 0, durationMs: 400),
+              (text: '光', startMs: 600, durationMs: 300),
+            ]),
+            MusicLyricLine(Duration(seconds: 2), '晚风'),
+          ]),
+        ),
+      ],
+    );
+    addTearDown(c.dispose);
+    c.listen(musicFloatWindowProvider, (_, _) {});
+    await tester.pump();
+    await tester.pump();
+    expect(calls.last.method, 'show');
+    expect((calls.last.arguments as Map)['line'], '星光');
+    calls.clear();
+    handler.setPosition(const Duration(milliseconds: 1750));
+    await tester.pump();
+    expect(calls.single.method, 'progress');
+    expect(calls.single.arguments, {'from': 1, 'to': 2, 'fraction': .5});
+    handler.setPosition(const Duration(milliseconds: 1100));
+    await tester.pump();
+    expect(calls.last.arguments, {'from': 0, 'to': 1, 'fraction': .25});
+    handler.setPosition(const Duration(milliseconds: 2050));
+    await tester.pump();
+    expect(calls.last.method, 'show');
+    expect((calls.last.arguments as Map)['line'], '晚风');
+    expect((calls.last.arguments as Map).containsKey('fraction'), isFalse);
+    await tester.pump(Duration.zero);
+  });
+
+  test('逐字时间沿用演唱起点，空拍停在上一字，UTF-16 边界供桌面窗口绘制', () {
+    const line = MusicLyricLine(Duration(seconds: 3), '月🌙光', [
+      (text: '月', startMs: 0, durationMs: 400),
+      (text: '🌙', startMs: 800, durationMs: 200),
+      (text: '光', startMs: 1300, durationMs: 700),
+    ]);
+    expect(line.sweepAt(const Duration(milliseconds: 3200)), (
+      from: 0,
+      to: 1,
+      fraction: .5,
+    ));
+    expect(line.sweepAt(const Duration(milliseconds: 3650)), (
+      from: 1,
+      to: 3,
+      fraction: 0.0,
+    ));
+    expect(line.sweepAt(const Duration(milliseconds: 3900)), (
+      from: 1,
+      to: 3,
+      fraction: .5,
+    ));
+    expect(line.sweepAt(const Duration(seconds: 6)), (
+      from: 4,
+      to: 4,
+      fraction: 1.0,
+    ));
+    expect(line.sweepAt(const Duration(seconds: 3)), (
+      from: 0,
+      to: 1,
+      fraction: 0.0,
+    ));
+    expect(
+      const MusicLyricLine(Duration.zero, '普通行').sweepAt(Duration.zero),
+      isNull,
+    );
+  });
+
+  testWidgets('悬浮歌词在换行、暂停拖动和回到前奏后沿用当前音频位置', (tester) async {
+    final handler = _FakeHandler(
+      initialPosition: const Duration(milliseconds: 1500),
+    );
+    await tester.pumpWidget(
+      _playerApp(
+        handler: handler,
+        lyrics: (_) => const MusicLyrics([
+          MusicLyricLine(Duration(seconds: 1), '星光', [
+            (text: '星', startMs: 0, durationMs: 450),
+            (text: '光', startMs: 600, durationMs: 350),
+          ]),
+          MusicLyricLine(Duration(seconds: 2), '晚风'),
+          MusicLyricLine(Duration(seconds: 4), '清晨'),
+        ]),
+        home: const Scaffold(body: MusicFloatLyrics(sidebar: 0, docked: false)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('星光'), findsOneWidget);
+    expect(find.text('晚风'), findsOneWidget);
+    handler.setPosition(const Duration(seconds: 3));
+    await tester.pump();
+    expect(find.text('清晨'), findsOneWidget);
+    handler.setPosition(Duration.zero);
+    await tester.pump();
+    expect(find.text(_sampleTrack.title), findsOneWidget);
+    expect(find.text('星光'), findsOneWidget);
+  });
   testWidgets(
     'lyrics highlight tracks positionListenable and tapping a timed line seeks',
     (tester) async {

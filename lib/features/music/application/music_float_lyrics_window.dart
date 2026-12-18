@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../preferences/application/preferences_controller.dart';
+import '../domain/music_track.dart';
 import 'music_browse.dart';
 import 'music_lyric_cursor.dart';
 import 'music_providers.dart';
@@ -62,6 +63,29 @@ final musicFloatWindowProvider =
       var disposed = false;
       var check = 0;
       var showing = false;
+      MusicLyricCursor? playingCursor;
+      MusicLyricLine? activeLine;
+      Map<String, Object> sweepFields(LyricSweep? sweep) => {
+        if (sweep != null) ...{
+          'from': sweep.from,
+          'to': sweep.to,
+          'fraction': sweep.fraction,
+        },
+      };
+
+      // The native view keeps its text and geometry. Only send the moving
+      // edge of the current word. A seek while paused must move it too.
+      void paintProgress() {
+        if (disposed ||
+            !showing ||
+            !permitted ||
+            playingCursor?.current != activeLine) {
+          return;
+        }
+        final sweep = playingCursor?.sweep.value;
+        if (sweep == null) return;
+        unawaited(_channel.invokeMethod<void>('progress', sweepFields(sweep)));
+      }
 
       // Without the permission the switch shows off, as the return entry's
       // does, so a refusal or a revoked permission is not left looking on.
@@ -75,6 +99,9 @@ final musicFloatWindowProvider =
       }
 
       Future<void> update() async {
+        playingCursor?.sweep.removeListener(paintProgress);
+        playingCursor = null;
+        activeLine = null;
         final settings = ref.read(musicFloatSettingsProvider);
         final track = handler.current;
         final stopped =
@@ -92,17 +119,21 @@ final musicFloatWindowProvider =
           final cursor = ref.read(musicLyricCursorProvider);
           final current = cursor.current;
           showing = true;
+          activeLine = current;
+          playingCursor = cursor;
+          cursor.sweep.addListener(paintProgress);
           // Two rows take turns, as in desktop music players: even lines sit
           // in the top row and odd ones in the bottom row.
           await _channel.invokeMethod<void>('show', {
+            ...sweepFields(cursor.sweep.value),
             'line':
                 current?.text ??
                 [
                   track.title,
                   if (track.singers.isNotEmpty) track.singers,
                 ].join(' - '),
-            'next': settings.next && current != null ? cursor.next?.text : null,
-            'first': settings.next && current != null
+            'next': settings.next ? cursor.next?.text : null,
+            'first': settings.next && (current != null || cursor.next != null)
                 ? cursor.index.isEven
                 : null,
             'rows': settings.next ? 2 : 1,
@@ -223,7 +254,7 @@ final musicFloatWindowProvider =
           .map(
             (state) => (
               state.playing,
-              state.processingState == AudioProcessingState.idle,
+              state.processingState,
               handler.current,
               handler.lyricsTiming,
             ),
@@ -238,6 +269,7 @@ final musicFloatWindowProvider =
       );
       ref.onDispose(() {
         disposed = true;
+        playingCursor?.sweep.removeListener(paintProgress);
         check++;
         lifecycle.dispose();
         unawaited(playback.cancel());

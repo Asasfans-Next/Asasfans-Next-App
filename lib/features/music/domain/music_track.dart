@@ -149,6 +149,9 @@ enum MusicSourceKind {
 
 typedef MusicWord = ({String text, int startMs, int durationMs});
 
+/// UTF-16 offsets match TextPainter, Core Text, Android Paint and Windows.
+typedef LyricSweep = ({int from, int to, double fraction});
+
 /// One line of lyrics; [at] is where it starts in the audio being played,
 /// null for lyrics without times.
 class MusicLyricLine {
@@ -156,6 +159,28 @@ class MusicLyricLine {
   final List<MusicWord> words;
   final Duration? at;
   final String text;
+
+  LyricSweep? sweepAt(Duration position) {
+    if (at == null || words.isEmpty) return null;
+    final elapsed =
+        (position - at!).inMicroseconds / Duration.microsecondsPerMillisecond;
+    var from = 0;
+    for (final word in words) {
+      final to = from + word.text.length;
+      if (elapsed < word.startMs + word.durationMs) {
+        return (
+          from: from,
+          to: to,
+          fraction: ((elapsed - word.startMs) / word.durationMs).clamp(
+            0.0,
+            1.0,
+          ),
+        );
+      }
+      from = to;
+    }
+    return (from: from, to: from, fraction: 1.0);
+  }
 }
 
 class MusicLyrics {
