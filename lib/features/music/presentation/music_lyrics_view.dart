@@ -165,7 +165,7 @@ class _LyricsListState extends ConsumerState<_LyricsList> {
     _clock = ValueNotifier(widget.handler.position);
     if (widget.lyrics.timed &&
         widget.lyrics.lines.any((line) => line.words.isNotEmpty)) {
-      _wordTimer = Timer.periodic(const Duration(milliseconds: 32), (_) {
+      _wordTimer = Timer.periodic(const Duration(seconds: 1) ~/ 30, (_) {
         if (widget.handler.playing && TickerMode.valuesOf(context).enabled) {
           _onPosition();
         }
