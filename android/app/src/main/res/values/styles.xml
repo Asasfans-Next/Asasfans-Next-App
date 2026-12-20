@@ -14,5 +14,12 @@
          This Theme is only used starting with V2 of Flutter's Android embedding. -->
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
+        <!-- Flutter runs edge-to-edge (WindowCompat.setDecorFitsSystemWindows(false)), but
+             the Android engine only calls window.setStatusBarColor() when SDK_INT < 35.
+             targetSdk is 34, so edge-to-edge is not enforced and the platform still paints
+             the theme default statusBarColor (@color/black) behind the dark status bar
+             icons. Set it transparent here so the light page shows through on every API. -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:enforceStatusBarContrast">false</item>
     </style>
 </resources>
