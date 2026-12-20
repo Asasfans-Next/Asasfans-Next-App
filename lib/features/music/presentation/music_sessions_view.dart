@@ -85,7 +85,7 @@ class MusicSessionsView extends ConsumerWidget {
             ),
             musicSortMenu(
               icon: AppIcons.filter,
-              options: const [('songs', '歌会场次'), ('all', '所有场次')],
+              options: const [('songs', '歌回场次'), ('all', '所有场次')],
               selected: query.songsOnly ? 'songs' : 'all',
               onSelected: (value) => update((
                 q: query.q,
