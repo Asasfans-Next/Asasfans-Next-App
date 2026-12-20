@@ -24,27 +24,27 @@
 
 <br />
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/phones-dark.png" />
-  <img src=".github/readme/phones.png" alt="今日、二创、二创详情和日历" />
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/fanart-dark.png" />
+    <img src=".github/readme/fanart.png" width="32%" alt="二创频道里的 A-SOUL 六周年作品" />
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/session-dark.png" />
+    <img src=".github/readme/session.png" width="32%" alt="嘉然「和糖糖聊聊唱唱」歌回场次" />
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/week-dark.png" />
+    <img src=".github/readme/week.png" width="32%" alt="日历周议程中的六周年纪念直播" />
+  </picture>
+</p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/phones-more-dark.png" />
-  <img src=".github/readme/phones-more.png" alt="随机二创、动态和视频" />
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/radio-dark.png" />
+  <img src=".github/readme/radio.png" width="100%" alt="桌面电台的精选曲目、曲风和心情筛选" />
 </picture>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/desktop-dark.png" />
-  <img src=".github/readme/desktop.png" alt="电脑上的二创频道" />
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/desktop-calendar-dark.png" />
-  <img src=".github/readme/desktop-calendar.png" alt="电脑上的日历" />
-</picture>
-
-<sub>截图由应用界面直接渲染，内容来自 2026 年 10 月 15 日的公开数据；作品版权归原作者所有。</sub>
+<sub>以上手机和桌面截图由应用界面直接渲染，内容来自北京时间 2026 年 12 月 21 日的公开数据。作品版权归原作者所有。</sub>
 
 ## 下载
 
@@ -59,7 +59,7 @@
 
 如果 macOS 提示「已损坏，无法打开」，在终端执行 `xattr -dr com.apple.quarantine "/Applications/Asasfans Next.app"` 后再打开。每个安装文件都附带一个 `.sha256` 校验文件。
 
-Windows 安装器安装到当前用户目录，提供开始菜单入口、可选桌面快捷方式和卸载入口。之后收到更新提示，点「前往下载」打开 [len5010.top/download](https://len5010.top/download) 下载新版安装器，关闭应用后运行即可覆盖更新。收藏与设置保存在应用数据目录，安装和卸载均不删除它们。
+Windows 安装器安装到当前用户目录，提供开始菜单入口、可选桌面快捷方式和卸载入口。从 3.2.0 起，Android 版和使用安装器安装的 Windows 版收到更新提示后，点「下载并安装」即可更新。收藏与设置保存在应用数据目录，安装和卸载均不删除它们。
 
 3.0 是用 Flutter 重写的版本。原生 Android 版的最后一版是 [v2.0.0](https://github.com/Asasfans-Next/Asasfans-Next-App/releases/tag/v2.0.0)，源码保存在该标签和 `old` 分支里。2.0 里的收藏和订阅不会迁移到 3.0，屏蔽规则也不会。
 
