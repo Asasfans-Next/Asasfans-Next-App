@@ -29,6 +29,7 @@ import 'music_lyrics_view.dart';
 import '../application/music_float_lyrics_window.dart';
 import 'music_play_settings.dart';
 import 'music_player_route.dart';
+import 'music_personal_playlists.dart';
 import 'music_widgets.dart';
 
 enum _PlayerSide { lyrics, queue }
@@ -376,7 +377,21 @@ List<AppMenuEntry> _moreMenuItems(
     router?.go(path);
   }
 
+  final id = current?.id ?? track.id;
   return [
+    AppMenuItem(
+      icon: AppIcons.enqueue,
+      label: '加入歌单',
+      onSelected: () {
+        if (context.mounted) unawaited(addToMusicPlaylist(context, [id]));
+      },
+    ),
+    musicFeedbackItem(
+      ProviderScope.containerOf(context, listen: false),
+      captureAppToast(context),
+      track,
+      id,
+    ),
     if (workId != null)
       AppMenuItem(
         icon: AppIcons.music,
@@ -500,6 +515,7 @@ const _catalog = {
   'bili_official': 'B 站官方',
   'bili_studio': 'B 站工作室',
   'bili_clip': 'B 站切片',
+  'qq_music': 'QQ 音乐',
 };
 
 class _PlayerContent extends ConsumerWidget {

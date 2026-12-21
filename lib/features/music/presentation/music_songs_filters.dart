@@ -17,6 +17,7 @@ const _sources = {
   'bili_official': 'B 站官方',
   'bili_studio': 'B 站工作室',
   'bili_clip': 'B 站切片',
+  'qq_music': 'QQ 音乐',
 };
 
 int _panelCount(MusicSongQuery q) => [
@@ -32,6 +33,15 @@ int _panelCount(MusicSongQuery q) => [
   q.lyricsOnly,
 ].where((active) => active).length;
 
+Set<String> _values(String? value) => value?.split(',').toSet() ?? {};
+
+String? _toggleMany(String? current, String? value) {
+  if (value == null) return current;
+  final next = _values(current);
+  if (!next.add(value)) next.remove(value);
+  return next.isEmpty ? null : (next.toList()..sort()).join(',');
+}
+
 T? _toggle<T>(T? current, T? value) =>
     current == value ? null : value ?? current;
 
@@ -41,8 +51,8 @@ MusicSongQuery _edit(
   String? scope,
   String? members,
   String? sort,
-  String? toggleMood,
-  String? toggleGenre,
+  String? mood,
+  String? genre,
   bool? playableOnly,
   MusicSongQuery? panel,
   int? toggleYear,
@@ -63,13 +73,13 @@ MusicSongQuery _edit(
     scope: scope ?? query.scope,
     members: names,
     sort: sort ?? query.sort,
-    mood: _toggle(query.mood, toggleMood),
-    genre: _toggle(query.genre, toggleGenre),
+    mood: mood == '' ? null : mood ?? query.mood,
+    genre: genre == '' ? null : genre ?? query.genre,
     playableOnly: playableOnly ?? query.playableOnly,
-    year: _toggle(filters.year, toggleYear),
-    language: _toggle(filters.language, toggleLanguage),
-    versionType: _toggle(filters.versionType, toggleVersion),
-    source: _toggle(filters.source, toggleSource),
+    year: _toggleMany(filters.year, toggleYear?.toString()),
+    language: _toggleMany(filters.language, toggleLanguage),
+    versionType: _toggleMany(filters.versionType, toggleVersion),
+    source: _toggleMany(filters.source, toggleSource),
     singing: _toggle(filters.singing, toggleSinging),
     allMembers: names.contains(',') && (allMembers ?? filters.allMembers),
     graduated: graduated ?? filters.graduated,
@@ -83,80 +93,15 @@ Widget _pickButton(
   String title,
   String? selected,
   Map<String, int>? counts,
-  ValueChanged<String> pick, {
-  bool grid = false,
-}) {
+  ValueChanged<String> pick,
+) {
+  final current = _values(selected);
   final options =
-      <String>{
-          ...?counts?.keys,
-          ?selected,
-        }.where((key) => key == selected || (counts?[key] ?? 0) > 0).toList()
-        ..sort(
-          (a, b) => a == b
-              ? 0
-              : a == '其他'
-              ? 1
-              : b == '其他'
-              ? -1
-              : (counts?[b] ?? 0).compareTo(counts?[a] ?? 0),
-        );
-  return Builder(
-    builder: (context) => AppButton(
-      tonal: true,
-      selected: selected != null,
-      onPressed: options.isEmpty
-          ? null
-          : () async {
-              final result = await showAppSheet<String>(
-                context,
-                anchorContext: context,
-                maxWidth: grid ? 460 : 300,
-                builder: (sheet) => Column(
-                  children: [
-                    AppPanelHeader(
-                      title: title,
-                      onClose: () => Navigator.pop(sheet),
-                    ),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(16),
-                        child: LayoutBuilder(
-                          builder: (context, box) => Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final option in options)
-                                SizedBox(
-                                  width: grid
-                                      ? (box.maxWidth - 8) / 2
-                                      : box.maxWidth,
-                                  child: AppChoice(
-                                    label: Text(
-                                      counts == null
-                                          ? option
-                                          : '$option  ${counts[option] ?? 0}',
-                                      style: const TextStyle(
-                                        fontFeatures: AppTheme.tabular,
-                                      ),
-                                    ),
-                                    selected: option == selected,
-                                    onSelected: (_) =>
-                                        Navigator.pop(sheet, option),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-              if (result != null && context.mounted) pick(result);
-            },
-      child: Text(selected ?? title),
-    ),
-  );
+      {...?counts?.keys, ...current}
+          .where((key) => current.contains(key) || (counts?[key] ?? 0) > 0)
+          .toList()
+        ..sort((a, b) => (counts?[b] ?? 0).compareTo(counts?[a] ?? 0));
+  return musicMultiFilter(title, selected, options, pick, counts: counts);
 }
 
 Future<void> _openFilters(
@@ -218,8 +163,8 @@ class _SongFiltersState extends ConsumerState<_SongFilters> {
       if (counts != null)
         for (final entry in counts.byYear)
           if (entry.year > 0 && entry.count > 0) entry.year,
-      ?initial.year,
-      ?draft.year,
+      ..._values(initial.year).map(int.parse),
+      ..._values(draft.year).map(int.parse),
     }.toList()..sort((a, b) => b.compareTo(a));
     return AppFilterPanel(
       title: '更多筛选',
@@ -229,7 +174,11 @@ class _SongFiltersState extends ConsumerState<_SongFilters> {
       sections: [
         section('年份', [
           for (final year in years)
-            choice('$year', draft.year == year, _edit(draft, toggleYear: year)),
+            choice(
+              '$year',
+              _values(draft.year).contains('$year'),
+              _edit(draft, toggleYear: year),
+            ),
         ]),
         section('语种', [
           for (final value in <String>{
@@ -242,15 +191,15 @@ class _SongFiltersState extends ConsumerState<_SongFilters> {
             '多语',
             '其他',
             '未知',
-            ?initial.language,
+            ..._values(initial.language),
           })
             if (counts == null ||
                 (counts.byLanguage[value] ?? 0) > 0 ||
-                initial.language == value ||
-                draft.language == value)
+                _values(initial.language).contains(value) ||
+                _values(draft.language).contains(value))
               choice(
                 value,
-                draft.language == value,
+                _values(draft.language).contains(value),
                 _edit(draft, toggleLanguage: value),
               ),
         ]),
@@ -281,11 +230,11 @@ class _SongFiltersState extends ConsumerState<_SongFilters> {
           for (final entry in _versions.entries)
             if (counts == null ||
                 (counts.byVersionType[entry.key] ?? 0) > 0 ||
-                initial.versionType == entry.key ||
-                draft.versionType == entry.key)
+                _values(initial.versionType).contains(entry.key) ||
+                _values(draft.versionType).contains(entry.key))
               choice(
                 entry.value,
-                draft.versionType == entry.key,
+                _values(draft.versionType).contains(entry.key),
                 _edit(draft, toggleVersion: entry.key),
               ),
         ]),
@@ -318,14 +267,17 @@ class _SongFiltersState extends ConsumerState<_SongFilters> {
               _edit(draft, lyricsOnly: !draft.lyricsOnly),
             ),
         ]),
-        if (initial.source case final source?)
-          section('来源', [
-            choice(
-              _sources[source] ?? source,
-              draft.source != null,
-              _edit(draft, toggleSource: source),
-            ),
-          ]),
+        section('来源', [
+          for (final entry in _sources.entries)
+            if ((counts?.bySource[entry.key] ?? 0) > 0 ||
+                _values(initial.source).contains(entry.key) ||
+                _values(draft.source).contains(entry.key))
+              choice(
+                entry.value,
+                _values(draft.source).contains(entry.key),
+                _edit(draft, toggleSource: entry.key),
+              ),
+        ]),
       ],
     );
   }

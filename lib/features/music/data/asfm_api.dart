@@ -190,6 +190,7 @@ class FmPerformance {
     required this.hasAudio,
     required this.hasLyrics,
     required this.audioHealth,
+    this.audioCdn,
     required this.trackOrder,
     required this.versions,
     required this.anchors,
@@ -252,6 +253,8 @@ class FmPerformance {
   /// Which sources were last found playable: 1 NetEase, 2 NetEase studio,
   /// 4 B 站 clip, 8 replay anchor.
   final int audioHealth;
+  final ({String file, String sourceId, int page, int startMs, int? endMs})?
+  audioCdn;
 
   /// Its place in its session, when verified.
   final int? trackOrder;
@@ -688,7 +691,7 @@ typedef MusicSongQuery = ({
   String scope,
   bool allMembers,
   String members,
-  int? year,
+  String? year,
   String sort,
   bool graduated,
   String? versionType,
@@ -738,7 +741,7 @@ typedef MusicWorkQuery = ({
 typedef MusicSessionQuery = ({
   String q,
   String members,
-  int? year,
+  String? year,
   bool songsOnly,
   String sort,
 });
@@ -852,7 +855,7 @@ class AsfmApi {
     if (query.scope != 'all') 'scope': query.scope,
     if (query.members.isNotEmpty) 'members': query.members,
     if (query.allMembers && query.members.contains(',')) 'memberMode': 'all',
-    'year': ?query.year?.toString(),
+    'year': ?query.year,
     if (!query.graduated) 'includeGraduated': 'false',
     'versionType': ?query.versionType,
     'language': ?query.language,
@@ -1034,7 +1037,7 @@ class AsfmApi {
     await _get('sessions', {
       'q': ?_search(query.q),
       if (query.members.isNotEmpty) 'members': query.members,
-      'year': ?query.year?.toString(),
+      'year': ?query.year,
       if (query.songsOnly) 'hasSongs': 'true',
       'sort': query.sort,
       'limit': '$limit',
@@ -1179,6 +1182,24 @@ class AsfmApi {
       frame: _optional(body['frame']),
       hasAudio: body['hasAudio'] == true,
       hasLyrics: body['hasLyrics'] == true,
+      audioCdn: switch (body['audioCdn']) {
+        {
+          'file': final String file,
+          'sourceId': final String sourceId,
+          'page': final int page,
+          'startMs': final int startMs,
+          'endMs': final int? endMs,
+        }
+            when RegExp(r'^[a-f0-9]{24}\.(mp3|m4a)$').hasMatch(file) =>
+          (
+            file: file,
+            sourceId: sourceId,
+            page: page,
+            startMs: startMs,
+            endMs: endMs,
+          ),
+        _ => null,
+      },
       audioHealth: body['audioHealthMask'] is int
           ? body['audioHealthMask'] as int
           : 15,

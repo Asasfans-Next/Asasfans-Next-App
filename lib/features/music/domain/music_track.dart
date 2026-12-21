@@ -69,12 +69,13 @@ const musicVersionLabels = {
 
 final _musicIds = RegExp(
   r'^(?:[1-9][0-9]{0,15}'
-  r'|bili:BV[0-9A-Za-z]{10}'
+  r'|qq:[1-9][0-9]{0,15}'
+  r'|bili:BV[0-9A-Za-z]{10}(?::p[1-9][0-9]*)?'
   r'|(?:sweep|audio):BV[0-9A-Za-z]{10}:p[1-9][0-9]*:(?:0|[1-9][0-9]*)'
   r'|vtb:A[0-9]{6})$',
 );
 
-/// Whether [id] is one of the radio's five performance id forms.
+/// Whether [id] is a radio performance id.
 bool isMusicId(String id) => id.length <= 64 && _musicIds.hasMatch(id);
 
 /// The device-local day a catalogue day falls on, as a UTC-carried date.
@@ -141,7 +142,8 @@ enum MusicSourceKind {
   studio('网易云精修'),
   netease('网易云'),
   bilibili('B 站'),
-  replay('录播');
+  replay('录播'),
+  cdn('AS CDN');
 
   const MusicSourceKind(this.label);
   final String label;

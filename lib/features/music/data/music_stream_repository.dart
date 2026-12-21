@@ -13,6 +13,7 @@ class MusicSource {
     this.start = Duration.zero,
     this.end,
     this.anchor,
+    this.origin,
     this.parts = const [],
   });
 
@@ -47,6 +48,8 @@ class MusicSource {
   final Duration start;
   final Duration? end;
   final FmReplayAnchor? anchor;
+  // CDN clips start at zero. Lyrics retain the original recording's clock.
+  final MusicSource? origin;
 
   /// The one-part replays a replay crossing video parts plays in turn;
   /// empty for every other source. The source itself describes the first.
@@ -95,16 +98,19 @@ class MusicSource {
 
   /// A replay anchor without a source kind syncs only with lyrics timed for
   /// any source, as on the web radio.
-  ({String? source, Duration start}) get lyricsTiming => (
-    source: switch (kind) {
-      MusicSourceKind.studio => 'netease_studio',
-      MusicSourceKind.netease => 'netease',
-      MusicSourceKind.bilibili => 'bilibili',
-      MusicSourceKind.replay =>
-        anchor == null ? 'bilibili' : anchor!.sourceKind,
-    },
-    start: anchor?.sourceStart ?? start,
-  );
+  ({String? source, Duration start}) get lyricsTiming =>
+      origin?.lyricsTiming ??
+      (
+        source: switch (kind) {
+          MusicSourceKind.cdn => null,
+          MusicSourceKind.studio => 'netease_studio',
+          MusicSourceKind.netease => 'netease',
+          MusicSourceKind.bilibili => 'bilibili',
+          MusicSourceKind.replay =>
+            anchor == null ? 'bilibili' : anchor!.sourceKind,
+        },
+        start: anchor?.sourceStart ?? start,
+      );
 }
 
 /// The replays of [song], one list of anchors each: one for every video
@@ -207,7 +213,7 @@ class MusicStreamRepository {
   List<MusicSource> _sources(FmPerformance? song) {
     if (song == null) return const [];
     bool healthy(int bit) => song.audioHealth & bit != 0;
-    return [
+    final originals = [
       if (song.studioNeteaseId case final id? when healthy(2))
         MusicSource(MusicSourceKind.studio, neteaseId: id),
       if (song.neteaseId case final id? when healthy(1))
@@ -228,6 +234,30 @@ class MusicStreamRepository {
         for (final group in _replayGroups(song))
           MusicSource.replay(group, _api),
     ];
+    final cdn = song.audioCdn;
+    if (cdn == null) return originals;
+    final origin = originals.where((s) {
+      if (s.parts.isNotEmpty ||
+          s.start.inMilliseconds != cdn.startMs ||
+          s.end?.inMilliseconds != cdn.endMs) {
+        return false;
+      }
+      if (s.neteaseId != null) return s.neteaseId == cdn.sourceId;
+      return (s.anchor?.bvid ?? song.biliBvid) == cdn.sourceId &&
+          (s.anchor?.page ?? song.biliPage) == cdn.page;
+    }).firstOrNull;
+    if (origin == null &&
+        !(song.id.startsWith('qq:') && cdn.sourceId == song.id)) {
+      return originals;
+    }
+    return [
+      ...originals,
+      MusicSource(
+        MusicSourceKind.cdn,
+        origin: origin,
+        uri: Uri.https('dl.len5010.top', '/fm/audio/${cdn.file}'),
+      ),
+    ];
   }
 
   final _lyricsDecisions = <String, Future<String?>>{};
@@ -238,6 +268,22 @@ class MusicStreamRepository {
     MusicSourcePreference preference, {
     required bool fromReplay,
   }) async {
+    if (choices.any((s) => s.kind == MusicSourceKind.cdn)) {
+      final cached = choices.firstWhere((s) => s.kind == MusicSourceKind.cdn);
+      return [
+        if (fromReplay)
+          ...choices.where((s) => s.kind == MusicSourceKind.replay),
+        cached,
+        if (cached.origin case final source?
+            when !fromReplay || source.kind != MusicSourceKind.replay)
+          source,
+        for (final s in choices)
+          if (s != cached &&
+              s != cached.origin &&
+              (!fromReplay || s.kind != MusicSourceKind.replay))
+            s,
+      ];
+    }
     String webSource(MusicSource source) =>
         source.kind == MusicSourceKind.replay
         ? 'bilibili'
@@ -344,7 +390,7 @@ class MusicStreamRepository {
         source.uri!,
         0,
         DateTime.now(),
-        type: 'm4a',
+        type: source.uri!.path.endsWith('.mp3') ? 'mp3' : 'm4a',
         source: source,
       );
     }

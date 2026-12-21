@@ -69,6 +69,7 @@ class _AppShellState extends ConsumerState<AppShell>
   bool _toDock = false;
   bool _wide = false;
   bool _large = false;
+  final _playerKeys = FocusNode();
   bool _hasMusic = false;
 
   bool _lastHasBottomChrome = false;
@@ -219,6 +220,7 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   void dispose() {
+    _playerKeys.dispose();
     AppTokens.bottomChromeObstruction.value = 0;
     _lifecycle.dispose();
     _flight.dispose();
@@ -396,6 +398,17 @@ class _AppShellState extends ConsumerState<AppShell>
   @override
   Widget build(BuildContext context) {
     ref.watch(calendarFollowSelectionProvider);
+    ref.listen(musicAudioHandlerProvider.select((h) => h.current?.id), (
+      before,
+      after,
+    ) {
+      if (after != null &&
+          widget.navigationShell.currentIndex == _musicBranch &&
+          _playerKeys.hasFocus &&
+          !_typing()) {
+        _playerKeys.requestFocus();
+      }
+    });
     ref.watch(musicFloatWindowProvider.notifier);
     // Playback notices from wherever the user is, not only from a page that
     // happens to show the player.
@@ -489,6 +502,7 @@ class _AppShellState extends ConsumerState<AppShell>
               chord(key): () => _select(index),
           },
           child: Focus(
+            focusNode: _playerKeys,
             autofocus: true,
             // Not a shortcut: those come before the text field's own keys,
             // and this one gives way to them.

@@ -155,9 +155,10 @@ class _FakeAsfmApi extends AsfmApi {
         if ((query.graduated || !item.graduated) &&
             (q.isEmpty || item.title.toLowerCase().contains(q)) &&
             members.every(item.members.contains) &&
-            (query.year == null || item.date?.year == query.year) &&
+            (query.year == null ||
+                query.year!.split(',').contains('${item.date?.year}')) &&
             (query.versionType == null ||
-                item.versionType == query.versionType) &&
+                query.versionType!.split(',').contains(item.versionType)) &&
             (!query.lyricsOnly || item.hasLyrics) &&
             (!query.studioOnly || item.studio))
           item,
@@ -190,7 +191,12 @@ class _FakeAsfmApi extends AsfmApi {
     final years = [
       for (final entry in byYear.entries) (year: entry.key, count: entry.value),
     ]..sort((a, b) => a.year.compareTo(b.year));
-    return FmFacets(visible.length, years, const {});
+    return FmFacets(
+      visible.length,
+      years,
+      const {},
+      byMood: const {'治愈温暖': 2, '元气甜美': 1},
+    );
   }
 
   @override
@@ -381,6 +387,89 @@ Widget _app(
 );
 
 void main() {
+  testWidgets('手机曲库一次勾选两位成员', (tester) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(const MusicPage(section: MusicSection.songs), textScale: 1),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('全部成员'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('全部成员'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('思诺').last);
+    await tester.pump();
+    await tester.tap(find.text('嘉然').last);
+    await tester.pump();
+    await tester.tap(find.text('应用筛选'));
+    await tester.pumpAndSettle();
+    final scope = ProviderScope.containerOf(
+      tester.element(find.byType(MusicPage)),
+      listen: false,
+    );
+    expect(scope.read(musicSongQueryProvider).members, '嘉然,思诺');
+  });
+
+  testWidgets('曲库情绪可以一次选择多项', (tester) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(const MusicPage(section: MusicSection.songs), textScale: 1),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('情绪'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('情绪'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('治愈温暖'));
+    await tester.pump();
+    await tester.tap(find.textContaining('元气甜美'));
+    await tester.pump();
+    await tester.tap(find.text('应用筛选'));
+    await tester.pumpAndSettle();
+    final scope = ProviderScope.containerOf(
+      tester.element(find.byType(MusicPage)),
+      listen: false,
+    );
+    expect(scope.read(musicSongQueryProvider).mood, '元气甜美,治愈温暖');
+  });
+
+  testWidgets('曲库滚过一屏后可回到顶部', (tester) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(
+        const MusicPage(section: MusicSection.songs),
+        textScale: 1,
+        tracks: List.generate(
+          30,
+          (i) => MusicTrack(
+            id: '${120 + i}',
+            title: '第$i首',
+            date: _track.date,
+            members: _track.members,
+            duration: _track.duration,
+            status: _track.status,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final view = tester.widget<CustomScrollView>(
+      find.byKey(const PageStorageKey('music-songs')),
+    );
+    expect(find.byTooltip('回到顶部'), findsNothing);
+    view.controller!.jumpTo(900);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('回到顶部'));
+    await tester.pumpAndSettle();
+    expect(view.controller!.offset, 0);
+  });
+
   testWidgets('player controls fit a 320 wide phone', (tester) async {
     tester.view.physicalSize = const Size(320, 693);
     tester.view.devicePixelRatio = 1;
@@ -492,6 +581,7 @@ void main() {
     await tester.longPress(find.text(_track.title));
     await tester.pumpAndSettle();
     expect(find.text('下一首播放'), findsOneWidget);
+    expect(find.text('反馈播放异常'), findsOneWidget);
     await tester.tapAt(const Offset(4, 4));
     await tester.pumpAndSettle();
     expect(find.text('下一首播放'), findsNothing);

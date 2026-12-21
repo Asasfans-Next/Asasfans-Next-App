@@ -10,6 +10,9 @@ import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_fields.dart';
 import '../../../shared/widgets/app_menu.dart';
+import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/app_panel.dart';
+import '../../../shared/widgets/glass/app_glass_button.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/auto_fill_viewport.dart';
 import '../../../shared/widgets/media_image_policy.dart';
@@ -114,13 +117,54 @@ class _MusicSectionScrollState extends State<MusicSectionScroll> {
             child: scroll,
           );
         }
-        return AutoFillViewport(
+        final list = AutoFillViewport(
           controller: _controller,
           resetKey: (widget.section, widget.resetKey),
           scrollResetKey: widget.resetKey,
           canLoadMore: widget.canLoadMore,
           onLoadMore: widget.onLoadMore ?? () {},
           child: scroll,
+        );
+        if (mq.size.width >= AppTokens.expanded) return list;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            list,
+            Positioned(
+              right: gutter,
+              bottom: mq.padding.bottom + 12,
+              child: ListenableBuilder(
+                listenable: _controller,
+                builder: (context, _) {
+                  if (!_controller.hasClients ||
+                      _controller.offset < mq.size.height) {
+                    return const SizedBox.shrink();
+                  }
+                  return AppGlassButton.icon(
+                    tooltip: '回到顶部',
+                    icon: const Icon(AppIcons.collapse),
+                    onPressed: () {
+                      final duration = appMotion(
+                        context,
+                        AppTokens.controlMotion,
+                      );
+                      if (duration == Duration.zero) {
+                        _controller.jumpTo(0);
+                      } else {
+                        unawaited(
+                          _controller.animateTo(
+                            0,
+                            duration: duration,
+                            curve: AppCurves.standard,
+                          ),
+                        );
+                      }
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
         );
       },
     );
@@ -205,6 +249,89 @@ Widget musicTooManyWords() => const AppEmpty(
   detail: '最多 16 个词，删掉一些再试。',
 );
 
+Widget musicMultiFilter(
+  String title,
+  String? selected,
+  List<String> options,
+  ValueChanged<String> onChanged, {
+  Map<String, int>? counts,
+  bool members = false,
+}) {
+  final current = selected == null || selected.isEmpty
+      ? <String>[]
+      : selected.split(',');
+  final label = current.isEmpty
+      ? title
+      : current.length > 1
+      ? '$title · ${current.length}'
+      : current.single;
+  return Builder(
+    builder: (context) {
+      Future<void> open() async {
+        final chosen = current.toSet();
+        final result = await showAppSheet<String>(
+          context,
+          anchorContext: context,
+          builder: (sheet) => StatefulBuilder(
+            builder: (_, refresh) => AppFilterPanel(
+              title: title,
+              onClose: () => Navigator.pop(sheet),
+              onReset: () => refresh(chosen.clear),
+              onApply: () => Navigator.pop(
+                sheet,
+                (members
+                        ? options.where(chosen.contains)
+                        : (chosen.toList()..sort()))
+                    .join(','),
+              ),
+              sections: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final option in options)
+                      AppChoice(
+                        label: Text(
+                          counts?[option] == null
+                              ? option
+                              : '$option  ${counts![option]}',
+                        ),
+                        selected: chosen.contains(option),
+                        onSelected: (on) => refresh(() {
+                          if (on) {
+                            chosen.add(option);
+                          } else {
+                            chosen.remove(option);
+                          }
+                        }),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+        if (result != null && context.mounted) onChanged(result);
+      }
+
+      if (members && current.isNotEmpty) {
+        return MemberChoiceButton(
+          label: current.length <= 2 ? current.join('、') : label,
+          members: current,
+          selected: true,
+          onPressed: open,
+        );
+      }
+      return AppButton(
+        tonal: true,
+        selected: current.isNotEmpty,
+        onPressed: options.isEmpty ? null : open,
+        child: Text(members ? '全部成员' : label),
+      );
+    },
+  );
+}
+
 /// The member filter: everyone, or any of the five members together.
 /// [members] is comma-joined in [asfmMembers] order, as the queries take it.
 class MusicMembersMenu extends StatelessWidget {
@@ -223,6 +350,16 @@ class MusicMembersMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.sizeOf(context).width < AppTokens.expanded) {
+      return musicMultiFilter(
+        '成员',
+        members,
+        asfmMembers,
+        onChanged,
+        counts: counts,
+        members: true,
+      );
+    }
     final selected = [
       for (final name in asfmMembers)
         if (members.split(',').contains(name)) name,

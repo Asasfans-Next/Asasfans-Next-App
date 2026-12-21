@@ -712,9 +712,10 @@ class FixtureAsfmApi extends AsfmApi {
         if ((query.graduated || !item.graduated) &&
             (q.isEmpty || item.title.toLowerCase().contains(q)) &&
             members.every(item.members.contains) &&
-            (query.year == null || item.date?.year == query.year) &&
+            (query.year == null ||
+                query.year!.split(',').contains('${item.date?.year}')) &&
             (query.versionType == null ||
-                item.versionType == query.versionType) &&
+                query.versionType!.split(',').contains(item.versionType)) &&
             (!query.lyricsOnly || item.hasLyrics) &&
             (!query.studioOnly || item.studio))
           item,

@@ -217,7 +217,7 @@ class _Dashboard extends ConsumerWidget {
           genre: q.genre,
           biliOnly: q.biliOnly,
           studioOnly: q.studioOnly,
-          year: year,
+          year: year?.toString(),
           language: language,
           playableOnly: playable,
           lyricsOnly: lyrics,
@@ -243,7 +243,7 @@ class _Dashboard extends ConsumerWidget {
           members: q.members,
           sort: q.sort,
           songsOnly: false,
-          year: year,
+          year: year?.toString(),
         ),
       );
     }

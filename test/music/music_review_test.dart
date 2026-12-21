@@ -140,7 +140,7 @@ void main() {
     await tester.tap(find.text('嘉然 × 贝拉'));
     await tester.pumpAndSettle();
     final query = container.read(musicSongQueryProvider);
-    expect(query.year, 2020);
+    expect(query.year, '2020');
     expect(query.members, '嘉然,贝拉');
     expect(query.allMembers, isTrue);
     expect(query.q, isEmpty);

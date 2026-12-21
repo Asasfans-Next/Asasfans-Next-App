@@ -67,18 +67,14 @@ class MusicSessionsView extends ConsumerWidget {
                 sort: query.sort,
               )),
             ),
-            musicSortMenu(
-              icon: AppIcons.year,
-              options: [
-                ('', '全部年份'),
-                for (var year = thisYear; year >= 2020; year--)
-                  ('$year', '$year 年'),
-              ],
-              selected: query.year == null ? '' : '${query.year}',
-              onSelected: (value) => update((
+            musicMultiFilter(
+              '全部年份',
+              query.year,
+              [for (var year = thisYear; year >= 2020; year--) '$year'],
+              (value) => update((
                 q: query.q,
                 members: query.members,
-                year: int.tryParse(value),
+                year: value.isEmpty ? null : value,
                 songsOnly: query.songsOnly,
                 sort: query.sort,
               )),

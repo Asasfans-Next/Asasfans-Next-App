@@ -520,6 +520,7 @@ void main() {
         ),
       );
       final choices = MusicSourceKind.values
+          .where((kind) => kind != MusicSourceKind.cdn)
           .map((k) => MusicSource(k))
           .toList();
       Future<List<String>> order(
@@ -649,7 +650,7 @@ void main() {
       );
       final choices = await streams.sources('123');
       expect(choices.map((s) => s.kind), [
-        ...MusicSourceKind.values,
+        ...MusicSourceKind.values.where((kind) => kind != MusicSourceKind.cdn),
         MusicSourceKind.replay,
         MusicSourceKind.replay,
       ]);
@@ -673,6 +674,68 @@ void main() {
       final replay = await api.song('replay');
       expect(await downloads.canDownload(replay.track), isFalse);
       expect(await streams.resolve(replay.id), isNull);
+    },
+  );
+
+  test(
+    'AS CDN plays from zero with the original lyrics clock and falls back to the matching source',
+    () async {
+      final adapter = _Adapter([
+        for (final id in ['clip', 'stale', 'qq:637007400'])
+          ResponseBody.fromString(
+            jsonEncode({
+              'id': id,
+              'workId': 'w',
+              'title': '歌',
+              'versionType': 'live_clip',
+              if (!id.startsWith('qq:')) ...{
+                'biliBvid': 'BVclip',
+                'biliStartSec': 25,
+                'biliEndSec': 65,
+                'biliPage': 2,
+              },
+              'audioCdn': {
+                'sourceId': id.startsWith('qq:') ? id : 'BVclip',
+                'file': '1234567890abcdef12345678.mp3',
+                'startMs': id.startsWith('qq:') ? 0 : 25000,
+                'endMs': id.startsWith('qq:') ? null : 65000,
+                'page': id == 'clip' ? 2 : 1,
+              },
+            }),
+            200,
+            headers: {
+              'content-type': ['application/json'],
+            },
+          ),
+      ]);
+      final dio = Dio()..httpClientAdapter = adapter;
+      addTearDown(dio.close);
+      final api = AsfmApi(dio);
+      final repo = MusicStreamRepository(
+        dio,
+        api: api,
+        lookup: (id) => api.song(id),
+      );
+      final items = await repo.playbackSources(
+        'clip',
+        await repo.sources('clip'),
+        MusicSourcePreference.lyrics,
+        fromReplay: false,
+      );
+      expect(items.map((s) => s.kind), [
+        MusicSourceKind.cdn,
+        MusicSourceKind.bilibili,
+      ]);
+      expect(items.first.start, Duration.zero);
+      expect(items.first.lyricsTiming, items.last.lyricsTiming);
+      expect(items.last.start, const Duration(seconds: 25));
+      expect(
+        (await repo.sources('stale')).single.kind,
+        MusicSourceKind.bilibili,
+      );
+      final standalone = await repo.resolve('qq:637007400');
+      expect(standalone?.uri.host, 'dl.len5010.top');
+      expect(standalone?.type, 'mp3');
     },
   );
 

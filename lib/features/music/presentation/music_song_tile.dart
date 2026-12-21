@@ -748,6 +748,24 @@ class _SongCover extends ConsumerWidget {
   }
 }
 
+AppMenuItem musicFeedbackItem(
+  ProviderContainer container,
+  AppToastCallback toast,
+  MusicTrack track,
+  String id,
+) => AppMenuItem(
+  icon: AppIcons.feedback,
+  label: '反馈播放异常',
+  onSelected: () async {
+    try {
+      await reportMusicTrack(container, track, id);
+      toast('已反馈《${track.title}》的播放问题');
+    } catch (_) {
+      toast('反馈失败，请稍后重试');
+    }
+  },
+);
+
 /// Builds song menu items from already-captured dependencies so actions run
 /// safely after the menu closes, even if the originating row has unmounted.
 List<AppMenuEntry> _songMenuItems({
@@ -842,6 +860,7 @@ List<AppMenuEntry> _songMenuItems({
         }
       },
     ),
+    musicFeedbackItem(container, toast, track, current?.id ?? track.id),
     if (workId != null)
       AppMenuItem(
         icon: AppIcons.music,

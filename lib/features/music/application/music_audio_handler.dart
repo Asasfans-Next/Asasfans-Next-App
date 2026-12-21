@@ -627,8 +627,10 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       for (final s in choices) s.kind,
       ?saved?.source.kind,
     });
+    final recoveringCdn =
+        _retried && preferred == MusicSourceKind.cdn && choices.length > 1;
     final ordered = [
-      ...choices.where((s) => s.kind == preferred),
+      if (!recoveringCdn) ...choices.where((s) => s.kind == preferred),
       ...choices.where((s) => s.kind != preferred),
     ];
     for (final choice in ordered) {
@@ -645,7 +647,14 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         }
         if (stale()) return null;
         if (stream == null) break;
-        if (await open(stream.uri, stream.gain, choice)) return _Open.playing;
+        final uri =
+            choice.kind == MusicSourceKind.bilibili &&
+                _sources.contains(MusicSourceKind.cdn)
+            ? stream.uri.replace(
+                queryParameters: {...stream.uri.queryParameters, 'origin': '1'},
+              )
+            : stream.uri;
+        if (await open(uri, stream.gain, choice)) return _Open.playing;
         if (stale()) return null;
         failed = true;
         if (choice.neteaseId case final key?) _streams.invalidate(key);

@@ -85,23 +85,17 @@ class MusicWorksView extends ConsumerWidget {
               members: query.members,
               onChanged: (members) => update(members: members),
             ),
-            musicSortMenu(
-              options: [
-                ('', '语种'),
-                for (final value in _languages) (value, value),
-              ],
-              selected: query.language ?? '',
-              onSelected: (value) => update(language: value),
-              icon: AppIcons.subtitles,
+            musicMultiFilter(
+              '语种',
+              query.language,
+              _languages,
+              (value) => update(language: value),
             ),
-            musicSortMenu(
-              options: [
-                ('', '曲风'),
-                for (final value in _genres) (value, value),
-              ],
-              selected: query.genre ?? '',
-              onSelected: (value) => update(genre: value),
-              icon: AppIcons.music,
+            musicMultiFilter(
+              '曲风',
+              query.genre,
+              _genres,
+              (value) => update(genre: value),
             ),
             AppMenu(
               items: [

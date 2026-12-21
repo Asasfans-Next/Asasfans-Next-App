@@ -155,18 +155,15 @@ class MusicSongsView extends ConsumerWidget {
               '情绪',
               query.mood,
               facets?.byMood,
-              (value) => update(
-                _edit(ref.read(musicSongQueryProvider), toggleMood: value),
-              ),
+              (value) =>
+                  update(_edit(ref.read(musicSongQueryProvider), mood: value)),
             ),
             _pickButton(
               '曲风',
               query.genre,
               facets?.byGenre,
-              (value) => update(
-                _edit(ref.read(musicSongQueryProvider), toggleGenre: value),
-              ),
-              grid: true,
+              (value) =>
+                  update(_edit(ref.read(musicSongQueryProvider), genre: value)),
             ),
             AppChoice(
               label: const Text('能播放'),

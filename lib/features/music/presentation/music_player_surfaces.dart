@@ -1179,8 +1179,7 @@ class _MusicVolumeControlState extends ConsumerState<MusicVolumeControl> {
 
 /// The web radio's player keys wherever a song is open: ⌘→ / ⌘← (Ctrl on
 /// other systems) and Shift+→ / Shift+← change song, Space plays or pauses
-/// while [focused] (nothing else holds focus, so a focused button keeps
-/// Space for itself), and M mutes. True when [event] was one of them.
+/// when the player or the page has focus, and M mutes. True when [event] was one of them.
 bool musicPlayerKey(
   KeyEvent event,
   MusicAudioHandler handler,
@@ -1201,7 +1200,8 @@ bool musicPlayerKey(
     return true;
   }
   if (!plain || keys.isShiftPressed) return false;
-  if (event.logicalKey == LogicalKeyboardKey.space && focused) {
+  if (event.logicalKey == LogicalKeyboardKey.space &&
+      (focused || FocusManager.instance.primaryFocus is FocusScopeNode)) {
     if (handler.current != null && !handler.loading) {
       unawaited(handler.playing ? handler.pause() : handler.play());
     }
