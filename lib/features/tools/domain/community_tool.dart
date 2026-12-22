@@ -77,10 +77,9 @@ const communityTools = [
   ),
   CommunityTool(
     'subtitles',
-    '字幕工具',
-    'https://zimu.live/',
+    '枝江字幕检索',
+    'https://zjdb.mprlzy.top/',
     ToolCategory.utility,
   ),
-  CommunityTool('aicu', 'AICU', 'https://aicu.cc', ToolCategory.utility),
   CommunityTool('vtbs', 'VTBs', 'https://vtbs.moe', ToolCategory.community),
 ];

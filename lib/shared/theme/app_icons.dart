@@ -204,7 +204,6 @@ abstract final class AppIcons {
   static const IconData wiki = Symbols.menu_book_rounded;
   static const IconData creatorTools = Symbols.build_rounded;
   static const IconData subtitles = Symbols.subtitles_rounded;
-  static const IconData commentSearch = Symbols.manage_search_rounded;
   static const IconData communityData = Symbols.groups_rounded;
   static const IconData imageCache = Symbols.photo_library_rounded;
   static const IconData unchecked = Symbols.radio_button_unchecked_rounded;

@@ -201,7 +201,6 @@ IconData _toolIcon(String id) => switch (id) {
   'recordings' => AppIcons.recordings,
   'bili-tools' => AppIcons.creatorTools,
   'subtitles' => AppIcons.subtitles,
-  'aicu' => AppIcons.commentSearch,
   'vtbs' => AppIcons.communityData,
   _ => AppIcons.externalLink,
 };
