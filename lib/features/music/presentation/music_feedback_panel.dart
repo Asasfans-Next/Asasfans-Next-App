@@ -247,7 +247,11 @@ class _FeedbackPanelState extends ConsumerState<_FeedbackPanel> {
           onChanged: (issue) => setState(() => _issue = issue),
         ),
         const SizedBox(height: 16),
-        _field(_songNote, '补充说明（选填）'),
+        _field(
+          _songNote,
+          // 其他 says nothing without words.
+          _issue == MusicIssue.other ? '遇到的问题或建议' : '补充说明（选填）',
+        ),
       ],
       _Topic.missing => [
         TextField(

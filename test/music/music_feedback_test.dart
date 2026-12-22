@@ -219,10 +219,11 @@ void main() {
     expect(find.text('思诺、心宜 · 2026.03.04'), findsOneWidget);
     expect(_enabled(tester, '发送'), isFalse);
 
+    expect(find.text('补充说明（选填）'), findsOneWidget);
     await tester.tap(find.text('其他'));
     await tester.pumpAndSettle();
     expect(_enabled(tester, '发送'), isFalse);
-    await tester.enterText(find.widgetWithText(TextField, '补充说明（选填）'), '封面不对');
+    await tester.enterText(find.widgetWithText(TextField, '遇到的问题或建议'), '封面不对');
     await tester.pump();
     expect(_enabled(tester, '发送'), isTrue);
 
