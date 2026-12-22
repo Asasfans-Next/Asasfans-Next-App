@@ -176,6 +176,9 @@ class _Streams extends MusicStreamRepository {
   List<MusicSource> choices = const [];
   final asked = <String>[];
 
+  /// The sources NetEase gives no address for.
+  final gone = <String>{};
+
   @override
   Future<void> prefetch(Iterable<String> ids) async {}
 
@@ -185,6 +188,7 @@ class _Streams extends MusicStreamRepository {
   @override
   Future<MusicStream?> resolveSource(MusicSource source) async {
     asked.add(source.key);
+    if (gone.contains(source.key)) return null;
     return MusicStream(
       Uri.parse('https://example.com/${source.key}.mp3'),
       0,
@@ -708,7 +712,7 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     }
 
-    const loading = 1, buffering = 2, ready = 3;
+    const idle = 0, loading = 1, buffering = 2, ready = 3;
     var events = '';
     Future<void> emit(int state, {int at = 0, int ahead = 0, int? error}) =>
         messenger.handlePlatformMessage(
@@ -724,9 +728,13 @@ void main() {
           }),
           (_) {},
         );
-    // The sources that never open, and those that cannot be.
+    // The sources that never open, those that cannot be, and those whose
+    // failure only the player's state tells of, as on Windows.
     var stuck = <String>{};
     var broken = <String>{};
+    var dead = <String>{};
+    // Holds back a player being set up.
+    Completer<void>? setup;
     var openedAt = 0;
     final streams = _Streams();
     for (final name in [
@@ -745,6 +753,7 @@ void main() {
     }
     mock('com.ryanheise.just_audio.methods', (call) async {
       if (call.method != 'init') return <String, Object?>{};
+      await setup?.future;
       final id = (call.arguments as Map<Object?, Object?>)['id'];
       events = 'com.ryanheise.just_audio.events.$id';
       mock(events, (_) async => null);
@@ -757,7 +766,10 @@ void main() {
         // Where it starts is reported before anything has arrived.
         await emit(loading);
         await emit(loading, at: openedAt);
-        if (stuck.contains(key)) return Completer<Object?>().future;
+        if (dead.contains(key)) await emit(idle, error: 1);
+        if (stuck.contains(key) || dead.contains(key)) {
+          return Completer<Object?>().future;
+        }
         if (broken.contains(key)) {
           throw PlatformException(code: '1', message: 'unavailable');
         }
@@ -785,7 +797,7 @@ void main() {
       uri: Uri.parse('https://example.com/copy.mp3'),
     );
     final songs = [
-      for (final id in ['a', 'b'])
+      for (final id in ['a', 'b', 'c', 'd'])
         MusicTrack(
           id: id,
           date: null,
@@ -874,6 +886,50 @@ void main() {
     await pass(20);
     expect(streams.asked, ['netease', 'netease']);
     expect(handler.playing, isTrue);
+
+    // 播放器还没重建好又切歌，最后那首照常播放。
+    stuck = {'netease'};
+    await open([netease, copy]);
+    unawaited(handler.skipToNext());
+    setup = Completer();
+    await pass(1);
+    stuck = {};
+    unawaited(handler.skipToNext());
+    await pass(1);
+    unawaited(handler.skipToNext());
+    await pass(1);
+    setup.complete();
+    setup = null;
+    await pass(1);
+    expect(handler.current, songs[3]);
+    expect(handler.failure, isNull);
+    expect(handler.source, MusicSourceKind.netease);
+    expect(handler.playing, isTrue);
+
+    // 只从播放器状态得知打不开时，也换下一个。
+    unawaited(handler.stop());
+    await pass(0);
+    dead = {'netease'};
+    await open([netease, copy]);
+    await pass(1);
+    expect(streams.asked, ['netease', 'cdn']);
+    expect(handler.playing, isTrue);
+    dead = {};
+
+    // 播放器报错时给的位置可能是旧的，仍从断掉的位置接。
+    await open([netease, copy]);
+    await emit(ready, at: 60);
+    await emit(idle, error: 1);
+    await pass(0);
+    expect(streams.asked, ['netease', 'cdn']);
+    expect(openedAt, 60);
+
+    // 取不到地址的音源也算试过，反馈照样带上它。
+    streams.gone.add('netease');
+    await open([netease]);
+    expect(handler.failure, MusicAudioHandler.noSource);
+    expect(handler.sourceKey, 'netease');
+    streams.gone.clear();
 
     // 睡眠定时在加载途中到点后不换。
     unawaited(handler.stop());

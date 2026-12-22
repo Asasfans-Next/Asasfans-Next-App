@@ -166,6 +166,9 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   /// Completed with an error to give up on the source being opened.
   Completer<Duration?>? _opening;
 
+  /// The load the player is still busy with, given up on or not.
+  Future<Duration?>? _playerLoad;
+
   void _resetSource() {
     _levelRevision++;
     _peakTimer?.cancel();
@@ -438,6 +441,11 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         _engine = audio.AudioPlayer();
         _subscriptions.add(
           _player.playbackEventStream.listen((event) {
+            // Android gives an older position with an error.
+            if (event.errorCode != null &&
+                event.processingState == audio.ProcessingState.idle) {
+              _seekingTo ??= _position.value;
+            }
             _watchStall(event);
             _publish();
           }),
@@ -484,7 +492,12 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         );
         _subscriptions.add(
           _player.errorStream.listen((_) {
-            if (!_loading) unawaited(_recover());
+            // On Windows a load that fails says so here and never ends.
+            if (_loading) {
+              _abandonOpening();
+            } else {
+              unawaited(_recover());
+            }
           }),
         );
       }
@@ -755,11 +768,10 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       // A replay crossing video parts plays them in turn.
       final parts = choice.parts.isEmpty ? [choice] : choice.parts;
       final target = choice.locate(at);
-      _tried = choice.key;
       try {
         // just_audio holds a load back until the first one of its player ends.
         // One given up on or skipped is stopped with the player instead.
-        if (_player.processingState == audio.ProcessingState.loading) {
+        if (_playerLoad != null) {
           await _player.stop();
           if (stale()) return false;
         }
@@ -776,17 +788,20 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         _stopWaiting();
         _replaceable = replaceable ? choice : null;
         final opening = _opening = Completer();
-        await Future.any([
-          _player.setAudioSources(
-            [
-              for (final part in parts)
-                clip(choice.parts.isEmpty ? uri : part.uri!, part),
-            ],
-            initialIndex: target.index,
-            initialPosition: seekAfterLoad ? null : target.local,
-          ),
-          opening.future,
-        ]);
+        late final Future<Duration?> load;
+        load = _playerLoad = _player
+            .setAudioSources(
+              [
+                for (final part in parts)
+                  clip(choice.parts.isEmpty ? uri : part.uri!, part),
+              ],
+              initialIndex: target.index,
+              initialPosition: seekAfterLoad ? null : target.local,
+            )
+            .whenComplete(() {
+              if (_playerLoad == load) _playerLoad = null;
+            });
+        await Future.any([load, opening.future]);
         if (stale()) return false;
         if (seekAfterLoad && target.local > Duration.zero) {
           await _player.seek(target.local);
@@ -818,6 +833,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     final saved = _offline(song.id);
     if (saved != null &&
         (preferred == null || preferred == saved.source.kind)) {
+      _tried = saved.source.key;
       if (await open(Uri.file(saved.path), saved.gain, saved.source)) {
         _sources = List.unmodifiable({
           saved.source.kind,
@@ -869,6 +885,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     }.toList();
     for (var i = 0; i < ordered.length; i++) {
       final choice = ordered[i];
+      _tried = choice.key;
       final replaceable =
           choice.neteaseId != null &&
           fresh(choice) &&
@@ -882,7 +899,6 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         } on Object {
           if (stale()) return null;
           failed = true;
-          _tried = choice.key;
           continue;
         }
         if (stale()) return null;
