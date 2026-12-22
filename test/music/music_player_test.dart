@@ -171,6 +171,28 @@ class _FakeHandler extends MusicAudioHandler {
   }
 }
 
+class _Streams extends MusicStreamRepository {
+  _Streams() : super(Dio());
+  List<MusicSource> choices = const [];
+  final asked = <String>[];
+
+  @override
+  Future<void> prefetch(Iterable<String> ids) async {}
+
+  @override
+  Future<List<MusicSource>> sources(String id) async => choices;
+
+  @override
+  Future<MusicStream?> resolveSource(MusicSource source) async {
+    asked.add(source.key);
+    return MusicStream(
+      Uri.parse('https://example.com/${source.key}.mp3'),
+      0,
+      DateTime(2100),
+    );
+  }
+}
+
 class _FakeLinks implements ExternalLinkService {
   final opened = <Uri>[];
 
@@ -675,4 +697,235 @@ void main() {
       }
     },
   );
+
+  testWidgets('网易云该出声却没有声音时，断流 6 秒或等满 18 秒换下一个音源，能播、暂停、切歌和停止都不再计时', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    void mock(String name, Future<Object?> Function(MethodCall) callback) {
+      final channel = MethodChannel(name);
+      messenger.setMockMethodCallHandler(channel, callback);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    }
+
+    const loading = 1, buffering = 2, ready = 3;
+    var events = '';
+    Future<void> emit(int state, {int at = 0, int ahead = 0, int? error}) =>
+        messenger.handlePlatformMessage(
+          events,
+          const StandardMethodCodec().encodeSuccessEnvelope({
+            'processingState': state,
+            'updatePosition': at * 1000000,
+            'updateTime': DateTime.now().millisecondsSinceEpoch,
+            'bufferedPosition': (at + ahead) * 1000000,
+            'duration': 180000000,
+            'currentIndex': 0,
+            'errorCode': error,
+          }),
+          (_) {},
+        );
+    // The sources that never open, and those that cannot be.
+    var stuck = <String>{};
+    var broken = <String>{};
+    var openedAt = 0;
+    final streams = _Streams();
+    for (final name in [
+      'plugins.flutter.io/path_provider',
+      'com.tekartik.sqflite',
+    ]) {
+      mock(name, (_) => Completer<Object?>().future);
+    }
+    for (final name in [
+      'asasfans.next/music_loudness',
+      'com.ryanheise.audio_session',
+      'com.ryanheise.audio_service.client.methods',
+      'com.ryanheise.audio_service.handler.methods',
+    ]) {
+      mock(name, (_) async => null);
+    }
+    mock('com.ryanheise.just_audio.methods', (call) async {
+      if (call.method != 'init') return <String, Object?>{};
+      final id = (call.arguments as Map<Object?, Object?>)['id'];
+      events = 'com.ryanheise.just_audio.events.$id';
+      mock(events, (_) async => null);
+      mock('com.ryanheise.just_audio.data.$id', (_) async => null);
+      mock('com.ryanheise.just_audio.methods.$id', (call) async {
+        if (call.method != 'load') return <String, Object?>{};
+        final args = call.arguments as Map<Object?, Object?>;
+        final key = streams.asked.last;
+        openedAt = (args['initialPosition'] as int? ?? 0) ~/ 1000000;
+        // Where it starts is reported before anything has arrived.
+        await emit(loading);
+        await emit(loading, at: openedAt);
+        if (stuck.contains(key)) return Completer<Object?>().future;
+        if (broken.contains(key)) {
+          throw PlatformException(code: '1', message: 'unavailable');
+        }
+        await emit(ready, at: openedAt);
+        return {'duration': 180000000};
+      });
+      return <String, Object?>{};
+    });
+
+    // The player also waits on futures the fake clock does not run.
+    Future<void> pass(num seconds) async {
+      await tester.pump(Duration(milliseconds: (seconds * 1000).round()));
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pump();
+      }
+    }
+
+    const netease = MusicSource(MusicSourceKind.netease, neteaseId: '1');
+    const studio = MusicSource(MusicSourceKind.studio, neteaseId: '2');
+    const bilibili = MusicSource(MusicSourceKind.bilibili);
+    final copy = MusicSource(
+      MusicSourceKind.cdn,
+      origin: netease,
+      uri: Uri.parse('https://example.com/copy.mp3'),
+    );
+    final songs = [
+      for (final id in ['a', 'b'])
+        MusicTrack(
+          id: id,
+          date: null,
+          title: id,
+          members: const [],
+          duration: const Duration(minutes: 3),
+          status: '',
+        ),
+    ];
+    final handler = MusicAudioHandler(streams);
+    Future<void> open(List<MusicSource> choices, {int at = 0}) async {
+      streams
+        ..choices = choices
+        ..asked.clear();
+      unawaited(handler.playTracks(songs, at: Duration(seconds: at)));
+      await pass(0);
+    }
+
+    // 加载途中断流，也是播放器的第一次加载。
+    stuck = {'netease'};
+    await open([netease, bilibili, copy], at: 9);
+    await pass(5.9);
+    expect(streams.asked, ['netease']);
+    expect(handler.sourceKey, 'netease');
+    await pass(.1);
+    expect(streams.asked, ['netease', 'cdn']);
+    expect(handler.source, MusicSourceKind.cdn);
+    expect(handler.playing, isTrue);
+    expect(openedAt, 9);
+    // AS CDN 不计时。
+    await emit(buffering, at: 12);
+    await pass(30);
+    expect(handler.source, MusicSourceKind.cdn);
+
+    // 还在收数据时继续等，等满 18 秒才换。
+    await open([netease, copy]);
+    for (var i = 1; i <= 3; i++) {
+      await pass(5);
+      await emit(loading, ahead: i);
+    }
+    await pass(2.9);
+    expect(streams.asked, ['netease']);
+    await pass(.1);
+    expect(streams.asked, ['netease', 'cdn']);
+
+    // 播放途中断流，从同一位置接切片。
+    stuck = {};
+    await open([netease, bilibili, copy]);
+    await emit(buffering, at: 9);
+    await pass(5.9);
+    expect(handler.source, MusicSourceKind.netease);
+    await pass(.1);
+    expect(streams.asked, ['netease', 'cdn']);
+    expect(openedAt, 9);
+    expect(handler.playing, isTrue);
+
+    // 能播了、暂停了、切歌了、停止了都不再计时。
+    await open([netease, copy]);
+    await emit(buffering);
+    await pass(5);
+    await emit(ready);
+    await pass(20);
+    await emit(buffering);
+    await pass(5);
+    unawaited(handler.pause());
+    await pass(20);
+    unawaited(handler.play());
+    await pass(5);
+    unawaited(handler.skipToNext());
+    await pass(20);
+    expect(handler.current, songs[1]);
+    expect(handler.playing, isTrue);
+    await emit(buffering);
+    await pass(5);
+    unawaited(handler.stop());
+    await pass(20);
+    expect(streams.asked, ['netease', 'netease']);
+    expect(handler.failure, isNull);
+
+    // 上一首一直打不开时切歌，下一首照常从网易云开始。
+    stuck = {'netease'};
+    await open([netease, copy]);
+    await pass(3);
+    stuck = {};
+    unawaited(handler.skipToNext());
+    await pass(20);
+    expect(streams.asked, ['netease', 'netease']);
+    expect(handler.playing, isTrue);
+
+    // 睡眠定时在加载途中到点后不换。
+    unawaited(handler.stop());
+    stuck = {'netease'};
+    await open([netease, copy]);
+    handler.setSleepTimer(const Duration(seconds: 3));
+    await pass(20);
+    expect(streams.asked, ['netease']);
+
+    // 没有别的音源时一直等。
+    await open([netease]);
+    await pass(60);
+    expect(handler.loading, isTrue);
+    stuck = {};
+    await open([netease]);
+    await emit(buffering);
+    await pass(60);
+    expect(streams.asked, ['netease']);
+    expect(handler.failure, isNull);
+
+    // 出错重试过一次后断流，仍然换到还没试过的音源。
+    await open([studio, netease, bilibili]);
+    await emit(ready, at: 9, error: 1);
+    await pass(0);
+    expect(streams.asked, ['netease_studio', 'netease_studio']);
+    for (final next in ['netease', 'bilibili']) {
+      await emit(buffering, at: 9);
+      await pass(6);
+      expect(streams.asked.last, next);
+      expect(handler.failure, isNull);
+    }
+    // 接手的音源出错时照样重试一次。
+    await emit(ready, at: 9, error: 2);
+    await pass(0);
+    expect(handler.playing, isTrue);
+    expect(handler.failure, isNull);
+
+    // 停在 9 秒的播放器重新加载，位置归零不算收到数据。其余音源都放不了时，
+    // 回到断流的那个继续等。
+    unawaited(handler.stop());
+    await pass(0);
+    stuck = {'netease'};
+    broken = {'bilibili'};
+    await open([netease, bilibili]);
+    await pass(6);
+    expect(streams.asked, ['netease', 'bilibili', 'netease']);
+    await pass(60);
+    expect(streams.asked, hasLength(3));
+    expect(handler.loading, isTrue);
+    expect(handler.failure, isNull);
+
+    unawaited(handler.stop());
+    await pass(0);
+  });
 }
