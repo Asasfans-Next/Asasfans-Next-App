@@ -28,6 +28,27 @@ class _Performance extends Fake implements FmPerformance {
     duration: Duration(seconds: 20),
     status: 'live',
   );
+  @override
+  int get trackOrder => 7;
+}
+
+PlaylistSong _sung(String id, String? date, {String? session, int? order}) {
+  final day = date == null ? null : DateTime.parse(date);
+  return (
+    id: id,
+    title: id,
+    track: MusicTrack(
+      id: id,
+      title: id,
+      members: const ['贝拉'],
+      date: day,
+      duration: Duration.zero,
+      status: 'live',
+      sessionId: session,
+    ),
+    date: day,
+    order: order,
+  );
 }
 
 class _Fm extends Fake implements AsfmApi {
@@ -37,7 +58,7 @@ class _Fm extends Fake implements AsfmApi {
     chunks.add(ids.toList());
     return FmLookup(
       {'123': _Performance(), 'legacy': _Performance()},
-      const {'999': FmRemoval('999', '下架演唱', '')},
+      {'999': FmRemoval('999', '下架演唱', '', date: DateTime(2025, 5, 2))},
     );
   }
 }
@@ -80,6 +101,9 @@ void main() {
     expect(rows.length, 499);
     expect(rows.first.id, '123');
     expect(rows[1].title, '下架演唱');
+    // What sorting by date needs comes with them.
+    expect(rows.first.order, 7);
+    expect(rows[1].date, DateTime(2025, 5, 2));
     expect(fm.chunks.length, greaterThan(1));
     for (final chunk in fm.chunks) {
       expect(
@@ -87,6 +111,36 @@ void main() {
         lessThanOrEqualTo(7200),
       );
     }
+  });
+  test('按演唱日期排：同日按场次归拢，场内按演唱次序，方向只反转日期', () {
+    final songs = [
+      _sung('无日期', null),
+      _sung('晚场无序', '2026-03-04', session: '2026-03-04:B'),
+      _sung('晚场2', '2026-03-04', session: '2026-03-04:B', order: 2),
+      _sung('早场1', '2026-03-04', session: '2026-03-04:A', order: 1),
+      _sung('晚场1', '2026-03-04', session: '2026-03-04:B', order: 1),
+      _sung('晚场无序二', '2026-03-04', session: '2026-03-04:B'),
+      _sung('次日', '2026-03-05', session: '2026-03-05:C', order: 9),
+      (id: '不可用', title: '不可用', track: null, date: null, order: null),
+      (id: '下架', title: '下架', track: null, date: DateTime(2025), order: null),
+    ];
+    final before = songs.toList();
+    const day = ['早场1', '晚场1', '晚场2', '晚场无序', '晚场无序二'];
+    expect(playlistByDate(songs, newest: false).map((song) => song.id), [
+      '下架',
+      ...day,
+      '次日',
+      '无日期',
+      '不可用',
+    ]);
+    expect(playlistByDate(songs, newest: true).map((song) => song.id), [
+      '次日',
+      ...day,
+      '下架',
+      '无日期',
+      '不可用',
+    ]);
+    expect(songs, before);
   });
   test('个人列表缓存按账号隔离，离线可恢复曲序并清除', () async {
     final root = await Directory.systemTemp.createTemp();
@@ -100,8 +154,8 @@ void main() {
     await cache.save((
       list: list,
       songs: [
-        (id: '123', title: '演唱', track: track),
-        (id: 'unknown', title: '未知', track: null),
+        (id: '123', title: '演唱', track: track, date: track.date, order: 3),
+        (id: 'unknown', title: '未知', track: null, date: null, order: null),
       ],
       offline: false,
     ));
@@ -109,6 +163,7 @@ void main() {
     expect(restored?.offline, true);
     expect(restored?.songs.first.track?.title, '演唱');
     expect(restored?.songs.last.id, 'unknown');
+    expect(restored?.songs.first.order, isNull);
     expect(await other.get(list.id), isNull);
     await cache.forget(list.id);
     expect(await cache.get(list.id), isNull);

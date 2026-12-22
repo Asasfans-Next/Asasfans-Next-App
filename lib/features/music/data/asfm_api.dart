@@ -328,10 +328,11 @@ class FmPerformance {
 
 /// A performance the radio removed, and why.
 class FmRemoval {
-  const FmRemoval(this.id, this.title, this.reason);
+  const FmRemoval(this.id, this.title, this.reason, {this.date});
   final String id;
   final String title;
   final String reason;
+  final DateTime? date;
 }
 
 class FmLookup {
@@ -1293,6 +1294,7 @@ class AsfmApi {
       _string(body['id']),
       _optional(body['title']) ?? '',
       _optional(body['reason']) ?? '',
+      date: _date(body['date']),
     );
   }
 

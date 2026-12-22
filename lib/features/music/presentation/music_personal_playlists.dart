@@ -257,6 +257,12 @@ class PersonalPlaylistShelf extends ConsumerWidget {
   }
 }
 
+/// How a playlist is shown, until its page is left.
+final _sort = StateProvider.autoDispose
+    .family<({bool byDate, bool newest}), PlaylistKey>(
+      (ref, key) => (byDate: false, newest: false),
+    );
+
 class MusicPersonalPage extends ConsumerWidget {
   const MusicPersonalPage({super.key, required this.source});
   final PlaylistKey source;
@@ -265,6 +271,8 @@ class MusicPersonalPage extends ConsumerWidget {
     final provider = playlistDetailProvider(source);
     final user = ref.watch(playlistSessionProvider);
     final state = ref.watch(provider);
+    // Watched here, so it outlives the reload after a save.
+    final sort = ref.watch(_sort(source));
     return Scaffold(
       appBar: AppPageBar(title: Text(source.shared ? '分享歌单' : '我的歌单')),
       body: !source.shared && user == null
@@ -285,6 +293,8 @@ class MusicPersonalPage extends ConsumerWidget {
                 key: ValueKey((source, user?.user.id, detail.list.revision)),
                 source: source,
                 detail: detail,
+                byDate: sort.byDate,
+                newest: sort.newest,
               ),
             ),
     );
@@ -292,9 +302,17 @@ class MusicPersonalPage extends ConsumerWidget {
 }
 
 class _Detail extends ConsumerStatefulWidget {
-  const _Detail({super.key, required this.source, required this.detail});
+  const _Detail({
+    super.key,
+    required this.source,
+    required this.detail,
+    required this.byDate,
+    required this.newest,
+  });
   final PlaylistKey source;
   final PlaylistDetail detail;
+  final bool byDate;
+  final bool newest;
   @override
   ConsumerState<_Detail> createState() => _DetailState();
 }
@@ -411,7 +429,15 @@ class _DetailState extends ConsumerState<_Detail> {
 
   @override
   Widget build(BuildContext context) {
-    final rows = widget.detail.songs;
+    final saved = widget.detail.songs;
+    final byDate = widget.byDate;
+    final newest = widget.newest;
+    final rows = byDate ? playlistByDate(saved, newest: newest) : saved;
+    void sort({required bool byDate, required bool newest}) =>
+        ref.read(_sort(widget.source).notifier).state = (
+          byDate: byDate,
+          newest: newest,
+        );
     final tracks = rows.map((row) => row.track).nonNulls.toList();
     final positions = {for (final (i, t) in tracks.indexed) t.id: i};
     final current = ref.watch(
@@ -466,7 +492,10 @@ class _DetailState extends ConsumerState<_Detail> {
                   ] else ...[
                     Row(
                       children: [
-                        MusicCover.fromTrack(tracks.firstOrNull, size: 80),
+                        MusicCover.fromTrack(
+                          saved.map((row) => row.track).nonNulls.firstOrNull,
+                          size: 80,
+                        ),
                         const SizedBox(width: 16),
                         Expanded(
                           child: Column(
@@ -514,7 +543,7 @@ class _DetailState extends ConsumerState<_Detail> {
                                 ? null
                                 : () => setState(() {
                                     editing = true;
-                                    draft = rows.toList();
+                                    draft = saved.toList();
                                     name = list.name;
                                     error = null;
                                   }),
@@ -568,6 +597,38 @@ class _DetailState extends ConsumerState<_Detail> {
             ),
           ),
         ),
+        if (!editing && rows.length > 1)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            sliver: SliverToBoxAdapter(
+              child: Row(
+                spacing: 8,
+                children: [
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 360),
+                      child: AppSegments<bool>(
+                        values: const [false, true],
+                        labelOf: (date) => date ? '演唱日期' : '歌单顺序',
+                        selected: byDate,
+                        onChanged: (date) => sort(byDate: date, newest: newest),
+                      ),
+                    ),
+                  ),
+                  if (byDate)
+                    AppButton.icon(
+                      tonal: true,
+                      tooltip: newest ? '切换为由早到晚' : '切换为由晚到早',
+                      icon: RotatedBox(
+                        quarterTurns: newest ? 0 : 2,
+                        child: const Icon(AppIcons.sort),
+                      ),
+                      onPressed: () => sort(byDate: true, newest: !newest),
+                    ),
+                ],
+              ),
+            ),
+          ),
         if (editing)
           SliverReorderableList(
             itemCount: draft.length,

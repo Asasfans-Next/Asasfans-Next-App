@@ -83,9 +83,52 @@ typedef PlaylistEntry = ({
   bool shared,
   String? firstId,
 });
-typedef PlaylistSong = ({String id, String title, MusicTrack? track});
+
+/// [track] is null once the radio no longer has the song; its [date] may
+/// still be known. [order] is its place in the session it was sung in, null
+/// when unknown, as in every offline copy.
+typedef PlaylistSong = ({
+  String id,
+  String title,
+  MusicTrack? track,
+  DateTime? date,
+  int? order,
+});
 typedef PlaylistDetail = ({
   PersonalPlaylist list,
   List<PlaylistSong> songs,
   bool offline,
 });
+
+/// [songs] by the day they were sung, in a new list. [newest] turns only the
+/// days round: a day's sessions stay together, each in the order it was
+/// sung, with songs of unknown place after the rest. Songs without a day
+/// come last either way, and whatever is still equal keeps its place.
+List<PlaylistSong> playlistByDate(
+  List<PlaylistSong> songs, {
+  required bool newest,
+}) {
+  int nullsLast<T extends Comparable<Object?>>(
+    T? a,
+    T? b, {
+    bool descending = false,
+  }) {
+    if (a == null || b == null) {
+      return (a == null ? 1 : 0) - (b == null ? 1 : 0);
+    }
+    return descending ? b.compareTo(a) : a.compareTo(b);
+  }
+
+  final order = songs.indexed.toList()
+    ..sort((x, y) {
+      final (i, a) = x;
+      final (j, b) = y;
+      return [
+        nullsLast<DateTime>(a.date, b.date, descending: newest),
+        nullsLast<String>(a.track?.sessionId, b.track?.sessionId),
+        nullsLast<num>(a.order, b.order),
+        i - j,
+      ].firstWhere((result) => result != 0, orElse: () => 0);
+    });
+  return [for (final (_, song) in order) song];
+}

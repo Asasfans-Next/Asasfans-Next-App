@@ -63,13 +63,17 @@ Future<List<PlaylistSong>> playlistSongs(AsfmApi api, List<String> ids) async {
     final chunk = ids.sublist(start, end);
     final result = await api.lookup(chunk);
     for (final original in chunk) {
-      final track = result.performances[original]?.track;
+      final song = result.performances[original];
+      final removal = result.removed[original];
+      final track = song?.track;
       final id = track?.id ?? original;
       if (seen.add(id)) {
         rows.add((
           id: id,
-          title: track?.title ?? result.removed[original]?.title ?? original,
+          title: track?.title ?? removal?.title ?? original,
           track: track,
+          date: track?.date ?? removal?.date,
+          order: song?.trackOrder,
         ));
       }
     }

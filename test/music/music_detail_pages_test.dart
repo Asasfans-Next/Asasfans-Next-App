@@ -182,8 +182,8 @@ void main() {
     const data = (
       list: PersonalPlaylist('mine', '晚场', 1, false, ['missing', '123']),
       songs: <PlaylistSong>[
-        (id: 'missing', title: '已下架', track: null),
-        (id: '123', title: '演唱版本', track: song),
+        (id: 'missing', title: '已下架', track: null, date: null, order: null),
+        (id: '123', title: '演唱版本', track: song, date: null, order: null),
       ],
       offline: false,
     );
@@ -224,6 +224,105 @@ void main() {
     expect(find.text('删除歌单'), findsNothing);
     expect(find.text('登录后查看我的歌单'), findsOneWidget);
   });
+  testWidgets('歌单按演唱日期显示和播放，编辑仍用保存的顺序，保存后保留排序', (tester) async {
+    tester.view
+      ..physicalSize = const Size(390, 1200)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const owner = (id: 'mine', shared: false);
+    PlaylistSong song(String id, DateTime date) => (
+      id: id,
+      title: '歌$id',
+      track: MusicTrack(
+        id: id,
+        date: date,
+        title: '歌$id',
+        members: const ['贝拉'],
+        duration: const Duration(minutes: 3),
+        status: 'live',
+      ),
+      date: date,
+      order: null,
+    );
+    final songs = [
+      song('2', DateTime(2026, 3, 4)),
+      song('3', DateTime(2026, 6, 1)),
+      song('1', DateTime(2025, 1, 1)),
+    ];
+    var revision = 1;
+    final queue = _Queue();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...offlineTodayOverrides(),
+          asfmApiProvider.overrideWithValue(_api()),
+          musicAudioHandlerProvider.overrideWith((_) => queue),
+          playlistSessionProvider.overrideWithValue(
+            const MainSession('demo', MainUser('user', '测试')),
+          ),
+          playlistDetailProvider(owner).overrideWith(
+            (_) async => (
+              list: PersonalPlaylist('mine', '晚场', revision, false, [
+                for (final song in songs) song.id,
+              ]),
+              songs: songs,
+              offline: false,
+            ),
+          ),
+        ],
+        child: const AsasfansApp(),
+      ),
+    );
+    final c = ProviderScope.containerOf(
+      tester.element(find.byType(AsasfansApp)),
+    );
+    final router = c.read(appRouterProvider)..go('/music/personal/mine');
+    await tester.pumpAndSettle();
+    Future<List<String>> played() async {
+      await tester.tap(find.text('播放全部'));
+      return [for (final track in queue.requested) track.id];
+    }
+
+    List<String> shown() {
+      final rows = [
+        for (final song in songs)
+          (tester.getTopLeft(find.text(song.title)).dy, song.id),
+      ]..sort((a, b) => a.$1.compareTo(b.$1));
+      return [for (final (_, id) in rows) id];
+    }
+
+    expect(find.byTooltip('切换为由晚到早'), findsNothing);
+    expect(await played(), ['2', '3', '1']);
+    await tester.tap(find.text('演唱日期'));
+    await tester.pumpAndSettle();
+    expect(shown(), ['1', '2', '3']);
+    expect(await played(), ['1', '2', '3']);
+    await tester.tap(find.byTooltip('切换为由晚到早'));
+    await tester.pumpAndSettle();
+    expect(shown(), ['3', '2', '1']);
+    expect(await played(), ['3', '2', '1']);
+
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
+    expect(shown(), ['2', '3', '1']);
+    expect(find.text('演唱日期'), findsNothing);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(shown(), ['3', '2', '1']);
+
+    // A save comes back as a new revision.
+    revision++;
+    c.invalidate(playlistDetailProvider(owner));
+    await tester.pumpAndSettle();
+    expect(shown(), ['3', '2', '1']);
+
+    router.go('/music');
+    await tester.pumpAndSettle();
+    router.go('/music/personal/mine');
+    await tester.pumpAndSettle();
+    expect(shown(), ['2', '3', '1']);
+  });
+
   testWidgets('works append the next page as the list reaches its end', (
     tester,
   ) async {

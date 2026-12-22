@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as path;
 
 import '../../library/data/library_codec.dart';
+import '../domain/music_track.dart';
 import '../domain/personal_playlist.dart';
 
 /// Only the owner's library and opened private playlists are cached.
@@ -77,18 +78,19 @@ class PlaylistCache {
     },
   );
 
+  static PlaylistSong _song(String id, String title, MusicTrack? track) =>
+      (id: id, title: title, track: track, date: track?.date, order: null);
+
   Future<PlaylistDetail?> get(String id) => _read(
     id,
     (data) => (
       list: PersonalPlaylist.fromJson(data['list'] as Map<String, dynamic>),
       songs: [
         for (final s in data['songs'] as List)
-          (
-            id: s[0] as String,
-            title: s[1] as String,
-            track: s[2] == null
-                ? null
-                : LibraryCodec.decodeSong(s[2] as String),
+          _song(
+            s[0] as String,
+            s[1] as String,
+            s[2] == null ? null : LibraryCodec.decodeSong(s[2] as String),
           ),
       ],
       offline: true,
