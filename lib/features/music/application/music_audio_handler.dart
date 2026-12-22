@@ -692,6 +692,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     if (song == null) return;
     final generation = ++_generation;
     if (!retry) {
+      _recovering = false;
       _retried = false;
       _stalled.clear();
     }

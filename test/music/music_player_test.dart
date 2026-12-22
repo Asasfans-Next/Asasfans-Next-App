@@ -182,8 +182,14 @@ class _Streams extends MusicStreamRepository {
   @override
   Future<void> prefetch(Iterable<String> ids) async {}
 
+  /// Holds back finding a song's sources.
+  Completer<void>? lookup;
+
   @override
-  Future<List<MusicSource>> sources(String id) async => choices;
+  Future<List<MusicSource>> sources(String id) async {
+    await lookup?.future;
+    return choices;
+  }
 
   @override
   Future<MusicStream?> resolveSource(MusicSource source) async {
@@ -923,6 +929,27 @@ void main() {
     await pass(0);
     expect(streams.asked, ['netease', 'cdn']);
     expect(openedAt, 60);
+
+    // 上一首中断后还在找音源时切歌，这一首中断照样接上，进度照常走。
+    await open([netease, copy]);
+    final lookup = streams.lookup = Completer();
+    await emit(idle, error: 1);
+    await pass(0);
+    streams.lookup = null;
+    unawaited(handler.skipToNext());
+    await pass(0);
+    await emit(ready, at: 10);
+    await emit(idle, error: 1);
+    await pass(0);
+    expect(streams.asked, ['netease', 'netease', 'cdn']);
+    expect(openedAt, 10);
+    await emit(ready, at: 90);
+    await pass(0);
+    expect(handler.position.inSeconds, 90);
+    lookup.complete();
+    await pass(0);
+    expect(handler.current, songs[1]);
+    expect(handler.playing, isTrue);
 
     // 取不到地址的音源也算试过，反馈照样带上它。
     streams.gone.add('netease');
