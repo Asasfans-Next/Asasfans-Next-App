@@ -133,7 +133,12 @@ void main() {
         _ => null,
       },
     );
-    Future<void> emit(int state, {int index = 0, int us = 0}) async {
+    Future<void> emit(
+      int state, {
+      int index = 0,
+      int us = 0,
+      int? error,
+    }) async {
       await messenger.handlePlatformMessage(
         events,
         const StandardMethodCodec().encodeSuccessEnvelope({
@@ -143,6 +148,7 @@ void main() {
           'bufferedPosition': 0,
           'duration': 180000000,
           'currentIndex': index,
+          'errorCode': error,
         }),
         (_) {},
       );
@@ -406,6 +412,38 @@ void main() {
     expect(loads.last['initialPosition'], 9000000);
     if (Platform.isMacOS) expect(effects.last['range'], 4);
 
+    // NetEase breaking off goes on from its copy, and the copy from NetEase,
+    // at the same point.
+    final netease = streams.choices!;
+    final copy = MusicSource(
+      MusicSourceKind.cdn,
+      origin: netease.last,
+      uri: Uri.parse('https://example.com/copy.mp3'),
+    );
+    streams.choices = [...netease, copy];
+    for (final (broken, next) in [
+      (MusicSourceKind.netease, 'cdn'),
+      (MusicSourceKind.cdn, '11'),
+      // Without a copy of its own, the same recording is asked for again.
+      (MusicSourceKind.studio, '11'),
+    ]) {
+      await handler.playPerformance(songs.first, source: broken);
+      expect(handler.source, broken);
+      streams.resolved.clear();
+      await emit(3, us: 9000000, error: 1);
+      await pumpEventQueue();
+      expect(streams.resolved, [next]);
+      expect((loads.last['initialPosition'] as int) ~/ 1000000, 9);
+      expect(handler.playing, isTrue);
+    }
+    // One that cannot be opened gives way to its copy first, too.
+    failNext = true;
+    streams.resolved.clear();
+    await handler.playPerformance(songs.first, source: MusicSourceKind.netease);
+    expect(streams.resolved, ['12', 'cdn']);
+    expect(handler.source, MusicSourceKind.cdn);
+    streams.choices = netease;
+
     final replay = MusicSource.replay([
       _part(1, 3, 7),
       _part(2, 15, 18),
@@ -549,7 +587,7 @@ void main() {
                     : {
                         'lrcText': '[00:01.00]歌',
                         'hasLiveTimeline': true,
-                        'audioSourceKind': 'bilibili',
+                        'audioSourceKind': 'netease',
                       },
               ),
             );
@@ -560,13 +598,14 @@ void main() {
           .where((kind) => kind != MusicSourceKind.cdn)
           .map((k) => MusicSource(k))
           .toList();
+      MusicSource? copy;
       Future<List<String>> order(
         String id,
         MusicSourcePreference pref, {
         bool replay = false,
       }) async => (await repo.playbackSources(
         id,
-        choices,
+        [...choices, ?copy],
         pref,
         fromReplay: replay,
       )).map((s) => s.kind.name).toList();
@@ -580,23 +619,50 @@ void main() {
         'studio',
       ]);
       expect(await order('fast', MusicSourcePreference.lyrics), [
+        'netease',
+        'studio',
         'bilibili',
         'replay',
-        'studio',
-        'netease',
       ]);
       expect(await order('fast', MusicSourcePreference.lyrics, replay: true), [
         'replay',
-        'bilibili',
-        'studio',
         'netease',
+        'studio',
+        'bilibili',
       ]);
-      expect(requests, ['netease_studio', 'netease', 'bilibili']);
+      // B 站's lyrics are not asked for: they cannot move it before NetEase.
+      expect(requests, ['netease_studio', 'netease']);
       await api.song('slow');
       expect(await order('slow', MusicSourcePreference.lyrics), studio);
-      expect(requests, hasLength(6));
+      expect(requests, hasLength(4));
       pending.complete();
       expect(await order('slow', MusicSourcePreference.lyrics), studio);
+
+      // A copy goes before B 站, and right behind the recording it is of.
+      for (final (origin, expected) in [
+        (0, ['studio', 'cdn', 'netease', 'bilibili', 'replay']),
+        (1, ['studio', 'netease', 'cdn', 'bilibili', 'replay']),
+        (2, ['studio', 'netease', 'cdn', 'bilibili', 'replay']),
+        (3, ['studio', 'netease', 'cdn', 'bilibili', 'replay']),
+      ]) {
+        copy = MusicSource(MusicSourceKind.cdn, origin: choices[origin]);
+        expect(await order('fast', MusicSourcePreference.studio), expected);
+      }
+      expect(await order('fast', MusicSourcePreference.studio, replay: true), [
+        'replay',
+        'cdn',
+        'studio',
+        'netease',
+        'bilibili',
+      ]);
+      copy = MusicSource(MusicSourceKind.cdn, origin: choices.first);
+      expect(await order('fast', MusicSourcePreference.live), [
+        'netease',
+        'cdn',
+        'bilibili',
+        'replay',
+        'studio',
+      ]);
     },
   );
 

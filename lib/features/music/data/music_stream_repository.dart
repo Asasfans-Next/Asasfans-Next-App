@@ -276,56 +276,48 @@ class MusicStreamRepository {
 
   final _lyricsDecisions = <String, Future<String?>>{};
 
+  /// [choices] in the order to try them, as on the web radio: NetEase first,
+  /// where [preference] picks between its studio and live versions, then the
+  /// AS CDN copy, then B 站. The copy moves up to right behind the recording
+  /// it was cut from.
   Future<List<MusicSource>> playbackSources(
     String id,
     List<MusicSource> choices,
     MusicSourcePreference preference, {
     required bool fromReplay,
   }) async {
-    if (choices.any((s) => s.kind == MusicSourceKind.cdn)) {
-      final cached = choices.firstWhere((s) => s.kind == MusicSourceKind.cdn);
-      return [
-        if (fromReplay)
-          ...choices.where((s) => s.kind == MusicSourceKind.replay),
-        cached,
-        if (cached.origin case final source?
-            when !fromReplay || source.kind != MusicSourceKind.replay)
-          source,
-        for (final s in choices)
-          if (s != cached &&
-              s != cached.origin &&
-              (!fromReplay || s.kind != MusicSourceKind.replay))
-            s,
-      ];
-    }
-    String webSource(MusicSource source) =>
-        source.kind == MusicSourceKind.replay
-        ? 'bilibili'
-        : source.lyricsTiming.source!;
+    final netease = {
+      for (final s in choices)
+        if (s.kind == MusicSourceKind.studio ||
+            s.kind == MusicSourceKind.netease)
+          s.lyricsTiming.source!: s.kind,
+    };
     String? synced;
     if (preference == MusicSourcePreference.lyrics &&
+        netease.length > 1 &&
         _api.seen(id)?.hasLyrics == true) {
-      final available = choices.map(webSource).toSet();
-      if (available.length > 1) {
-        synced = await (_lyricsDecisions[id] ??=
-            _pickLyricsSource(id, available).timeout(
-              const Duration(microseconds: 2500000),
-              onTimeout: () => null,
-            ));
-      }
+      synced = await (_lyricsDecisions[id] ??= _pickLyricsSource(
+        id,
+        netease.keys.toSet(),
+      ).timeout(const Duration(microseconds: 2500000), onTimeout: () => null));
     }
     final order = {
       if (fromReplay) MusicSourceKind.replay,
-      if (synced != null)
-        for (final s in choices)
-          if (webSource(s) == synced) s.kind,
+      ?netease[synced],
       if (preference != MusicSourcePreference.live) MusicSourceKind.studio,
       MusicSourceKind.netease,
       MusicSourceKind.bilibili,
       MusicSourceKind.replay,
       MusicSourceKind.studio,
     };
-    return [for (final kind in order) ...choices.where((s) => s.kind == kind)];
+    final copies = choices.where((s) => s.kind == MusicSourceKind.cdn);
+    return {
+      for (final kind in order) ...[
+        if (kind == MusicSourceKind.bilibili) ...copies,
+        ...choices.where((s) => s.kind == kind),
+        ...copies.where((s) => s.origin?.kind == kind),
+      ],
+    }.toList();
   }
 
   Future<String?> _pickLyricsSource(String id, Set<String> available) async {

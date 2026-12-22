@@ -137,7 +137,7 @@ Uri musicSearchLink(
 }
 
 /// Where a song is played from. The radio may offer several for one
-/// performance; the player tries them in this order unless one is chosen.
+/// performance; `MusicStreamRepository.playbackSources` orders them.
 enum MusicSourceKind {
   studio('网易云精修'),
   netease('网易云'),

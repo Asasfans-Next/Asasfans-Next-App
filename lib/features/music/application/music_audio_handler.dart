@@ -745,12 +745,20 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       for (final s in choices) s.kind,
       ?saved?.source.kind,
     });
-    final recoveringCdn =
-        _retried && preferred == MusicSourceKind.cdn && choices.length > 1;
-    final ordered = [
-      if (!recoveringCdn) ...choices.where((s) => s.kind == preferred),
+    final chosen = choices.where((s) => s.kind == preferred);
+    final copies = choices.where(
+      (s) => s.origin != null && s.origin!.kind == preferred,
+    );
+    // Playback that broke off goes on from a recording's AS CDN copy, or from
+    // another source when the copy broke; the broken one is tried last.
+    final moveOn =
+        _retried && (preferred == MusicSourceKind.cdn || copies.isNotEmpty);
+    final ordered = {
+      if (!moveOn) ...chosen,
+      ...copies,
       ...choices.where((s) => s.kind != preferred),
-    ];
+      ...chosen,
+    }.toList();
     for (final choice in ordered) {
       // A lone signed URL can expire before the cache does.
       final attempts = ordered.length == 1 && choice.neteaseId != null ? 2 : 1;
