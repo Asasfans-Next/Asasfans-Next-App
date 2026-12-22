@@ -123,6 +123,12 @@ void main() {
     expect(card('应用内更新').right, closeTo(card('关于').right, 1));
     expect(card('备份与恢复').top, closeTo(card('关于').top, 1));
     expect(card('备份与恢复').bottom, closeTo(card('关于').bottom, 1));
+    // Feedback is one press from here, and leads its group.
+    expect(find.byTooltip('反馈与帮助'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('反馈与帮助')).dy,
+      lessThan(tester.getTopLeft(find.text('工具与相关站点')).dy),
+    );
 
     // 关于 holds the version, the sponsor link, and the licences.
     await tester.pumpWidget(

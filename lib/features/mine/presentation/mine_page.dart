@@ -83,6 +83,11 @@ class MinePage extends ConsumerWidget {
         actions: [
           const AppBarIconSlot(child: ThemeToggleButton()),
           AppButton.icon(
+            tooltip: '反馈与帮助',
+            onPressed: () => context.go('/mine/support'),
+            icon: const Icon(AppIcons.feedback),
+          ),
+          AppButton.icon(
             tooltip: '设置',
             onPressed: () => context.go('/mine/settings'),
             icon: const Icon(AppIcons.settings),
@@ -117,6 +122,12 @@ class MinePage extends ConsumerWidget {
               // Only Android has the floating ball; elsewhere the row would be
               // an empty slot between dividers.
               if (Platform.isAndroid) const ReturnEntryTile(),
+              _Link(
+                label: '反馈与帮助',
+                icon: AppIcons.feedback,
+                tone: '乃琳',
+                onTap: () => context.go('/mine/support'),
+              ),
               // A text way into the tools, beside the floating button.
               _Link(
                 label: '工具与相关站点',
@@ -126,12 +137,6 @@ class MinePage extends ConsumerWidget {
               ),
               const _ReleaseLink(),
               const _AnnouncementLink(),
-              _Link(
-                label: '反馈与帮助',
-                icon: AppIcons.feedback,
-                tone: '乃琳',
-                onTap: () => context.go('/mine/support'),
-              ),
               // Who made it, whom it thanks, and the licences, on one page.
               _Link(
                 label: '关于',
