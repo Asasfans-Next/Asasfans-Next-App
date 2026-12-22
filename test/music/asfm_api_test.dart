@@ -549,6 +549,37 @@ void main() {
     expect(api.seen(song.id), same(song));
   });
 
+  test('reads what the radio has of a video', () async {
+    final adapter = _Adapter(
+      (uri) => (
+        200,
+        {
+          'performances': [_performance('bili:BV175PPzPEkj')],
+          'sessions': [
+            {
+              'id': '2026-01-11:BV1cb6oBwEb1',
+              'date': '2026-01-11',
+              'title': '【直播回放】歌回',
+              'songCount': 20,
+            },
+          ],
+        },
+      ),
+    );
+    final api = AsfmApi(
+      Dio()..httpClientAdapter = adapter,
+      root: Uri.parse('https://fm.test/api/'),
+    );
+    final found = await api.byBvid('BV175PPzPEkj');
+    expect(adapter.requests.single.path, '/api/songs/by-bvid/BV175PPzPEkj');
+    expect(found.performances.single.id, 'bili:BV175PPzPEkj');
+    expect(found.sessions.single, (
+      id: '2026-01-11:BV1cb6oBwEb1',
+      date: DateTime(2026, 1, 11),
+      title: '【直播回放】歌回',
+    ));
+  });
+
   test('maps a removed performance and a bad body to failures', () async {
     final dio = Dio()
       ..httpClientAdapter = _Adapter(

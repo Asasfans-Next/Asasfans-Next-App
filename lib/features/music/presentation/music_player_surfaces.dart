@@ -21,6 +21,7 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/glass/app_glass_button.dart';
 import '../../../shared/widgets/glass/app_glass_navigation.dart';
 import '../../../shared/widgets/glass/app_glass_surface.dart';
+import '../../feedback/domain/feedback_report.dart';
 import '../../preferences/application/preferences_controller.dart';
 import '../application/music_audio_handler.dart';
 import '../application/music_browse.dart';
@@ -30,6 +31,7 @@ import 'music_browse_views.dart';
 import '../application/music_providers.dart';
 import '../domain/music_track.dart';
 import 'music_cover.dart';
+import 'music_feedback_panel.dart';
 import 'music_song_tile.dart';
 
 /// The players' surface: clean neutral glass for the dock and the rail.
@@ -374,8 +376,8 @@ class _MusicProgressState extends State<MusicProgress> {
 }
 
 /// The player's round play button uses the brand colour in both themes.
-/// Why the song that is on stopped, with 重试 where trying again can help;
-/// nothing while all is well.
+/// Why the song that is on stopped, with 重试 where trying again can help and
+/// 反馈; nothing while all is well.
 class MusicFailureLine extends ConsumerWidget {
   const MusicFailureLine({super.key, required this.handler});
   final MusicAudioHandler handler;
@@ -387,8 +389,8 @@ class MusicFailureLine extends ConsumerWidget {
     );
     if (failure == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    final reason = Row(
+      mainAxisSize: MainAxisSize.min,
       spacing: 8,
       children: [
         Icon(AppIcons.warning, size: 18, color: theme.colorScheme.error),
@@ -402,12 +404,48 @@ class MusicFailureLine extends ConsumerWidget {
             ),
           ),
         ),
-        if (failure != MusicAudioHandler.noSource)
-          AppButton(
-            tonal: true,
-            onPressed: () => unawaited(handler.retry()),
-            child: const Text('重试'),
+      ],
+    );
+    final actions = [
+      if (failure != MusicAudioHandler.noSource)
+        AppButton(
+          tonal: true,
+          onPressed: () => unawaited(handler.retry()),
+          child: const Text('重试'),
+        ),
+      AppButton(
+        tonal: true,
+        onPressed: () => unawaited(
+          showMusicFeedback(
+            context,
+            track: handler.current,
+            issue: MusicIssue.playback,
           ),
+        ),
+        child: const Text('反馈'),
+      ),
+    ];
+    // Large text leaves the reason no room beside two buttons.
+    if (MediaQuery.textScalerOf(context).scale(1) > 1.4) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: [
+          reason,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 8,
+            children: actions,
+          ),
+        ],
+      );
+    }
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      spacing: 8,
+      children: [
+        Flexible(child: reason),
+        ...actions,
       ],
     );
   }

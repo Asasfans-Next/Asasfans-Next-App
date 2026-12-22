@@ -12,9 +12,11 @@ import 'package:go_router/go_router.dart';
 import '../../features/calendar/application/calendar_follow_selection.dart';
 import '../../features/calendar/application/calendar_reminders.dart';
 import '../../features/calendar/presentation/calendar_reminder_settings.dart';
+import '../../features/feedback/domain/feedback_report.dart';
 import '../../features/library/application/library_providers.dart';
 import '../../features/music/application/music_float_lyrics_window.dart';
 import '../../features/music/application/music_providers.dart';
+import '../../features/music/presentation/music_feedback_panel.dart';
 import '../../features/music/presentation/music_float_lyrics.dart';
 import '../../features/music/presentation/music_widgets.dart';
 import '../../features/preferences/application/preferences_controller.dart';
@@ -429,7 +431,15 @@ class _AppShellState extends ConsumerState<AppShell>
       if (failure == null || !(ModalRoute.of(context)?.isCurrent ?? true)) {
         return;
       }
-      showAppToast(context, failure);
+      final track = ref.read(musicAudioHandlerProvider).current;
+      showAppToast(
+        context,
+        failure,
+        actionLabel: '反馈',
+        onAction: () => unawaited(
+          showMusicFeedback(context, track: track, issue: MusicIssue.playback),
+        ),
+      );
     });
     return LayoutBuilder(
       builder: (context, constraints) {

@@ -342,6 +342,12 @@ class FmLookup {
   final Map<String, FmRemoval> removed;
 }
 
+/// The performances and sessions one video gave.
+typedef FmVideoMatches = ({
+  List<FmPerformance> performances,
+  List<({String id, DateTime date, String title})> sessions,
+});
+
 /// A song (work) and, from its detail, every version of it.
 class FmWork {
   const FmWork({
@@ -1001,6 +1007,23 @@ class AsfmApi {
         for (final MapEntry(:key, :value) in _map(body['removed']).entries)
           key: _removal(value),
       },
+    );
+  }
+
+  /// What the radio has of the video [bvid]: performances that are clips or
+  /// uploads of it, or the sessions it is a replay of.
+  Future<FmVideoMatches> byBvid(String bvid) async {
+    final body = _map(await _get('songs/by-bvid/$bvid'));
+    return (
+      performances: _list(body['performances'], _performance),
+      sessions: _list(body['sessions'], (raw) {
+        final row = _map(raw);
+        return (
+          id: _string(row['id']),
+          date: _date(row['date']) ?? (throw _invalid),
+          title: _optional(row['title']) ?? '',
+        );
+      }),
     );
   }
 

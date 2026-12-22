@@ -19,6 +19,7 @@ import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
 import 'music_browse_views.dart';
 import 'music_cards.dart';
+import 'music_feedback_panel.dart';
 import 'music_song_tile.dart';
 
 part 'music_songs_filters.dart';
@@ -227,14 +228,19 @@ class MusicSongsView extends ConsumerWidget {
                     retryLabel: '重新加载',
                     onRetry: () => unawaited(songs.retry()),
                   )
-                : AppEmpty(
-                    icon: AppIcons.noResults,
-                    title: '没有找到符合条件的演唱',
-                    detail: '换个关键词，或减少筛选条件。',
-                    actionLabel: '清除全部',
-                    onAction: query == musicSongQuery
-                        ? null
-                        : () => update(musicSongQuery),
+                : Column(
+                    children: [
+                      AppEmpty(
+                        icon: AppIcons.noResults,
+                        title: '没有找到符合条件的演唱',
+                        detail: '换个关键词，或减少筛选条件。',
+                        actionLabel: '清除全部',
+                        onAction: query == musicSongQuery
+                            ? null
+                            : () => update(musicSongQuery),
+                      ),
+                      MusicMissingButton(note: query.q),
+                    ],
                   ),
           )
         else ...[

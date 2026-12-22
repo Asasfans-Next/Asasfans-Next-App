@@ -96,6 +96,20 @@ class MusicSource {
     return offset + (local > length ? length : local);
   }
 
+  /// Names this source in feedback, with the video and part for B 站 audio
+  /// that is not a saved copy.
+  String get key => switch (kind) {
+    MusicSourceKind.cdn => 'cdn',
+    MusicSourceKind.studio => 'netease_studio',
+    MusicSourceKind.netease => 'netease',
+    MusicSourceKind.bilibili || MusicSourceKind.replay => switch (uri) {
+      final uri? =>
+        '${kind.name}:${uri.pathSegments[uri.pathSegments.length - 2]}'
+            ':p${uri.queryParameters['page'] ?? 1}',
+      null => kind.name,
+    },
+  };
+
   /// A replay anchor without a source kind syncs only with lyrics timed for
   /// any source, as on the web radio.
   ({String? source, Duration start}) get lyricsTiming =>

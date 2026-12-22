@@ -27,6 +27,7 @@ import '../domain/music_track.dart';
 import 'music_browse_views.dart';
 import 'music_cards.dart';
 import 'music_detail_views.dart';
+import 'music_feedback_panel.dart';
 import 'music_sessions_view.dart';
 import 'music_song_tile.dart';
 
@@ -179,6 +180,14 @@ class _MusicSessionPageState extends ConsumerState<MusicSessionPage> {
           final ms? => '录播 ${_clock(ms)}',
           null => null,
         },
+      ),
+      SliverToBoxAdapter(
+        child: MusicMissingButton(
+          page: {
+            'sessionId': session.id,
+            'date': session.date.toIso8601String().substring(0, 10),
+          },
+        ),
       ),
     ];
   }

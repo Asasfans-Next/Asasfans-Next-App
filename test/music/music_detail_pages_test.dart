@@ -15,10 +15,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/feedback_fixture.dart';
 import '../helpers/today_fixture.dart';
 
 class _Queue extends MusicAudioHandler {
   _Queue() : super(MusicStreamRepository(Dio()));
+  MusicTrack? _failed;
+  @override
+  MusicTrack? get current => _failed ?? super.current;
+
+  void fail(MusicTrack track) {
+    _failed = track;
+    failure = '音频加载失败，请重试或切换下一首';
+    notifyListeners();
+  }
+
   List<MusicTrack> requested = [];
   @override
   Future<void> playTracks(
@@ -122,7 +133,11 @@ AsfmApi _api() {
   return AsfmApi(dio, root: Uri.parse('https://fixture.invalid/'));
 }
 
-Future<ProviderContainer> _open(WidgetTester tester, String path) async {
+Future<ProviderContainer> _open(
+  WidgetTester tester,
+  String path, {
+  List<Override> overrides = const [],
+}) async {
   tester.view
     ..physicalSize = const Size(390, 844)
     ..devicePixelRatio = 1;
@@ -133,6 +148,7 @@ Future<ProviderContainer> _open(WidgetTester tester, String path) async {
         ...offlineTodayOverrides(),
         asfmApiProvider.overrideWithValue(_api()),
         musicAudioHandlerProvider.overrideWith((_) => _Queue()),
+        ...overrides,
       ],
       child: const AsasfansApp(),
     ),
@@ -261,6 +277,81 @@ void main() {
     expect(find.text('回放时间轴'), findsOneWidget);
     expect(find.text('看录播'), findsOneWidget);
     expect(find.text('录播来源'), findsOneWidget);
+  });
+
+  testWidgets('every section has 反馈 beside its title, and pages with songs '
+      'take a missing version with where it was asked', (tester) async {
+    final server = FeedbackServer();
+    final container = await _open(
+      tester,
+      musicSectionPath(MusicSection.radio),
+      overrides: [server.provided],
+    );
+    final router = container.read(appRouterProvider);
+    for (final section in MusicSection.values) {
+      router.go(musicSectionPath(section));
+      await tester.pumpAndSettle();
+      expect(find.text('反馈'), findsOneWidget, reason: section.label);
+    }
+    // Nothing in the player: it opens on 缺少版本.
+    await tester.tap(find.text('反馈'));
+    await tester.pumpAndSettle();
+    expect(find.text('BV 号或 B 站链接'), findsOneWidget);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+
+    for (final (path, context) in [
+      (musicWorkPath(_work), {'workId': _work, 'title': '海芋恋'}),
+      (
+        musicSessionPath(_session),
+        {'sessionId': _session, 'date': '2026-11-28'},
+      ),
+    ]) {
+      router.go(path);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('补充缺少的版本'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('补充缺少的版本'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, '歌名、日期、谁唱的'),
+        '少了一首',
+      );
+      await tester.pump();
+      await tester.tap(find.text('发送'));
+      await tester.pumpAndSettle();
+      expect(server.sent['kind'], 'missing');
+      for (final entry in context.entries) {
+        expect(server.context[entry.key], entry.value);
+      }
+    }
+    await tester.pumpAndSettle(const Duration(seconds: 6));
+  });
+
+  testWidgets('a song that stops for good offers 反馈 from any page', (
+    tester,
+  ) async {
+    final container = await _open(tester, '/today');
+    (container.read(musicAudioHandlerProvider) as _Queue).fail(
+      MusicTrack(
+        id: '1',
+        date: DateTime(2026, 3, 4),
+        title: '夜的第七章',
+        members: const ['思诺'],
+        duration: const Duration(minutes: 3),
+        status: 'Live',
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('反馈'));
+    await tester.pumpAndSettle();
+    expect(find.text('电台反馈'), findsOneWidget);
+    expect(find.text('播放不了'), findsOneWidget);
   });
 
   testWidgets('member route decodes the name', (tester) async {

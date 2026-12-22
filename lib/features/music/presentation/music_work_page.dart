@@ -19,6 +19,7 @@ import '../data/asfm_api.dart';
 import 'music_browse_views.dart';
 import 'music_cards.dart';
 import 'music_detail_views.dart';
+import 'music_feedback_panel.dart';
 import 'music_song_tile.dart';
 
 part 'music_work_lineage.dart';
@@ -247,6 +248,11 @@ class MusicWorkPage extends ConsumerWidget {
           place: MusicSongPlace.work,
           noteOf: (track) => sessions[track.id],
           empty: '还没有收录演唱版本',
+        ),
+        SliverToBoxAdapter(
+          child: MusicMissingButton(
+            page: {'workId': work.id, 'title': work.title},
+          ),
         ),
       ];
     });

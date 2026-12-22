@@ -585,7 +585,7 @@ void main() {
     await tester.longPress(find.text(_track.title));
     await tester.pumpAndSettle();
     expect(find.text('下一首播放'), findsOneWidget);
-    expect(find.text('反馈播放异常'), findsOneWidget);
+    expect(find.text('反馈问题'), findsOneWidget);
     await tester.tapAt(const Offset(4, 4));
     await tester.pumpAndSettle();
     expect(find.text('下一首播放'), findsNothing);

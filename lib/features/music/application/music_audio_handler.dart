@@ -150,6 +150,18 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   /// The source the current song is playing from.
   MusicSourceKind? get source => _active?.kind;
 
+  /// The same source by the name feedback gives it.
+  String? get sourceKey => _active?.key;
+
+  /// How long the open audio really is, unlike [duration], which prefers the
+  /// catalogue. Null while none is open.
+  Duration? get playerDuration => switch (_active) {
+    null => null,
+    MusicSource(:final parts, :final duration) when parts.isNotEmpty =>
+      duration,
+    _ => _engine?.duration,
+  };
+
   /// Plays the current song from [kind] instead, from the same point.
   Future<void> useSource(MusicSourceKind kind) async {
     if (_loading || kind == source || !sources.contains(kind)) return;

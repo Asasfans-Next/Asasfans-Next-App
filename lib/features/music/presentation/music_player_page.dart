@@ -25,6 +25,7 @@ import '../data/asfm_api.dart';
 import '../domain/music_track.dart';
 import 'music_browse_views.dart';
 import 'music_detail_views.dart';
+import 'music_feedback_panel.dart';
 import 'music_lyrics_view.dart';
 import '../application/music_float_lyrics_window.dart';
 import 'music_play_settings.dart';
@@ -386,12 +387,6 @@ List<AppMenuEntry> _moreMenuItems(
         if (context.mounted) unawaited(addToMusicPlaylist(context, [id]));
       },
     ),
-    musicFeedbackItem(
-      ProviderScope.containerOf(context, listen: false),
-      captureAppToast(context),
-      track,
-      id,
-    ),
     if (workId != null)
       AppMenuItem(
         icon: AppIcons.music,
@@ -673,28 +668,39 @@ class _PlayerContent extends ConsumerWidget {
             ),
           ),
         ],
-        if (current != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Wrap(
-              spacing: 16,
-              children: [
-                Text(
-                  '核验  $verification',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-                if (sources.isNotEmpty)
-                  Text(
-                    '来源  $sources',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
+        Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: 16,
+                children: [
+                  if (current != null)
+                    Text(
+                      '核验  $verification',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-              ],
+                  if (sources.isNotEmpty)
+                    Text(
+                      '来源  $sources',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
+            AppButton.withIcon(
+              tonal: true,
+              icon: const Icon(AppIcons.feedback),
+              label: const Text('反馈问题'),
+              onPressed: () =>
+                  unawaited(showMusicFeedback(context, track: track)),
+            ),
+          ],
+        ),
         const SizedBox(height: 12),
         MusicProgress(handler: handler),
         MusicFailureLine(handler: handler),

@@ -6,9 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as path;
 
-import '../../../app/providers.dart';
 import '../../../core/config/app_version.dart';
-import '../domain/music_track.dart';
 import '../../../core/storage/storage_providers.dart';
 import '../../account/application/main_account_providers.dart';
 import '../../preferences/application/preferences_controller.dart';
@@ -31,33 +29,6 @@ final musicDioProvider = Provider<Dio>((ref) {
   ref.onDispose(() => dio.close(force: true));
   return dio;
 });
-Future<void> reportMusicTrack(
-  ProviderContainer container,
-  MusicTrack track,
-  String id,
-) async {
-  final handler = container.read(musicAudioHandlerProvider);
-  final position = handler.current?.id == track.id
-      ? ' · 播放到 ${handler.positionListenable.value.inSeconds} 秒'
-      : '';
-  final url = container
-      .read(appEnvironmentProvider)
-      .dynamicApiBaseUrl
-      .resolve('feedback');
-  await container
-      .read(musicDioProvider)
-      .postUri<Object?>(
-        url,
-        options: Options(followRedirects: false),
-        data: {
-          'targetType': 'fm',
-          'targetId': id,
-          'reason': 'content_issue',
-          'detail':
-              '播放异常 · App · ${track.title} · ${track.dateLabel} · ${track.singers} · 曲库 ${track.duration.inSeconds} 秒$position',
-        },
-      );
-}
 
 final musicStreamRepositoryProvider = Provider(
   (ref) => MusicStreamRepository(
