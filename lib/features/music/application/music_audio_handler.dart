@@ -17,6 +17,32 @@ import '../domain/listen_tally.dart';
 import '../domain/music_track.dart';
 import 'music_windows_level.dart';
 
+// Keep the full catalogue order in memory, and only a window of tracks in
+// the platform media session. Fetches are shared by prefetch and skip.
+class _Catalog {
+  _Catalog(this.api, this.ids, MusicPlayMode mode, {String? start}) {
+    if (mode == MusicPlayMode.shuffle) {
+      pending = [...ids]..shuffle();
+      if (start != null && pending.remove(start)) pending.insert(0, start);
+    } else {
+      pending = ids
+          .skip(start == null ? 0 : math.max(0, ids.indexOf(start)))
+          .toList();
+    }
+  }
+  final AsfmApi api;
+  final List<String> ids;
+  late final List<String> pending;
+  Future<void>? loading;
+
+  Future<List<MusicTrack>> batch() async {
+    final keys = pending.take(50).toList();
+    final tracks = await api.queueTracks(keys);
+    pending.removeRange(0, keys.length);
+    return tracks;
+  }
+}
+
 /// Signed stream URLs never enter media metadata or the saved queue.
 class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   MusicAudioHandler(
@@ -207,10 +233,84 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   MusicSourcePreference _preference = MusicSourcePreference.lyrics;
   final _shuffleBag = <String>[];
 
+  _Catalog? _catalog;
+  int _catalogRequest = 0;
+
+  Future<void> playCatalog(
+    AsfmApi api,
+    MusicSongQuery query, {
+    MusicPlayMode? mode,
+    String? start,
+  }) async {
+    final request = ++_catalogRequest;
+    try {
+      final ids = await api.songQueue(query);
+      if (request != _catalogRequest) return;
+      final chosen = mode ?? playMode;
+      final order = _Catalog(api, ids, chosen, start: start);
+      final items = await order.batch();
+      if (request != _catalogRequest) return;
+      if (items.isEmpty) {
+        _say('当前筛选下没有可播放的曲目');
+        return;
+      }
+      if (chosen != playMode) {
+        _playMode = chosen;
+        unawaited(onPlayModeRequest?.call(chosen));
+      }
+      final started = playTracks(items);
+      _catalog = order;
+      await started;
+    } on Object {
+      if (request == _catalogRequest) _say('曲库播放列表加载失败，请重试');
+    }
+  }
+
+  Future<void> _refill(_Catalog order) => order.loading ??= () async {
+    try {
+      final items = await order.batch();
+      if (_catalog != order) return;
+      final offset = math.max(0, _index - 50);
+      _tracks.removeRange(0, offset);
+      _index -= offset;
+      final present = _tracks.map((t) => t.id).toSet();
+      _tracks.addAll(
+        items.where((t) => present.add(t.id)).take(maxQueue - _tracks.length),
+      );
+      _publishQueue();
+    } on Object {
+      if (_catalog == order) _say('后续曲目加载失败，请重试');
+    } finally {
+      order.loading = null;
+    }
+  }();
+
+  void _prefetchCatalog() {
+    final order = _catalog;
+    if (order != null &&
+        order.pending.isNotEmpty &&
+        _tracks.length - _index <= 10) {
+      unawaited(_refill(order));
+    }
+  }
+
   void setPlayMode(MusicPlayMode mode) {
     if (mode == _playMode) return;
+    final order = _catalog;
+    final track = current;
+    final reorder =
+        (mode == MusicPlayMode.shuffle) != (_playMode == MusicPlayMode.shuffle);
     _playMode = mode;
-    _publish();
+    if (reorder && order != null && track != null) {
+      _catalog = _Catalog(order.api, order.ids, mode, start: track.id)
+        ..pending.remove(track.id);
+      _tracks = [track];
+      _index = 0;
+      _publishQueue();
+      _prefetchCatalog();
+    } else {
+      _publish();
+    }
   }
 
   void setListEnd(MusicListEnd value) {
@@ -220,11 +320,11 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
 
   void setSourcePreference(MusicSourcePreference value) => _preference = value;
 
-  bool get hasNext => tracks.length > 1;
+  bool get hasNext => tracks.length > 1 || (_catalog?.ids.length ?? 0) > 1;
   bool get hasPrevious => tracks.length > 1;
 
   int _nextIndex() {
-    if (playMode != MusicPlayMode.shuffle || !hasNext) {
+    if (_catalog != null || playMode != MusicPlayMode.shuffle || !hasNext) {
       return (_index + 1) % _tracks.length;
     }
     final others = _tracks.map((t) => t.id).toSet()..remove(current!.id);
@@ -327,6 +427,8 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     MusicSourceKind? source,
   }) async {
     if (values.isEmpty) return;
+    _catalogRequest++;
+    _catalog = null;
     final ids = <String>{};
     final songs = values.where((song) => ids.add(song.id)).toList();
     final selected = values[start.clamp(0, values.length - 1)].id;
@@ -372,6 +474,8 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
 
   /// Stops and empties the queue, which also puts the player away.
   Future<void> clear() async {
+    _catalogRequest++;
+    _catalog = null;
     _tracks = [];
     _shuffleBag.clear();
     _playedIds.clear();
@@ -446,7 +550,9 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     // The song that takes over plays only if this one was playing, or
     // was about to once loaded.
     final resume = _loading ? _loadPlays && !_holdPlay : playing;
-    _playedIds.remove(_tracks.removeAt(at).id);
+    final removed = _tracks.removeAt(at).id;
+    _catalog?.ids.remove(removed);
+    _playedIds.remove(removed);
     if (_tracks.isEmpty) {
       await clear();
       return;
@@ -712,11 +818,12 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         _active?.duration ?? _player.duration ?? song.duration,
       ),
     );
-    final repeat = playMode == MusicPlayMode.one || _tracks.length == 1;
+    final repeat = playMode == MusicPlayMode.one || !hasNext;
     final end =
         !repeat &&
         playMode == MusicPlayMode.list &&
         _index == _tracks.length - 1 &&
+        (_catalog?.pending.isEmpty ?? true) &&
         listEnd == MusicListEnd.stop;
     if (_sleepAfterSong) {
       _sleepAfterSong = false;
@@ -859,7 +966,27 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
 
   @override
   Future<void> skipToNext() async {
-    if (_tracks.isNotEmpty) await skipToQueueItem(_nextIndex());
+    if (_tracks.isEmpty) return;
+    var order = _catalog;
+    if (order != null && _index == _tracks.length - 1 && order.ids.length > 1) {
+      final track = current!;
+      if (order.pending.isEmpty) {
+        order = _Catalog(order.api, order.ids, playMode);
+        if (order.pending.first == track.id) {
+          order.pending.add(order.pending.removeAt(0));
+        }
+        _catalog = order;
+        _tracks = [track];
+        _index = 0;
+      }
+      await _refill(order);
+      if (_catalog != order ||
+          current != track ||
+          _index + 1 >= _tracks.length) {
+        return;
+      }
+    }
+    await skipToQueueItem(_nextIndex());
   }
 
   @override
@@ -877,6 +1004,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   }) async {
     if (index < 0 || index >= _tracks.length) return;
     _index = index;
+    _prefetchCatalog();
     _tally.reset();
     await _load(at: at, preferred: source);
   }
@@ -1027,6 +1155,8 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _catalogRequest++;
+    _catalog = null;
     _generation++;
     _sleepTimer?.cancel();
     for (final subscription in _subscriptions) {

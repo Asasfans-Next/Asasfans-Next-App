@@ -845,6 +845,22 @@ class AsfmApi {
     return _page(body, _performance, sessions: _sessions(body['sessions']));
   }
 
+  Future<List<String>> songQueue(MusicSongQuery query) async {
+    final body = _map(
+      await _get('songs/queue', {..._songFilters(query), 'sort': query.sort}),
+    );
+    return _list(body['ids'], _string);
+  }
+
+  Future<List<MusicTrack>> queueTracks(List<String> ids) async {
+    final found = await lookup(ids);
+    return [
+      for (final id in ids)
+        if (found.performances[id] case final item? when item.hasAudio)
+          item.track,
+    ];
+  }
+
   String? _search(String raw) {
     final term = musicSearchTerm(raw) ?? (throw ArgumentError.value(raw, 'q'));
     return term.isEmpty ? null : term;

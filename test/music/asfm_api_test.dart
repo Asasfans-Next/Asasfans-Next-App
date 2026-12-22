@@ -163,6 +163,7 @@ void main() {
           200,
           {
             'items': <Object>[],
+            'ids': ['a', 'b'],
             'total': 6720,
             'playableTotal': 6627,
             'studioTotal': 452,
@@ -207,6 +208,12 @@ void main() {
         'sort': 'hot',
         'cursor': 'next',
         'limit': '50',
+      });
+      expect(await api.songQueue(filters()), ['a', 'b']);
+      expect(adapter.requests.last.path, endsWith('/songs/queue'));
+      expect(adapter.requests.last.queryParameters, {
+        ...expected,
+        'sort': 'hot',
       });
       final f = await api.facets(filters());
       expect(adapter.requests.last.path, endsWith('/songs/facets'));

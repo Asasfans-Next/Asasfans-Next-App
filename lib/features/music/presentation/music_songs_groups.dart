@@ -45,7 +45,17 @@ Widget _songGroups(
       keyword: query.q,
       selected: track.id == currentId,
       note: note,
-      onPlay: () => unawaited(playMusicList(ref, tracks, index)),
+      onPlay: () {
+        if (track.id == currentId || item?.hasAudio == false) {
+          unawaited(playMusicList(ref, tracks, index));
+        } else {
+          unawaited(
+            ref
+                .read(musicAudioHandlerProvider)
+                .playCatalog(api, query, start: track.id),
+          );
+        }
+      },
     );
   }
 

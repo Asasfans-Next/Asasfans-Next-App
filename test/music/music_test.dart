@@ -37,6 +37,18 @@ class _Adapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+class _CatalogApi extends AsfmApi {
+  _CatalogApi(this.library) : super(Dio());
+  final List<MusicTrack> library;
+  @override
+  Future<List<String>> songQueue(MusicSongQuery query) async =>
+      library.map((t) => t.id).toList();
+  @override
+  Future<List<MusicTrack>> queueTracks(List<String> ids) async => [
+    for (final id in ids) library.firstWhere((song) => song.id == id),
+  ];
+}
+
 class _StreamsFixture extends MusicStreamRepository {
   _StreamsFixture() : super(Dio());
   List<String> prefetched = [];
@@ -318,6 +330,31 @@ void main() {
         status: '完整',
       ),
     );
+    await handler.playCatalog(
+      _CatalogApi(large),
+      musicSongQuery,
+      mode: MusicPlayMode.shuffle,
+    );
+    final drawn = <String>{};
+    for (var i = 0; i < large.length; i++) {
+      drawn.add(handler.current!.id);
+      expect(
+        handler.tracks.length,
+        lessThanOrEqualTo(MusicAudioHandler.maxQueue),
+      );
+      await handler.skipToNext();
+    }
+    expect(drawn, large.map((song) => song.id).toSet());
+    await handler.playCatalog(
+      _CatalogApi(large),
+      musicSongQuery,
+      mode: MusicPlayMode.list,
+      start: 'large198',
+    );
+    expect(handler.current?.id, 'large198');
+    await handler.skipToQueueItem(49);
+    await handler.skipToNext();
+    expect(handler.current?.id, 'large248');
     await handler.playTracks(large, shuffle: true);
     expect(handler.tracks, hasLength(200));
     await handler.addToQueue(songs.first);

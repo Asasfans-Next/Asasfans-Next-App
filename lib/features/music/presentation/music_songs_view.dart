@@ -64,14 +64,23 @@ class MusicSongsView extends ConsumerWidget {
         songs != null &&
         !songs.loading &&
         songs.failure == null &&
-        songs.items.any((track) => musicTrackPlayable(ref, track));
+        (!songs.done ||
+            songs.items.any((track) => musicTrackPlayable(ref, track)));
+    void playCatalog(MusicPlayMode mode) => unawaited(
+      ref
+          .read(musicAudioHandlerProvider)
+          .playCatalog(ref.read(asfmApiProvider), request, mode: mode),
+    );
     final play = AppButton.withIcon(
       primary: true,
-      onPressed: canPlay
-          ? () => unawaited(playMusicAll(ref, songs.items))
-          : null,
+      onPressed: canPlay ? () => playCatalog(MusicPlayMode.list) : null,
       icon: const Icon(AppIcons.play),
       label: const Text('播放全部'),
+    );
+    final shuffle = AppButton.icon(
+      tooltip: '随机播放',
+      icon: const Icon(AppIcons.shuffle),
+      onPressed: canPlay ? () => playCatalog(MusicPlayMode.shuffle) : null,
     );
     final view = SizedBox(
       width:
@@ -145,7 +154,7 @@ class MusicSongsView extends ConsumerWidget {
         ),
         SliverToBoxAdapter(
           child: musicToolRow(context, gutter, [
-            if (phone) ...[play, view],
+            if (phone) ...[play, shuffle, view],
             MusicMembersMenu(
               members: query.members,
               counts: facets?.byMember ?? const {},
@@ -192,7 +201,7 @@ class MusicSongsView extends ConsumerWidget {
                 label: const Text('更多筛选'),
               ),
             ),
-            if (!phone) ...[view, play],
+            if (!phone) ...[view, play, shuffle],
           ]),
         ),
         if (counts?.hasError ?? false)
@@ -235,7 +244,7 @@ class MusicSongsView extends ConsumerWidget {
               context,
               ref,
               songs,
-              query,
+              request,
               bySession,
               currentId,
             ),

@@ -248,6 +248,10 @@ class _FakeAsfmApi extends AsfmApi {
   );
 
   @override
+  Future<List<String>> songQueue(MusicSongQuery query) async =>
+      (await songs(query)).items.map((item) => item.id).toList();
+
+  @override
   Future<FmLookup> lookup(Iterable<String> ids) async {
     final wanted = ids.toSet();
     return FmLookup({
