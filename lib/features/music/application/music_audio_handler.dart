@@ -105,7 +105,8 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       _songPosition(_engine?.position ?? Duration.zero);
 
   /// Where a load or a seek across parts is headed, until the player
-  /// reports from there.
+  /// reports from there. A load that failed leaves it, as where the song
+  /// broke off.
   Duration? _seekingTo;
 
   Duration _songPosition(Duration local) {
@@ -138,11 +139,16 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   List<MusicSourceKind> _sources = const [];
   MusicSource? _active;
 
+  /// The key of the source last opened or asked for, which stays once none
+  /// is left to try.
+  String? _tried;
+
   void _resetSource() {
     _levelRevision++;
     _peakTimer?.cancel();
     _windowsLevel.reset();
     _active = null;
+    _tried = null;
     _seekingTo = null;
     _sources = const [];
   }
@@ -150,8 +156,9 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   /// The source the current song is playing from.
   MusicSourceKind? get source => _active?.kind;
 
-  /// The same source by the name feedback gives it.
-  String? get sourceKey => _active?.key;
+  /// The same source by the name feedback gives it, or the last one to fail
+  /// when none plays.
+  String? get sourceKey => _active?.key ?? _tried;
 
   /// How long the open audio really is, unlike [duration], which prefers the
   /// catalogue. Null while none is open.
@@ -616,8 +623,8 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     );
     if (outcome == null || generation != _generation) return;
     _loading = false;
-    _seekingTo = null;
     if (outcome == _Open.playing) {
+      _seekingTo = null;
       mediaItem.add(_media(song).copyWith(duration: duration));
       _holdPlay = false;
       _heard(song, _tally.progress(song.id, position));
@@ -665,6 +672,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       // A replay crossing video parts plays them in turn.
       final parts = choice.parts.isEmpty ? [choice] : choice.parts;
       final target = choice.locate(at);
+      _tried = choice.key;
       try {
         // just_audio_media_kit seeks to the clip start plus the position, but
         // opens a clip at the position alone.
@@ -769,6 +777,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         } on Object {
           if (stale()) return null;
           failed = true;
+          _tried = choice.key;
           continue;
         }
         if (stale()) return null;
@@ -965,6 +974,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     }
     final active = _active;
     if (active == null || active.parts.isEmpty) {
+      if (failure != null) _seekingTo = null;
       await _engine?.seek(position);
       return;
     }
