@@ -22,7 +22,8 @@ final _popularTracks = FutureProvider.autoDispose
     .family<List<MusicTrack>, FmMember>((ref, member) async {
       final ids = [
         for (final work in member.topWorks.take(20))
-          ?work.memberLatestPerformanceId,
+          ?(work.memberPreferredPerformanceId ??
+              work.memberLatestPerformanceId),
       ];
       if (ids.isEmpty) return [];
       final result = await ref.watch(asfmApiProvider).lookup(ids);
