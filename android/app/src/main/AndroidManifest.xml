@@ -23,6 +23,7 @@
         android:usesCleartextTraffic="false"
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
+        android:appCategory="social"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
