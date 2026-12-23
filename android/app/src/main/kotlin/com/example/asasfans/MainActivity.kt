@@ -6,6 +6,11 @@ import io.flutter.plugin.common.MethodChannel
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
+import android.content.res.Configuration
+import android.view.Display
+import android.view.Surface
+import android.view.SurfaceHolder
+import io.flutter.embedding.android.FlutterSurfaceView
 import io.flutter.plugins.webviewflutter.WebViewFlutterPlugin
 import android.os.Build
 import android.os.Bundle
@@ -23,6 +28,7 @@ class MainActivity : AudioServiceActivity() {
     private var returnEntry: ReturnEntryBridge? = null
     private var bilibiliApp: BilibiliAppBridge? = null
     private var appUpdate: AppUpdateBridge? = null
+    private var flutterSurfaceView: FlutterSurfaceView? = null
     private val navOrigin = "https://api.bilibili.com/x/web-interface/nav"
     private val allowedCookies = setOf("SESSDATA", "bili_jct", "DedeUserID", "DedeUserID__ckMd5", "sid")
 
@@ -36,6 +42,105 @@ class MainActivity : AudioServiceActivity() {
             }
         }
         super.onCreate(savedInstanceState)
+        applyHighRefreshRate()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyHighRefreshRate()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyHighRefreshRate()
+    }
+
+    override fun onFlutterSurfaceViewCreated(flutterSurfaceView: FlutterSurfaceView) {
+        super.onFlutterSurfaceViewCreated(flutterSurfaceView)
+        this.flutterSurfaceView = flutterSurfaceView
+        flutterSurfaceView.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                applyHighRefreshRate()
+            }
+
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                applyHighRefreshRate()
+            }
+
+            override fun surfaceDestroyed(holder: SurfaceHolder) {}
+        })
+        applyHighRefreshRate()
+    }
+
+    /// Android leaves Flutter apps at the display's default 60Hz unless the
+    /// app asks for more. Ask for the fastest mode that keeps the current
+    /// resolution, through both the window and the Flutter surface: some
+    /// devices honor only one of the two, and the system may still lower it
+    /// for battery saver or OEM refresh-rate policies.
+    private fun applyHighRefreshRate() {
+        try {
+            val mode = bestDisplayMode() ?: return
+            applyWindowMode(mode)
+            applySurfaceFrameRate(mode)
+        } catch (_: Exception) {
+            // A display that rejects the request keeps its own rate; this is
+            // an optional enhancement and must never take the app down.
+        }
+    }
+
+    private fun bestDisplayMode(): Display.Mode? {
+        val currentDisplay = activityDisplay() ?: return null
+        val current = currentDisplay.mode ?: return null
+        // Never trade resolution for refresh rate: on devices that only
+        // offer 120Hz at a lower resolution that is a heavier mode switch.
+        return currentDisplay.supportedModes
+            ?.filter {
+                it.physicalWidth == current.physicalWidth &&
+                    it.physicalHeight == current.physicalHeight
+            }
+            ?.maxByOrNull { it.refreshRate }
+            ?: current
+    }
+
+    private fun activityDisplay(): Display? =
+        if (Build.VERSION.SDK_INT >= 30) display else legacyDisplay()
+
+    @Suppress("DEPRECATION")
+    private fun legacyDisplay(): Display = windowManager.defaultDisplay
+
+    private fun applyWindowMode(mode: Display.Mode) {
+        val attrs = window.attributes
+        var changed = false
+        if (attrs.preferredDisplayModeId != mode.modeId) {
+            attrs.preferredDisplayModeId = mode.modeId
+            changed = true
+        }
+        if (attrs.preferredRefreshRate != mode.refreshRate) {
+            attrs.preferredRefreshRate = mode.refreshRate
+            changed = true
+        }
+        if (changed) window.attributes = attrs
+    }
+
+    private fun applySurfaceFrameRate(mode: Display.Mode) {
+        if (Build.VERSION.SDK_INT < 30) return
+        val surface = flutterSurfaceView?.holder?.surface ?: return
+        if (!surface.isValid) return
+        if (Build.VERSION.SDK_INT >= 36) {
+            surface.setFrameRate(
+                mode.refreshRate,
+                Surface.FRAME_RATE_COMPATIBILITY_AT_LEAST,
+                Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS,
+            )
+        } else if (Build.VERSION.SDK_INT >= 31) {
+            surface.setFrameRate(
+                mode.refreshRate,
+                Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+                Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS,
+            )
+        } else {
+            surface.setFrameRate(mode.refreshRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
