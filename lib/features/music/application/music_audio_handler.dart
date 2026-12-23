@@ -105,7 +105,8 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       _songPosition(_engine?.position ?? Duration.zero);
 
   /// Where a load or a seek across parts is headed, until the player
-  /// reports from there.
+  /// reports from there. A load that failed leaves it, as where the song
+  /// broke off.
   Duration? _seekingTo;
 
   Duration _songPosition(Duration local) {
@@ -138,20 +139,101 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   List<MusicSourceKind> _sources = const [];
   MusicSource? _active;
 
+  /// The key of the source last opened or asked for, which stays once none
+  /// is left to try.
+  String? _tried;
+
+  /// How long a NetEase stream that should be heard may bring nothing, and
+  /// how long it may take in all, before another source takes over. Both as
+  /// on the web radio.
+  static const _stallLimit = Duration(seconds: 6);
+  static const _waitLimit = Duration(seconds: 18);
+  Timer? _stallTimer;
+
+  /// The NetEase source that wait is for, null for any other and when the
+  /// song has nothing else to go to.
+  MusicSource? _replaceable;
+
+  /// The keys of the sources that ran out of time since the song was opened.
+  /// They come after the rest, and are waited for from then on.
+  final _stalled = <String>{};
+
+  /// How far past the position the player has audio, and whether that grew
+  /// since the timer last looked.
+  Duration _ahead = Duration.zero;
+  bool _receiving = false;
+
+  /// Completed with an error to give up on the source being opened.
+  Completer<Duration?>? _opening;
+
+  /// The load the player is still busy with, given up on or not.
+  Future<Duration?>? _playerLoad;
+
   void _resetSource() {
     _levelRevision++;
     _peakTimer?.cancel();
     _windowsLevel.reset();
     _active = null;
+    _tried = null;
     _seekingTo = null;
     _sources = const [];
+    _stopWaiting();
+    _abandonOpening();
+  }
+
+  void _stopWaiting() {
+    _stallTimer?.cancel();
+    _stallTimer = null;
+  }
+
+  void _abandonOpening() {
+    _replaceable = null;
+    _opening?.completeError(audio.PlayerInterruptedException(null));
+    _opening = null;
+  }
+
+  /// Whether the source that can be replaced should be heard now but has too
+  /// little to play.
+  bool get _waiting =>
+      _replaceable != null &&
+      (_loading ? _loadPlays && !_holdPlay : playing) &&
+      switch (_player.processingState) {
+        audio.ProcessingState.loading ||
+        audio.ProcessingState.buffering => true,
+        _ => false,
+      };
+
+  void _watchStall(audio.PlaybackEvent event) {
+    var ahead = event.bufferedPosition - event.updatePosition;
+    if (ahead.isNegative) ahead = Duration.zero;
+    if (ahead > _ahead) _receiving = true;
+    _ahead = ahead;
+    if (!_waiting) return _stopWaiting();
+    if (_stallTimer != null) return;
+    _receiving = false;
+    _stallTimer = Timer.periodic(_stallLimit, (timer) {
+      if (_receiving && _stallLimit * timer.tick < _waitLimit) {
+        _receiving = false;
+        return;
+      }
+      _stopWaiting();
+      // The sleep timer can hold a song back without the player saying so.
+      if (!_waiting) return;
+      _stalled.add(_replaceable!.key);
+      if (_loading) {
+        _abandonOpening();
+      } else {
+        unawaited(_recover(stalled: true));
+      }
+    });
   }
 
   /// The source the current song is playing from.
   MusicSourceKind? get source => _active?.kind;
 
-  /// The same source by the name feedback gives it.
-  String? get sourceKey => _active?.key;
+  /// The same source by the name feedback gives it, or the last one to fail
+  /// when none plays.
+  String? get sourceKey => _active?.key ?? _tried;
 
   /// How long the open audio really is, unlike [duration], which prefers the
   /// catalogue. Null while none is open.
@@ -358,7 +440,15 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         }
         _engine = audio.AudioPlayer();
         _subscriptions.add(
-          _player.playbackEventStream.listen((_) => _publish()),
+          _player.playbackEventStream.listen((event) {
+            // Android gives an older position with an error.
+            if (event.errorCode != null &&
+                event.processingState == audio.ProcessingState.idle) {
+              _seekingTo ??= _position.value;
+            }
+            _watchStall(event);
+            _publish();
+          }),
         );
         _subscriptions.add(
           _player.playingStream.listen((playing) {
@@ -402,7 +492,12 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
         );
         _subscriptions.add(
           _player.errorStream.listen((_) {
-            if (!_loading) unawaited(_recover());
+            // On Windows a load that fails says so here and never ends.
+            if (_loading) {
+              _abandonOpening();
+            } else {
+              unawaited(_recover());
+            }
           }),
         );
       }
@@ -596,7 +691,11 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     final song = current;
     if (song == null) return;
     final generation = ++_generation;
-    if (!retry) _retried = false;
+    if (!retry) {
+      _recovering = false;
+      _retried = false;
+      _stalled.clear();
+    }
     failure = null;
     _resumeAt = null;
     _holdPlay = false;
@@ -616,8 +715,8 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     );
     if (outcome == null || generation != _generation) return;
     _loading = false;
-    _seekingTo = null;
     if (outcome == _Open.playing) {
+      _seekingTo = null;
       mediaItem.add(_media(song).copyWith(duration: duration));
       _holdPlay = false;
       _heard(song, _tally.progress(song.id, position));
@@ -653,7 +752,12 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     }
     if (stale()) return null;
 
-    Future<bool> open(Uri uri, double gain, MusicSource choice) async {
+    Future<bool> open(
+      Uri uri,
+      double gain,
+      MusicSource choice, {
+      bool replaceable = false,
+    }) async {
       audio.AudioSource clip(Uri uri, MusicSource part) =>
           part.start > Duration.zero || part.end != null
           ? audio.ClippingAudioSource(
@@ -666,6 +770,12 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       final parts = choice.parts.isEmpty ? [choice] : choice.parts;
       final target = choice.locate(at);
       try {
+        // just_audio holds a load back until the first one of its player ends.
+        // One given up on or skipped is stopped with the player instead.
+        if (_playerLoad != null) {
+          await _player.stop();
+          if (stale()) return false;
+        }
         // just_audio_media_kit seeks to the clip start plus the position, but
         // opens a clip at the position alone.
         final seekAfterLoad =
@@ -676,14 +786,23 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
           await _applyLoudness(choice);
           if (stale()) return false;
         }
-        await _player.setAudioSources(
-          [
-            for (final part in parts)
-              clip(choice.parts.isEmpty ? uri : part.uri!, part),
-          ],
-          initialIndex: target.index,
-          initialPosition: seekAfterLoad ? null : target.local,
-        );
+        _stopWaiting();
+        _replaceable = replaceable ? choice : null;
+        final opening = _opening = Completer();
+        late final Future<Duration?> load;
+        load = _playerLoad = _player
+            .setAudioSources(
+              [
+                for (final part in parts)
+                  clip(choice.parts.isEmpty ? uri : part.uri!, part),
+              ],
+              initialIndex: target.index,
+              initialPosition: seekAfterLoad ? null : target.local,
+            )
+            .whenComplete(() {
+              if (_playerLoad == load) _playerLoad = null;
+            });
+        await Future.any([load, opening.future]);
         if (stale()) return false;
         if (seekAfterLoad && target.local > Duration.zero) {
           await _player.seek(target.local);
@@ -715,6 +834,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     final saved = _offline(song.id);
     if (saved != null &&
         (preferred == null || preferred == saved.source.kind)) {
+      _tried = saved.source.key;
       if (await open(Uri.file(saved.path), saved.gain, saved.source)) {
         _sources = List.unmodifiable({
           saved.source.kind,
@@ -749,17 +869,28 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     final copies = choices.where(
       (s) => s.origin != null && s.origin!.kind == preferred,
     );
+    final others = choices.where((s) => s.kind != preferred);
+    bool fresh(MusicSource s) => !_stalled.contains(s.key);
     // Playback that broke off goes on from a recording's AS CDN copy, or from
-    // another source when the copy broke; the broken one is tried last.
+    // another source when the copy broke; the broken one is tried last. So is
+    // one that ran out of time.
     final moveOn =
+        !chosen.every(fresh) ||
         _retried && (preferred == MusicSourceKind.cdn || copies.isNotEmpty);
     final ordered = {
       if (!moveOn) ...chosen,
       ...copies,
-      ...choices.where((s) => s.kind != preferred),
+      ...others.where(fresh),
+      ...others,
       ...chosen,
     }.toList();
-    for (final choice in ordered) {
+    for (var i = 0; i < ordered.length; i++) {
+      final choice = ordered[i];
+      _tried = choice.key;
+      final replaceable =
+          choice.neteaseId != null &&
+          fresh(choice) &&
+          ordered.skip(i + 1).any(fresh);
       // A lone signed URL can expire before the cache does.
       final attempts = ordered.length == 1 && choice.neteaseId != null ? 2 : 1;
       for (var attempt = 0; attempt < attempts; attempt++) {
@@ -780,9 +911,12 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
                 queryParameters: {...stream.uri.queryParameters, 'origin': '1'},
               )
             : stream.uri;
-        if (await open(uri, stream.gain, choice)) return _Open.playing;
+        if (await open(uri, stream.gain, choice, replaceable: replaceable)) {
+          return _Open.playing;
+        }
         if (stale()) return null;
         failed = true;
+        if (replaceable && !fresh(choice)) ordered.add(choice);
         if (choice.neteaseId case final key?) _streams.invalidate(key);
       }
     }
@@ -800,15 +934,18 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     }
   }
 
-  Future<void> _recover() async {
+  /// Goes on from the same point after playback broke off, or with another
+  /// source when this one [stalled].
+  Future<void> _recover({bool stalled = false}) async {
     if (_recovering || current == null || failure != null) return;
     _recovering = true;
     try {
-      if (_retried) {
+      if (_retried && !stalled) {
         failure = '音频加载失败，请重试或切换下一首';
         await _engine?.stop();
       } else {
-        _retried = true;
+        // The source that takes over from a stalled one gets its own retry.
+        _retried = !stalled;
         final at = position;
         final resume = _player.playing;
         if (_active?.neteaseId case final key?) _streams.invalidate(key);
@@ -965,6 +1102,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     }
     final active = _active;
     if (active == null || active.parts.isEmpty) {
+      if (failure != null) _seekingTo = null;
       await _engine?.seek(position);
       return;
     }
@@ -1179,6 +1317,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     _catalog = null;
     _generation++;
     _sleepTimer?.cancel();
+    _stallTimer?.cancel();
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
     }

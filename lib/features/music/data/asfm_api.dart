@@ -376,10 +376,15 @@ class FmWork {
     this.artistConfidence,
     this.hasAudio = false,
     this.memberLatestPerformanceId,
+    this.memberPreferredPerformanceId,
   });
   final String? artistConfidence;
   final bool hasAudio;
   final String? memberLatestPerformanceId;
+
+  /// The version of the member's to play first, by how well its lyrics
+  /// follow it.
+  final String? memberPreferredPerformanceId;
 
   final String id;
   final String title;
@@ -1304,6 +1309,9 @@ class AsfmApi {
       artistConfidence: _optional(body['artistConfidence']),
       hasAudio: body['hasAudio'] == true,
       memberLatestPerformanceId: _optional(body['memberLatestPerformanceId']),
+      memberPreferredPerformanceId: _optional(
+        body['memberPreferredPerformanceId'],
+      ),
       id: _string(body['id']),
       title: _string(body['canonicalTitle']),
       chineseTitle: _optional(body['chineseTitle']),

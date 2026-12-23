@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:asasfans_next/features/music/application/music_audio_handler.dart';
 import 'package:asasfans_next/features/music/application/music_downloads.dart';
+import 'package:asasfans_next/features/music/application/music_feedback.dart';
 import 'package:asasfans_next/features/music/application/music_windows_level.dart';
 import 'package:asasfans_next/features/music/data/asfm_api.dart';
 import 'package:asasfans_next/features/music/data/music_download_store.dart';
@@ -113,6 +114,7 @@ void main() {
 
     var events = '';
     var failNext = false;
+    var failAll = false;
     final loads = <Map<Object?, Object?>>[];
     final cache = await Directory.systemTemp.createTemp('asasfans-queue-');
     addTearDown(() => cache.delete(recursive: true));
@@ -187,7 +189,7 @@ void main() {
           }
           if (call.method == 'load') {
             loads.add(call.arguments as Map<Object?, Object?>);
-            if (failNext) {
+            if (failNext || failAll) {
               failNext = false;
               throw PlatformException(code: '1', message: 'unavailable');
             }
@@ -499,6 +501,34 @@ void main() {
     await handler.useSource(MusicSourceKind.netease);
     expect((loads.last['initialPosition'] as int) ~/ 1000000, 11);
     expect(heard, [songs.first.id]);
+
+    // Once every source has failed, feedback names the last one and where in
+    // the song it broke off. Neither is left for the next song.
+    await handler.playPerformance(
+      songs.first,
+      source: MusicSourceKind.replay,
+      at: const Duration(seconds: 12),
+    );
+    expect(
+      musicFeedbackContext(songs.first, handler)['source'],
+      'replay:split:p1',
+    );
+    failAll = true;
+    await emit(3, index: 1, us: 5000000, error: 2);
+    await pumpEventQueue();
+    expect(handler.failure, '音频加载失败，请重试或切换下一首');
+    final broken = musicFeedbackContext(songs.first, handler);
+    expect(broken['source'], 'netease');
+    expect(broken['positionSec'], closeTo(12, .5));
+    await handler.seek(const Duration(seconds: 20));
+    expect(handler.position, const Duration(seconds: 20));
+    failAll = false;
+    streams.choices = const [];
+    await handler.skipToNext();
+    expect(handler.failure, MusicAudioHandler.noSource);
+    final silent = musicFeedbackContext(handler.current!, handler);
+    expect(silent, isNot(contains('source')));
+    expect(silent['positionSec'], 0);
     for (final song in songs) {
       saved[song.id] = MusicDownload(
         track: song,

@@ -117,6 +117,34 @@ AsfmApi _api() {
                 {'year': 2026, 'count': 158},
               ],
             },
+            ['members', '乃琳'] => {
+              'name': '乃琳',
+              'topWorks': [
+                {
+                  'id': 'a',
+                  'canonicalTitle': '有优选版本',
+                  'memberLatestPerformanceId': '11',
+                  'memberPreferredPerformanceId': '10',
+                },
+                {
+                  'id': 'b',
+                  'canonicalTitle': '只有最近版本',
+                  'memberLatestPerformanceId': '12',
+                },
+                {
+                  'id': 'c',
+                  'canonicalTitle': '同一场',
+                  'memberLatestPerformanceId': '10',
+                },
+              ],
+            },
+            ['songs', 'lookup'] => {
+              'performances': {
+                for (final id in options.uri.queryParametersAll['ids']!)
+                  id: _song(id, null),
+              },
+              'removed': const <String, Object?>{},
+            },
             ['playlists', _catalog] => {'id': _catalog, 'title': '六年经典必听'},
             _ => null,
           };
@@ -365,6 +393,14 @@ void main() {
     final queue = container.read(musicAudioHandlerProvider) as _Queue;
     await tester.tap(find.text('播放全部'));
     expect(queue.requested.map((song) => song.id), ['3', '2', '4', '1']);
+  });
+
+  testWidgets('a member\'s top works play the preferred version, or the latest '
+      'without one', (tester) async {
+    final container = await _open(tester, musicMemberPath('乃琳'));
+    final queue = container.read(musicAudioHandlerProvider) as _Queue;
+    await tester.tap(find.text('播放热门曲目'));
+    expect(queue.requested.map((song) => song.id), ['10', '12']);
   });
 
   testWidgets('session id with colon offers its replays without a timeline', (

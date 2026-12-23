@@ -94,7 +94,7 @@ class _Handler extends MusicAudioHandler {
   @override
   MusicTrack? get current => _track;
   @override
-  Duration get position => const Duration(milliseconds: 61240);
+  Duration position = const Duration(milliseconds: 61240);
   @override
   String? get sourceKey => 'netease';
   @override
@@ -210,10 +210,12 @@ void main() {
 
   testWidgets('a song asks for one problem, words for 其他, and reports the '
       'current id with how it was playing', (tester) async {
-    final (:server, api: _, handler: _) = await _open(
+    final (:server, api: _, :handler) = await _open(
       tester,
       open: (context) => showMusicFeedback(context, track: _track),
     );
+    // The song plays on while the panel is open.
+    handler.position = const Duration(seconds: 90);
     expect(find.text('电台反馈'), findsOneWidget);
     expect(find.text('夜的第七章'), findsOneWidget);
     expect(find.text('思诺、心宜 · 2026.03.04'), findsOneWidget);
