@@ -8,8 +8,7 @@ import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/app_states.dart';
-import '../../content/application/content_providers.dart';
-import '../../content/presentation/content_images.dart';
+import '../../../shared/widgets/member_tone.dart';
 import '../application/music_browse.dart';
 import '../data/asfm_api.dart';
 import 'music_browse_views.dart';
@@ -216,12 +215,11 @@ class _SessionCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final title = musicSessionTitle(session.title);
-    final avatars = ref.watch(memberAvatarsProvider);
     final meta = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
       fontFeatures: AppTheme.tabular,
     );
-    final date = session.date.toIso8601String().substring(0, 10);
+    final date = '${session.date.month}月${session.date.day}日';
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 5,
@@ -232,18 +230,10 @@ class _SessionCard extends ConsumerWidget {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
-        Wrap(
-          spacing: 4,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            for (final name in session.members)
-              ContentAvatar(name: name, image: avatars[name], size: 20),
-            Text(
-              session.members.isEmpty ? 'A-SOUL' : session.members.join('、'),
-              style: meta,
-            ),
-          ],
+        MemberNames(
+          members: session.members,
+          label: session.members.isEmpty ? 'A-SOUL' : session.members.join('、'),
+          style: meta,
         ),
         Text(
           [
@@ -254,11 +244,7 @@ class _SessionCard extends ConsumerWidget {
           ].join(' · '),
           style: meta,
         ),
-        if (title.tags.isNotEmpty)
-          Text(
-            title.tags.join(' '),
-            style: meta?.copyWith(color: theme.colorScheme.primary),
-          ),
+        if (title.tags.isNotEmpty) Text(title.tags.join(' '), style: meta),
         if (session.previewSongs.isNotEmpty)
           Text(
             session.previewSongs.take(4).map((s) => s.title).join('、'),
@@ -272,12 +258,15 @@ class _SessionCard extends ConsumerWidget {
       shape: AppShape.card,
       onTap: () => context.push(musicSessionPath(session.id)),
       child: AppCard(
+        padding: EdgeInsets.zero,
         child: LayoutBuilder(
           builder: (context, box) {
-            final narrow = box.maxWidth < 440;
+            // On a phone the picture runs to the card's edges.
+            final narrow = box.maxWidth < 480;
             final image = musicArtwork(
               context,
               width: narrow ? box.maxWidth : box.maxWidth.clamp(0, 800) * .28,
+              radius: narrow ? 0 : AppTokens.smallRadius,
               wide: true,
               members: session.members,
               cover: session.replayCover,
@@ -292,7 +281,17 @@ class _SessionCard extends ConsumerWidget {
                   MusicSessionPlayButton(session: session),
               ],
             );
-            return narrow ? Column(spacing: 12, children: [image, row]) : row;
+            return narrow
+                ? Column(
+                    children: [
+                      image,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 12, 14),
+                        child: row,
+                      ),
+                    ],
+                  )
+                : Padding(padding: const EdgeInsets.all(12), child: row);
           },
         ),
       ),

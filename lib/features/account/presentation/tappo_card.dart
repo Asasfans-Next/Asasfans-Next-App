@@ -89,7 +89,7 @@ class TappoCard extends ConsumerWidget {
             padding: const EdgeInsets.all(AppTokens.cardPadding),
             child: Row(
               children: [
-                const ToneBadge(icon: AppIcons.companion, member: '贝拉'),
+                const IconBadge(icon: AppIcons.companion),
                 const SizedBox(width: AppTokens.rowLeadingGap),
                 Expanded(
                   child: Semantics(

@@ -610,7 +610,7 @@ class AppEmpty extends StatelessWidget {
         ),
         child: Row(
           children: [
-            ToneBadge(icon: icon, member: '嘉然', size: 36),
+            IconBadge(icon: icon, size: 36),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -644,7 +644,7 @@ class AppEmpty extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ToneBadge(icon: icon, member: '嘉然', size: 52),
+            IconBadge(icon: icon, size: 52),
             const SizedBox(height: 14),
             Text(
               title,
@@ -709,7 +709,7 @@ class AppError extends StatelessWidget {
         ),
         child: Row(
           children: [
-            ToneBadge(icon: icon, size: 36),
+            IconBadge(icon: icon, size: 36),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -743,7 +743,7 @@ class AppError extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ToneBadge(icon: icon, size: 52),
+            IconBadge(icon: icon, size: 52),
             const SizedBox(height: 14),
             Text(
               message,

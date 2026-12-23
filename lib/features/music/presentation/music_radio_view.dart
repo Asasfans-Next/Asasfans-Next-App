@@ -403,12 +403,13 @@ Widget _picksCard(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  AppButton(
+                  AppButton.withIcon(
                     primary: true,
+                    icon: const Icon(AppIcons.play),
                     onPressed: tracks.any((t) => musicTrackPlayable(ref, t))
                         ? () => playMusicAll(ref, tracks)
                         : null,
-                    child: const Text('播放全部'),
+                    label: const Text('播放全部'),
                   ),
                   AppButton(
                     tonal: true,

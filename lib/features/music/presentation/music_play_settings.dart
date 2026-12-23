@@ -14,6 +14,7 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../preferences/application/preferences_controller.dart';
 import '../application/music_float_lyrics_window.dart';
 import '../domain/music_track.dart';
+import 'music_player_surfaces.dart';
 
 /// The play settings the settings page's 电台 group and the player's
 /// 播放器设置 panel share: 默认音源, 列表播完以后 and 音量均衡, one row each.
@@ -39,7 +40,11 @@ Future<void> showMusicPlayerSettings(
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (!floatingOnly) AppSection(children: musicPlaySettingRows()),
+            if (!floatingOnly) ...[
+              const AppCard(child: MusicVolumeControl()),
+              const SizedBox(height: 12),
+              AppSection(children: musicPlaySettingRows()),
+            ],
             MusicLyricSections(floatingOnly: floatingOnly),
           ],
         ),

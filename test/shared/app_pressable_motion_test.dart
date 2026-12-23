@@ -448,7 +448,7 @@ void main() {
     );
 
     testWidgets(
-      'AppCard.decorationOf keeps the hairline on every card and lifts only light lifted ones',
+      'AppCard.decorationOf outlines cards only in high contrast and lifts only light lifted ones',
       (tester) async {
         Future<ShapeDecoration> readDecoration({
           required Brightness brightness,
@@ -478,31 +478,22 @@ void main() {
           brightness: Brightness.light,
           lift: true,
         );
-        // Light cards are white with a hairline and a soft contact shadow.
-        expect(
-          (lightLifted.shape as OutlinedBorder).side,
-          isNot(BorderSide.none),
-        );
+        // Light cards are white with a soft contact shadow and no outline.
+        expect((lightLifted.shape as OutlinedBorder).side, BorderSide.none);
         expect(lightLifted.shadows, isNotEmpty);
 
         final lightFlat = await readDecoration(
           brightness: Brightness.light,
           lift: false,
         );
-        expect(
-          (lightFlat.shape as OutlinedBorder).side,
-          isNot(BorderSide.none),
-        );
+        expect((lightFlat.shape as OutlinedBorder).side, BorderSide.none);
         expect(lightFlat.shadows, isNull);
 
         final darkLifted = await readDecoration(
           brightness: Brightness.dark,
           lift: true,
         );
-        expect(
-          (darkLifted.shape as OutlinedBorder).side,
-          isNot(BorderSide.none),
-        );
+        expect((darkLifted.shape as OutlinedBorder).side, BorderSide.none);
 
         final lightHighContrast = await readDecoration(
           brightness: Brightness.light,

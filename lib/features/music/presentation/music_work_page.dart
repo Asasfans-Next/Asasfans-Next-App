@@ -39,7 +39,8 @@ final _sort = StateProvider.autoDispose.family<String, String>(
   (ref, id) => 'newest',
 );
 
-String _date(DateTime date) => date.toIso8601String().substring(0, 10);
+String _date(DateTime date) =>
+    date.toIso8601String().substring(0, 10).replaceAll('-', '.');
 String? _session(FmPerformance song) =>
     song.replayTitle == null ? null : musicSessionTitle(song.replayTitle!).name;
 bool _matches(FmPerformance song, String? member) =>
@@ -171,15 +172,12 @@ class MusicWorkPage extends ConsumerWidget {
                     '别名 ${work.aliases.join('、')}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    MusicPlayActions(
-                      tracks: tracks,
-                      playSemantics: '播放所选 $playable 个版本',
-                    ),
+                MusicPlayActions(
+                  tracks: tracks,
+                  playSemantics: '播放所选 $playable 个版本',
+                  trailing: [
                     AppButton.icon(
+                      tonal: true,
                       icon: const Icon(AppIcons.link),
                       tooltip: '复制链接',
                       onPressed: () => copyMusicLink(

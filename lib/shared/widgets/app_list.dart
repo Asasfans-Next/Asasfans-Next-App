@@ -168,7 +168,7 @@ class AppRow extends StatelessWidget {
   final Widget? leading;
 
   /// Explicit width for custom leading widgets (e.g. 68px video thumbnail).
-  /// When null: 0 if `leading == null`, 32 if `leading is ToneBadge`, else 24.
+  /// When null: 0 if `leading == null`, 32 if `leading is IconBadge`, else 24.
   final double? leadingWidth;
   final Widget title;
   final Widget? subtitle;
@@ -189,7 +189,7 @@ class AppRow extends StatelessWidget {
   double get _effectiveLeadingWidth {
     if (leading == null) return 0;
     if (leadingWidth != null) return leadingWidth!;
-    if (leading case final ToneBadge badge) return badge.size;
+    if (leading case final IconBadge badge) return badge.size;
     return 24;
   }
 

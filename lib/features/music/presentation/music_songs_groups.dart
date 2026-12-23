@@ -18,8 +18,14 @@ String _dayHeading(DateTime? date) {
   if (date == null) return '没有日期';
   final year = DateTime.now().toUtc().add(const Duration(hours: 8)).year;
   final prefix = date.year == year ? '' : '${date.year}年';
-  return '$prefix${date.month}月${date.day}日 周${'一二三四五六日'[date.weekday - 1]}';
+  return '$prefix${date.month}月${date.day}日 星期${'一二三四五六日'[date.weekday - 1]}';
 }
+
+/// Days are set in the title face, as the page titles are.
+TextStyle? _dayStyle(BuildContext context, DateTime? day) => Theme.of(context)
+    .textTheme
+    .titleMedium
+    ?.copyWith(fontFamily: day == null ? null : AppTheme.titleFamily);
 
 Widget _songGroups(
   BuildContext context,
@@ -44,6 +50,7 @@ Widget _songGroups(
       track: track,
       keyword: query.q,
       selected: track.id == currentId,
+      dated: !bySession && query.sort != 'newest' && query.sort != 'oldest',
       note: note,
       onPlay: () {
         if (track.id == currentId || item?.hasAudio == false) {
@@ -98,7 +105,10 @@ Widget _songGroups(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 8,
             children: [
-              Text(_dayHeading(day(first)), style: headingStyle),
+              Text(
+                _dayHeading(day(first)),
+                style: _dayStyle(context, day(first)),
+              ),
               musicSongGroup(rows),
             ],
           ),
@@ -177,7 +187,6 @@ Widget _sessionHeader(
     color: theme.colorScheme.onSurfaceVariant,
     fontFeatures: AppTheme.tabular,
   );
-  final compact = tracks.length <= 3;
   void open() => unawaited(context.push(musicSessionPath(id)));
   final info = Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -187,16 +196,17 @@ Widget _sessionHeader(
         onTap: open,
         child: Text(
           title.name.isEmpty ? _dayHeading(date) : title.name,
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontFeatures: AppTheme.tabular,
-          ),
+          style: title.name.isEmpty
+              ? _dayStyle(context, date)
+              : theme.textTheme.titleMedium,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
       ),
       if (title.tags.isNotEmpty || members.isNotEmpty)
-        Text(
-          [
+        MemberNames(
+          members: members,
+          label: [
             if (title.tags.isNotEmpty) title.tags.join(' '),
             if (members.isNotEmpty) members.join('、'),
           ].join(' · '),
@@ -204,7 +214,7 @@ Widget _sessionHeader(
         ),
       Text(
         [
-          if (date != null) date.toIso8601String().substring(0, 10),
+          if (title.name.isNotEmpty && date != null) _dayHeading(date),
           if (hour != null) '${hour.toString().padLeft(2, '0')}:00',
           count,
         ].join('  '),
@@ -233,9 +243,7 @@ Widget _sessionHeader(
     child: LayoutBuilder(
       builder: (context, box) {
         final wide = box.maxWidth >= AppTokens.compact;
-        final width = compact
-            ? (wide ? 144.0 : box.maxWidth * .3)
-            : (wide ? 208.0 : box.maxWidth);
+        final width = wide ? 176.0 : (box.maxWidth * .38).clamp(96.0, 160.0);
         final image = AppPressable(
           onTap: open,
           child: musicArtwork(
@@ -261,18 +269,13 @@ Widget _sessionHeader(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 8,
           children: [
-            if (compact)
-              Row(
-                spacing: 12,
-                children: [
-                  image,
-                  Expanded(child: info),
-                ],
-              )
-            else ...[
-              image,
-              info,
-            ],
+            Row(
+              spacing: 12,
+              children: [
+                image,
+                Expanded(child: info),
+              ],
+            ),
             ?button,
           ],
         );

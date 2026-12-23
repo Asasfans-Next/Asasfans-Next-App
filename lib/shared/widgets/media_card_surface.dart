@@ -31,14 +31,13 @@ class _MediaCardSurfaceState extends State<MediaCardSurface> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final shape = AppShape.card.copyWith(
-      side: BorderSide(
-        color: focused
-            ? colors.primary
-            : hover
-            ? colors.primary.withValues(alpha: .3)
-            : colors.outlineVariant.withValues(alpha: .7),
-        width: focused ? 2 : 1,
-      ),
+      side: focused
+          ? BorderSide(color: colors.primary, width: 2)
+          : MediaQuery.highContrastOf(context)
+          ? BorderSide(color: colors.outline)
+          : hover
+          ? BorderSide(color: colors.onSurface.withValues(alpha: .12))
+          : BorderSide.none,
     );
     final motion = appMotion(context, AppTokens.pressMotion);
     final shadow = AppTokens.cardShadow(colors.brightness);

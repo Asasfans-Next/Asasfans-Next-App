@@ -93,7 +93,7 @@ Widget musicHeading(
 }
 
 /// 播放全部 and 随机播放 over the playable tracks of [tracks]; both are off
-/// while none can play. [onReplay] adds 看录播.
+/// while none can play. 加入歌单 and the page's own [trailing] follow as icons.
 class MusicPlayActions extends ConsumerWidget {
   const MusicPlayActions({
     super.key,
@@ -101,7 +101,7 @@ class MusicPlayActions extends ConsumerWidget {
     this.fromReplay = false,
     this.allowAdd = true,
     this.playSemantics,
-    this.onReplay,
+    this.trailing = const [],
   });
   final List<MusicTrack> tracks;
 
@@ -111,7 +111,9 @@ class MusicPlayActions extends ConsumerWidget {
 
   /// What a screen reader says for 播放全部, such as 播放本场 12 首曲目.
   final String? playSemantics;
-  final VoidCallback? onReplay;
+
+  /// The page's own icon buttons, after 加入歌单.
+  final List<Widget> trailing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -119,43 +121,59 @@ class MusicPlayActions extends ConsumerWidget {
     void play(bool shuffle) =>
         playMusicAll(ref, tracks, shuffle: shuffle, fromReplay: fromReplay);
 
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        Semantics(
-          label: playSemantics,
-          excludeSemantics: playSemantics != null,
-          button: true,
-          child: AppButton.withIcon(
-            primary: true,
-            icon: const Icon(AppIcons.play),
-            label: const Text('播放全部'),
-            onPressed: playable ? () => play(false) : null,
-          ),
-        ),
-        AppButton.withIcon(
+    final playAll = Semantics(
+      label: playSemantics,
+      excludeSemantics: playSemantics != null,
+      button: true,
+      child: AppButton.withIcon(
+        primary: true,
+        icon: const Icon(AppIcons.play),
+        label: const Text('播放全部'),
+        onPressed: playable ? () => play(false) : null,
+      ),
+    );
+    final shuffle = playable ? () => play(true) : null;
+    final icons = [
+      if (allowAdd && tracks.isNotEmpty)
+        AppButton.icon(
           tonal: true,
-          icon: const Icon(AppIcons.shuffle),
-          label: const Text('随机播放'),
-          onPressed: playable ? () => play(true) : null,
+          tooltip: '加入歌单',
+          icon: const Icon(AppIcons.enqueue),
+          onPressed: () => addToMusicPlaylist(context, tracks.map((v) => v.id)),
         ),
-        if (allowAdd && tracks.isNotEmpty)
-          AppButton.withIcon(
-            tonal: true,
-            icon: const Icon(AppIcons.enqueue),
-            label: const Text('加入歌单'),
-            onPressed: () =>
-                addToMusicPlaylist(context, tracks.map((v) => v.id)),
-          ),
-        if (onReplay != null)
-          AppButton.withIcon(
-            tonal: true,
-            icon: const Icon(AppIcons.externalLink),
-            label: const Text('看录播'),
-            onPressed: onReplay,
-          ),
-      ],
+      ...trailing,
+    ];
+    return LayoutBuilder(
+      builder: (context, box) {
+        // One line on a phone: 随机播放 keeps its words while they fit.
+        final words =
+            108 * MediaQuery.textScalerOf(context).scale(14) / 14 * 2 +
+            12 +
+            48 * icons.length;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: playAll),
+            const SizedBox(width: 8),
+            if (box.maxWidth >= words)
+              AppButton.withIcon(
+                tonal: true,
+                icon: const Icon(AppIcons.shuffle),
+                label: const Text('随机播放'),
+                onPressed: shuffle,
+              )
+            else
+              AppButton.icon(
+                tonal: true,
+                tooltip: '随机播放',
+                icon: const Icon(AppIcons.shuffle),
+                onPressed: shuffle,
+              ),
+            const SizedBox(width: 4),
+            ...icons,
+          ],
+        );
+      },
     );
   }
 }

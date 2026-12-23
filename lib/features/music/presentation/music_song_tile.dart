@@ -20,6 +20,7 @@ import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/app_states.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/keyword_marks.dart';
+import '../../../shared/widgets/member_tone.dart';
 import '../../calendar/application/calendar_providers.dart';
 import '../../library/application/library_providers.dart';
 import '../../account/application/main_account_providers.dart';
@@ -135,7 +136,6 @@ class MusicDownloadButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final downloads = ref.watch(musicDownloadsProvider);
     final progress = downloads.progressOf(track.id);
-    final colors = Theme.of(context).colorScheme;
     if (progress != null) {
       return AppButton.icon(
         tooltip: '取消下载',
@@ -154,10 +154,7 @@ class MusicDownloadButton extends ConsumerWidget {
           : saved
           ? () => unawaited(deleteMusicDownload(context, downloads, track))
           : () => unawaited(downloadMusic(context, downloads, track)),
-      icon: Icon(
-        saved ? AppIcons.downloaded : AppIcons.download,
-        color: saved ? colors.primary : null,
-      ),
+      icon: Icon(saved ? AppIcons.downloaded : AppIcons.download),
     );
   }
 }
@@ -281,8 +278,8 @@ enum MusicSongPlace { list, session, work }
 /// the day and the length in columns of their own, then the heart and the
 /// menu button. A tap anywhere plays from it; the cover of the song that is
 /// on pauses and resumes it. A long press or a right click opens its menu.
-/// Rows sit in one card with hairlines between them: [musicSongGroup], or
-/// [musicSongDivided] in a lazy list.
+/// Rows sit in one card, told apart by their covers rather than by lines:
+/// [musicSongGroup], or [musicSongDivided] in a lazy list.
 class MusicSongTile extends ConsumerWidget {
   const MusicSongTile({
     super.key,
@@ -293,6 +290,7 @@ class MusicSongTile extends ConsumerWidget {
     this.availableWidth,
     this.place = MusicSongPlace.list,
     this.note,
+    this.dated = true,
     this.menu = const [],
   });
   final MusicTrack track;
@@ -304,6 +302,9 @@ class MusicSongTile extends ConsumerWidget {
   /// replay or the session a version was sung in.
   final String? note;
 
+  /// Whether the row says its day; a list grouped by day has said it above.
+  final bool dated;
+
   /// This page's own menu items, after the usual ones, such as 从最近播放中删除.
   final List<AppMenuEntry> menu;
 
@@ -313,10 +314,6 @@ class MusicSongTile extends ConsumerWidget {
   /// Explicit tile width when laid out inside a multi-column card (such as
   /// Today's right column) rather than spanning the full window width.
   final double? availableWidth;
-
-  /// Where a hairline between two rows starts: under the title, past the
-  /// cover.
-  static const dividerIndent = 64.0;
 
   /// From this width the day and the length stand in columns.
   static const columnsWidth = AppTokens.medium;
@@ -421,7 +418,7 @@ class MusicSongTile extends ConsumerWidget {
         (availableWidth ?? windowWidth) - (showMenu && !columns ? 48 : 0);
     // On narrow phones, narrow cards, or enlarged text, split singers and
     // date/duration onto two lines so singers are not squeezed out by the date.
-    final twoLineSubtitle = !columns && effectiveSpan < 180 * textScale + 150;
+    final twoLineSubtitle = !columns && effectiveSpan < 180 * textScale + 100;
     final columnWidthScale = textScale.clamp(1.0, 1.5);
     final dateColumnWidth = 96.0 * columnWidthScale;
     final durationColumnWidth = 48.0 * columnWidthScale;
@@ -435,7 +432,7 @@ class MusicSongTile extends ConsumerWidget {
         ? (track.singers.isEmpty ? 'A-SOUL' : track.singers)
         : track.title;
     final singers = byWork ? '' : track.singers;
-    final date = track.dateLabel;
+    final date = dated ? track.dateLabel : '';
     final record =
         ref.read(asfmApiProvider).seen(track.id) ??
         (saved ? ref.watch(musicCurrentProvider(track.id)).valueOrNull : null);
@@ -449,6 +446,7 @@ class MusicSongTile extends ConsumerWidget {
         : '';
     final tail = [
       if (!columns && date.isNotEmpty) date,
+      if (!columns && !dated && duration.isNotEmpty) duration,
       if (note case final note? when note.isNotEmpty) note,
     ].join(' · ');
     final columnStyle = theme.textTheme.bodyMedium?.copyWith(
@@ -461,10 +459,9 @@ class MusicSongTile extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (singers.isNotEmpty)
-                Text(
-                  singers,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                MemberNames(
+                  members: track.members,
+                  label: singers,
                   style: detailStyle,
                 ),
               if (saved || date.isNotEmpty || duration.isNotEmpty) ...[
@@ -482,7 +479,7 @@ class MusicSongTile extends ConsumerWidget {
                             Icon(
                               AppIcons.downloaded,
                               size: 14,
-                              color: colors.primary,
+                              color: colors.onSurfaceVariant,
                               semanticLabel: '已下载',
                             ),
                             if (date.isNotEmpty) const SizedBox(width: 3),
@@ -511,20 +508,16 @@ class MusicSongTile extends ConsumerWidget {
                 Icon(
                   AppIcons.downloaded,
                   size: 14,
-                  color: colors.primary,
+                  color: colors.onSurfaceVariant,
                   semanticLabel: '已下载',
                 ),
                 const SizedBox(width: 3),
               ],
               if (singers.isNotEmpty)
                 Flexible(
-                  child: Text(
-                    singers,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    // As wide as what is shown, with no gap before the day once
-                    // it is cut.
-                    textWidthBasis: TextWidthBasis.longestLine,
+                  child: MemberNames(
+                    members: track.members,
+                    label: singers,
                     style: detailStyle,
                   ),
                 ),
@@ -566,9 +559,7 @@ class MusicSongTile extends ConsumerWidget {
         pressScale: 0.985,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: selected
-                ? colors.primaryContainer.withValues(alpha: .55)
-                : null,
+            color: selected ? colors.onSurface.withValues(alpha: .06) : null,
             borderRadius: BorderRadius.circular(AppTokens.controlRadius),
           ),
           child: Padding(
@@ -605,12 +596,7 @@ class MusicSongTile extends ConsumerWidget {
                           ),
                           if (version.isNotEmpty) ...[
                             const SizedBox(width: 4),
-                            Text(
-                              version,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.primary,
-                              ),
-                            ),
+                            Text(version, style: theme.textTheme.labelSmall),
                           ],
                         ],
                       ),
@@ -662,8 +648,7 @@ class MusicSongTile extends ConsumerWidget {
   }
 }
 
-/// A row of a song list card, under a hairline unless it is the first;
-/// for lazy lists inside a DecoratedSliver with [AppCard.decorationOf].
+/// A row of a song list card, for lazy lists inside a DecoratedSliver with [AppCard.decorationOf].
 /// When [count] is provided, clips outer card corners at the first/last rows
 /// so swipe trays stay inside the card radius.
 Widget musicSongDivided(int index, Widget row, {int? count}) {
@@ -681,30 +666,13 @@ Widget musicSongDivided(int index, Widget row, {int? count}) {
       child: row,
     );
   }
-  return index == 0
-      ? item
-      : Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Divider(indent: MusicSongTile.dividerIndent),
-            item,
-          ],
-        );
+  return item;
 }
 
-/// Song rows in one card, a hairline between each two, as the settings and
-/// library lists are drawn.
+/// Song rows in one card.
 Widget musicSongGroup(List<Widget> rows) => AppCard(
-  padding: EdgeInsets.zero,
-  child: Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (final (index, row) in rows.indexed) ...[
-        if (index > 0) const Divider(indent: MusicSongTile.dividerIndent),
-        row,
-      ],
-    ],
-  ),
+  padding: const EdgeInsets.symmetric(vertical: 4),
+  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
 );
 
 /// A song's cover, which is also its play button: a tap plays from it, or,
@@ -994,27 +962,31 @@ class _MusicVersionsPanel extends ConsumerWidget {
           ),
         ),
         Expanded(
-          child: CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-                sliver: DecoratedSliver(
-                  decoration: AppCard.decorationOf(context, lift: false),
-                  sliver: SliverList.builder(
-                    itemCount: versions.length,
-                    itemBuilder: (context, index) => musicSongDivided(
-                      index,
-                      MusicSongTile(
-                        track: versions[index],
-                        selected: versions[index].id == current,
-                        onPlay: () =>
-                            unawaited(handler.playPerformance(versions[index])),
+          child: LayoutBuilder(
+            builder: (context, box) => CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                  sliver: DecoratedSliver(
+                    decoration: AppCard.decorationOf(context, lift: false),
+                    sliver: SliverList.builder(
+                      itemCount: versions.length,
+                      itemBuilder: (context, index) => musicSongDivided(
+                        index,
+                        MusicSongTile(
+                          track: versions[index],
+                          availableWidth: box.maxWidth - 24,
+                          selected: versions[index].id == current,
+                          onPlay: () => unawaited(
+                            handler.playPerformance(versions[index]),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],

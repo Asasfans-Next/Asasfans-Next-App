@@ -234,11 +234,7 @@ class _CollectionInfo extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
             child: Row(
               children: [
-                const ToneBadge(
-                  icon: AppIcons.collectionCover,
-                  member: '嘉然',
-                  size: 40,
-                ),
+                const IconBadge(icon: AppIcons.collectionCover, size: 40),
                 const SizedBox(width: AppTokens.rowLeadingGap),
                 Expanded(
                   child: Text(

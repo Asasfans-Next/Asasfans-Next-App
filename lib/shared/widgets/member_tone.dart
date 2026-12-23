@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/theme/app_theme.dart';
 import '../../app/theme/app_tokens.dart';
 import 'app_motion.dart';
+import 'slant.dart';
 
 /// A member's support colour as it reads on this page: the colour itself for
 /// dots and bars, a pale wash of it behind a label, and a deeper (or, on a
@@ -29,28 +30,21 @@ class MemberTone {
   final Color text;
 }
 
-/// Who appears, as a row of small dots in their colours.
+/// Who appears, as the logo's strokes in their colours, one each.
 class MemberDots extends StatelessWidget {
   const MemberDots({super.key, required this.members, this.size = 7});
   final List<String> members;
   final double size;
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: size * .45,
-      children: [
-        for (final member in members)
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: AppTheme.memberColors[member] ?? AppTheme.brand,
-              shape: BoxShape.circle,
-            ),
-            child: SizedBox.square(dimension: size),
-          ),
-      ],
-    ),
+  Widget build(BuildContext context) => SlantStrokes(
+    colors: [
+      for (final member in members)
+        AppTheme.memberColors[member] ?? AppTheme.brand,
+    ],
+    height: size * 1.6,
+    stroke: size * .6,
+    gap: size * .3,
   );
 }
 
@@ -85,6 +79,39 @@ class MemberTag extends StatelessWidget {
   }
 }
 
+/// Who appears, in one line: a stroke in each member's colour, then the names.
+class MemberNames extends StatelessWidget {
+  const MemberNames({
+    super.key,
+    required this.members,
+    required this.label,
+    this.style,
+  });
+  final List<String> members;
+  final String label;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (members.isNotEmpty) ...[
+        MemberDots(members: members, size: 6),
+        const SizedBox(width: 5),
+      ],
+      Flexible(
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textWidthBasis: TextWidthBasis.longestLine,
+          style: style,
+        ),
+      ),
+    ],
+  );
+}
+
 /// A vertical (or, with [horizontal], flat) bar split into one segment per
 /// member, in their colours; [fallback] fills it when nobody is named.
 class MemberBar extends StatelessWidget {
@@ -113,23 +140,36 @@ class MemberBar extends StatelessWidget {
             child: ColoredBox(color: AppTheme.memberColors[member] ?? fallback),
           ),
     ];
+    if (!horizontal) {
+      final height = length!;
+      return SizedBox(
+        width: widthFor(thickness, height),
+        height: height,
+        child: ClipPath(
+          clipper: SlantClipper(thickness),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: segments,
+          ),
+        ),
+      );
+    }
     return SizedBox(
-      width: horizontal ? length : thickness,
-      height: horizontal ? thickness : length,
+      width: length,
+      height: thickness,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(thickness / 2),
-        child: horizontal
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: segments,
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: segments,
-              ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: segments,
+        ),
       ),
     );
   }
+
+  /// What a vertical bar [thickness] thick and [length] tall takes across.
+  static double widthFor(double thickness, double length) =>
+      thickness + length * SlantStrokes.lean;
 }
 
 /// A round avatar with a ring in its member's colour, for posts by a member.
@@ -158,24 +198,20 @@ class MemberRing extends StatelessWidget {
   }
 }
 
-/// An icon on a small rounded square washed in a member's colour, as a
-/// place's mark in a list; with no [member], the page's raised tone.
-class ToneBadge extends StatelessWidget {
-  const ToneBadge({super.key, required this.icon, this.member, this.size = 32});
+/// A place's or a tool's mark on a quiet plate. A member's colour is hers, so
+/// it never decorates one.
+class IconBadge extends StatelessWidget {
+  const IconBadge({super.key, required this.icon, this.size = 32});
   final IconData icon;
-  final String? member;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tone = member == null
-        ? null
-        : MemberTone.of(member!, theme.brightness);
+    final colors = Theme.of(context).colorScheme;
     return ExcludeSemantics(
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: tone?.wash ?? theme.colorScheme.surfaceContainerHigh,
+          color: colors.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(size * .3),
         ),
         child: SizedBox.square(
@@ -184,7 +220,7 @@ class ToneBadge extends StatelessWidget {
           child: Icon(
             icon,
             size: (size * .56).roundToDouble(),
-            color: tone?.text ?? theme.colorScheme.onSurfaceVariant,
+            color: colors.onSurface,
           ),
         ),
       ),
@@ -206,8 +242,9 @@ class MemberQuickChip extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  /// Who the chip stands for: a dot each, and, once chosen, a wash of the
-  /// first one's colour instead of the generic pink.
+  /// Who the chip stands for: a stroke each, and, once chosen, a wash of the
+  /// first one's colour. Without anyone the chip is everyone, no filter at
+  /// all, so chosen it is only raised.
   final List<String> members;
 
   Widget _withDots(Widget label) => Row(
@@ -245,7 +282,7 @@ class MemberQuickChip extends StatelessWidget {
             decoration: ShapeDecoration(
               shape: const StadiumBorder(),
               color: selected
-                  ? tone?.wash ?? colors.primaryContainer
+                  ? tone?.wash ?? colors.surfaceBright
                   : colors.surfaceContainerHigh,
             ),
             child: Material(
@@ -271,7 +308,7 @@ class MemberQuickChip extends StatelessWidget {
                             ? FontWeight.w600
                             : FontWeight.w500,
                         color: selected
-                            ? tone?.text ?? colors.onPrimaryContainer
+                            ? tone?.text ?? colors.onSurface
                             : colors.onSurfaceVariant,
                       ),
                       child: Text(label),

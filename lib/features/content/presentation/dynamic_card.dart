@@ -40,7 +40,7 @@ String dynamicTypeLabel(DynamicType type) => switch (type) {
 String dynamicTime(DateTime value) {
   final date = value.toLocal();
   String pad(int n) => n.toString().padLeft(2, '0');
-  return '${date.year}-${pad(date.month)}-${pad(date.day)} ${pad(date.hour)}:${pad(date.minute)}';
+  return '${date.year}.${pad(date.month)}.${pad(date.day)} ${pad(date.hour)}:${pad(date.minute)}';
 }
 
 class DynamicCard extends ConsumerWidget {
@@ -65,11 +65,6 @@ class DynamicCard extends ConsumerWidget {
 
   /// Resolved at tap time, where the list actually is.
   final ReturnAnchor Function()? anchorOf;
-
-  /// A repost is a block on the card's corner; what it holds takes the corner
-  /// concentric with it.
-  static const _quoteRadius = AppTokens.cardRadius;
-  static const _quotePadding = AppTokens.cardPadding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -145,76 +140,63 @@ class DynamicCard extends ConsumerWidget {
             ),
             if (original != null) ...[
               const SizedBox(height: 12),
-              // The quoted post: an inset block with a rule on its leading
-              // edge, so a repost never reads as the member's own words.
+              // The quoted post, indented from a rule down its side, so a
+              // repost never reads as the member's own words.
               DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: theme.colorScheme.surfaceContainerLow,
-                  shape: AppShape.border(_quoteRadius),
+                decoration: BoxDecoration(
+                  border: BorderDirectional(
+                    start: BorderSide(
+                      color: theme.colorScheme.outlineVariant,
+                      width: 2,
+                    ),
+                  ),
                 ),
-                child: Stack(
-                  children: [
-                    Positioned(
-                      left: 0,
-                      top: _quoteRadius,
-                      bottom: _quoteRadius,
-                      width: 3,
-                      child: DecoratedBox(
-                        decoration: ShapeDecoration(
-                          color: theme.colorScheme.secondary,
-                          shape: AppShape.pill,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      CreatorLink(
+                        mid: original.authorMid,
+                        child: Text(
+                          '转发自 @${original.authorName.isEmpty ? '原动态' : original.authorName}',
+                          style: theme.textTheme.titleSmall,
                         ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(_quotePadding),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          CreatorLink(
-                            mid: original.authorMid,
-                            child: Text(
-                              '转发自 @${original.authorName.isEmpty ? '原动态' : original.authorName}',
-                              style: theme.textTheme.titleSmall,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            [
-                              if (original.publishedAt != null)
-                                dynamicTime(original.publishedAt!),
-                              dynamicTypeLabel(original.type),
-                            ].join(' · '),
-                            style: quiet,
-                          ),
-                          const SizedBox(height: 10),
-                          DynamicBody(
-                            text: original.text,
-                            images: original.images,
-                            media: original.media,
-                            sourceUrl: original.sourceUrl,
-                            publishedAt: original.publishedAt,
-                            onOpen: open,
-                            onMore: actions,
-                            foldId: reading
-                                ? null
-                                : ('dynamic-quote', post.identity),
-                            radius: AppShape.inner(_quoteRadius, _quotePadding),
-                          ),
-                          if (original.sourceUrl != null) ...[
-                            const SizedBox(height: 10),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: AppButton(
-                                onPressed: () => open(original.sourceUrl!),
-                                child: const Text('查看原文 ↗'),
-                              ),
-                            ),
-                          ],
-                        ],
+                      const SizedBox(height: 4),
+                      Text(
+                        [
+                          if (original.publishedAt != null)
+                            dynamicTime(original.publishedAt!),
+                          dynamicTypeLabel(original.type),
+                        ].join(' · '),
+                        style: quiet,
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 10),
+                      DynamicBody(
+                        text: original.text,
+                        images: original.images,
+                        media: original.media,
+                        sourceUrl: original.sourceUrl,
+                        publishedAt: original.publishedAt,
+                        onOpen: open,
+                        onMore: actions,
+                        foldId: reading
+                            ? null
+                            : ('dynamic-quote', post.identity),
+                      ),
+                      if (original.sourceUrl != null) ...[
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: AppButton(
+                            onPressed: () => open(original.sourceUrl!),
+                            child: const Text('查看原文 ↗'),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ],

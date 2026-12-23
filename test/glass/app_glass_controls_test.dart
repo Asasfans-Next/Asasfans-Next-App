@@ -590,33 +590,19 @@ void main() {
             reason: '$brightness solid normal over $backdrop',
           );
 
-          // 2. Primary deep-rose CTA (solid & liquid).
+          // 2. Ink-filled primary and selected controls (solid & liquid).
+          final colors = AppTheme.resolve(brightness).colorScheme;
           for (final liquid in [false, true]) {
-            final primaryBg = Color.alphaBlend(
-              AppGlassButton.primaryFill(liquid: liquid),
-              backdrop,
-            );
             expect(
-              _contrastRatio(AppGlassButton.primaryForeground, primaryBg),
+              _contrastRatio(
+                colors.onInverseSurface,
+                Color.alphaBlend(
+                  AppGlassButton.inkFill(colors, liquid: liquid),
+                  backdrop,
+                ),
+              ),
               greaterThanOrEqualTo(4.5),
-              reason: '$brightness primary (liquid=$liquid) over $backdrop',
-            );
-          }
-
-          // 3. Selected floating control (solid & liquid).
-          for (final liquid in [false, true]) {
-            final selectedBg = Color.alphaBlend(
-              AppGlassButton.selectedFill(brightness, liquid: liquid),
-              backdrop,
-            );
-            final selectedFg = AppGlassButton.selectedForeground(
-              brightness,
-              liquid: liquid,
-            );
-            expect(
-              _contrastRatio(selectedFg, selectedBg),
-              greaterThanOrEqualTo(4.5),
-              reason: '$brightness selected (liquid=$liquid) over $backdrop',
+              reason: '$brightness ink (liquid=$liquid) over $backdrop',
             );
           }
         }

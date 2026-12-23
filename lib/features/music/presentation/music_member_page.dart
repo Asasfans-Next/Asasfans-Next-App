@@ -78,7 +78,8 @@ class MusicMemberPage extends ConsumerWidget {
           ),
         ),
       );
-      String date(DateTime value) => value.toIso8601String().substring(0, 10);
+      String date(DateTime value) =>
+          value.toIso8601String().substring(0, 10).replaceAll('-', '.');
       return [
         SliverToBoxAdapter(
           child: AppCard(

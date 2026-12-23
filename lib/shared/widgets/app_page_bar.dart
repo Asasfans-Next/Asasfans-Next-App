@@ -84,6 +84,12 @@ class AppPageBar extends StatefulWidget implements PreferredSizeWidget {
   static const controlHeight = 48.0;
   static const floatingGroupHeight = 44.0;
 
+  /// What the bar takes above the list: its controls and the space around
+  /// them.
+  static const rowExtent = above + controlHeight + below;
+  static const above = 8.0;
+  static const below = 4.0;
+
   /// A root page without actions keeps no row of its own: its large title
   /// starts at the top, and the compact title appears over scrolled content.
   bool get _reservesRow =>
@@ -471,7 +477,12 @@ class _AppPageBarState extends State<AppPageBar> {
         : null;
 
     final barBody = Padding(
-      padding: EdgeInsets.fromLTRB(16, top + 8, 16, 4),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        top + AppPageBar.above,
+        16,
+        AppPageBar.below,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

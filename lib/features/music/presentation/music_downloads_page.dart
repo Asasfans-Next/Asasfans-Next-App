@@ -76,11 +76,7 @@ class MusicDownloadsPage extends ConsumerWidget {
                 child: AppCard(
                   child: Row(
                     children: [
-                      const ToneBadge(
-                        icon: AppIcons.downloaded,
-                        member: '贝拉',
-                        size: 56,
-                      ),
+                      const IconBadge(icon: AppIcons.downloaded, size: 56),
                       const SizedBox(width: 16),
                       Expanded(
                         child: Column(

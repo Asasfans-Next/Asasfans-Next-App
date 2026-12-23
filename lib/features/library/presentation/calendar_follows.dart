@@ -33,10 +33,11 @@ class CalendarFollowsPage extends ConsumerStatefulWidget {
 }
 
 class _CalendarFollowsPageState extends ConsumerState<CalendarFollowsPage> {
-  static const _starBarWidth = 4.0;
+  static const _starBarLength = 32.0;
+  static final _starBarWidth = MemberBar.widthFor(4, _starBarLength);
 
   /// Past the members' bar, where a starred entry's words start.
-  static const _starTextStart = 16 + _starBarWidth + AppTokens.rowLeadingGap;
+  static final _starTextStart = 16 + _starBarWidth + AppTokens.rowLeadingGap;
 
   bool _refreshing = false;
   final _changingMembers = <String>{};
@@ -219,8 +220,8 @@ class _CalendarFollowsPageState extends ConsumerState<CalendarFollowsPage> {
                 fallback: event.isCancelled
                     ? colors.outlineVariant
                     : calendarEventColor(event),
-                thickness: _starBarWidth,
-                length: 38,
+                thickness: 4,
+                length: _starBarLength,
               ),
               title: Text(
                 event.title.isEmpty ? '未命名安排' : event.title,

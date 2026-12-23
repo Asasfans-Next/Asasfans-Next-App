@@ -22,7 +22,8 @@ import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/app_routes.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/media_cover.dart';
-import '../../../shared/widgets/member_tone.dart';
+import '../../../shared/widgets/slant.dart';
+import '../../../shared/widgets/media_image_policy.dart';
 import '../../../shared/widgets/page_heading.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
@@ -53,24 +54,16 @@ class MinePage extends ConsumerWidget {
     ('应用内更新', 'updates', AppIcons.updates),
   ];
 
-  /// Each entry's badge takes one of the support colours in turn, so a
-  /// list of places reads as distinct marks rather than a column of grey.
-  static const tones = ['嘉然', '乃琳', '贝拉', '心宜', '思诺', 'A-SOUL'];
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hasLocalLogin = ref.watch(
       accountControllerProvider.select((account) => account.hasLocalLogin),
     );
-    List<Widget> links(
-      List<(String, String, IconData)> entries, {
-      int offset = 0,
-    }) => [
-      for (final (index, entry) in entries.indexed)
+    List<Widget> links(List<(String, String, IconData)> entries) => [
+      for (final entry in entries)
         _Link(
           label: entry.$1,
           icon: entry.$3,
-          tone: tones[(index + offset) % tones.length],
           onTap: () => context.go('/mine/${entry.$2}'),
         ),
     ];
@@ -125,14 +118,12 @@ class MinePage extends ConsumerWidget {
               _Link(
                 label: '反馈与帮助',
                 icon: AppIcons.feedback,
-                tone: '乃琳',
                 onTap: () => context.go('/mine/support'),
               ),
               // A text way into the tools, beside the floating button.
               _Link(
                 label: '工具与相关站点',
                 icon: AppIcons.tools,
-                tone: 'A-SOUL',
                 onTap: () => showToolsSheet(context),
               ),
               const _ReleaseLink(),
@@ -141,7 +132,6 @@ class MinePage extends ConsumerWidget {
               _Link(
                 label: '关于',
                 icon: AppIcons.info,
-                tone: '嘉然',
                 onTap: () => context.go('/mine/about'),
               ),
             ],
@@ -154,10 +144,18 @@ class MinePage extends ConsumerWidget {
             ),
           );
           return ListView(
-            padding: pageInsets(context, horizontal: gutter),
+            padding: pageInsets(
+              context,
+              horizontal: gutter,
+              top: -AppPageBar.rowExtent,
+            ),
             children: [
-              const RootHeading(title: '我的', fadeOutOnScroll: true),
-              const SizedBox(height: AppTokens.itemGap),
+              const RootHeading(
+                title: '我的',
+                inBar: true,
+                fadeOutOnScroll: true,
+              ),
+              const SizedBox(height: 8),
               bounded(_contentWidth, const MainAccountCard()),
               // Only while an earlier build's sign-in is still here.
               if (hasLocalLogin) ...[
@@ -186,10 +184,14 @@ class MinePage extends ConsumerWidget {
                         return _LibraryGrid(
                           entries: _library,
                           details: {
-                            if (counts != null && counts.kept > 0)
-                              'saved': '${counts.kept} 项',
-                            if (counts != null && counts.later > 0)
-                              'later': '待处理 ${counts.later}',
+                            if (counts != null) ...{
+                              'saved': counts.kept > 0
+                                  ? '${counts.kept} 项'
+                                  : '还没有收藏',
+                              'later': counts.later > 0
+                                  ? '待处理 ${counts.later}'
+                                  : '没有待看的',
+                            },
                           },
                           onOpen: (path) => context.go('/mine/$path'),
                         );
@@ -236,8 +238,9 @@ class MinePage extends ConsumerWidget {
 
 /// The library as tiles: each a place of my own, reached in one tap. The
 /// first two (收藏, 稍后看) are what people come back for, so they lead at a
-/// larger size; the rest follow as compact rows. Labels may take two lines,
-/// and large text gets fewer columns, so a name is never cut to a stub.
+/// larger size, with the latest thing kept there let into their end; the rest
+/// follow as compact rows. Labels may take two lines, and large text gets
+/// fewer columns, so a name is never cut to a stub.
 class _LibraryGrid extends StatelessWidget {
   const _LibraryGrid({
     required this.entries,
@@ -252,18 +255,8 @@ class _LibraryGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    Widget tile((String, String, IconData) entry, {required bool lead}) {
+    Widget tile((String, String, IconData) entry) {
       final (label, path, icon) = entry;
-      final tone =
-          MinePage.tones[entries.indexOf(entry) % MinePage.tones.length];
-      final text = Text(
-        label,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: lead ? theme.textTheme.titleMedium : theme.textTheme.titleSmall,
-      );
-      // The lead pair is larger, not louder: the same card, more room.
       return AppCard(
         padding: EdgeInsets.zero,
         child: AppPressable(
@@ -272,46 +265,21 @@ class _LibraryGrid extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 56),
             child: Padding(
-              padding: lead
-                  ? const EdgeInsets.fromLTRB(16, 16, 12, 16)
-                  : const EdgeInsets.fromLTRB(16, 10, 12, 10),
-              child: lead
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            ToneBadge(icon: icon, member: tone, size: 40),
-                            const Spacer(),
-                            Icon(
-                              AppIcons.disclosure,
-                              size: 20,
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        text,
-                        if (details[path] case final detail?)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              detail,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                                fontFeatures: AppTheme.tabular,
-                              ),
-                            ),
-                          ),
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        ToneBadge(icon: icon, member: tone),
-                        const SizedBox(width: AppTokens.rowLeadingGap),
-                        Expanded(child: text),
-                      ],
+              padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+              child: Row(
+                children: [
+                  Icon(icon, color: theme.colorScheme.onSurfaceVariant),
+                  const SizedBox(width: AppTokens.rowLeadingGap),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall,
                     ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -332,6 +300,10 @@ class _LibraryGrid extends StatelessWidget {
           _ => 1,
         };
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        // Beside its words, as long as they are not set large.
+        final picture = scale > 1.3
+            ? 0.0
+            : ((constraints.maxWidth - gap) / 2 * .52).clamp(0.0, 190.0);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -341,7 +313,18 @@ class _LibraryGrid extends StatelessWidget {
                 children: [
                   for (final (index, entry) in lead.indexed) ...[
                     if (index > 0) const SizedBox(width: gap),
-                    Expanded(child: tile(entry, lead: true)),
+                    Expanded(
+                      child: _LeadTile(
+                        label: entry.$1,
+                        icon: entry.$3,
+                        detail: details[entry.$2],
+                        query: entry.$2 == 'later'
+                            ? const LibraryQuery.later()
+                            : const LibraryQuery.collection('default'),
+                        pictureWidth: picture,
+                        onTap: () => onOpen(entry.$2),
+                      ),
+                    ),
                   ],
                 ],
               ),
@@ -352,12 +335,120 @@ class _LibraryGrid extends StatelessWidget {
               runSpacing: gap,
               children: [
                 for (final entry in rest)
-                  SizedBox(width: width, child: tile(entry, lead: false)),
+                  SizedBox(width: width, child: tile(entry)),
               ],
             ),
           ],
         );
       },
+    );
+  }
+}
+
+/// One of the two lead tiles: its name and how much it holds, and the latest
+/// thing in it with a picture.
+class _LeadTile extends ConsumerWidget {
+  const _LeadTile({
+    required this.label,
+    required this.icon,
+    required this.query,
+    required this.pictureWidth,
+    required this.onTap,
+    this.detail,
+  });
+  final String label;
+  final IconData icon;
+  final String? detail;
+  final LibraryQuery query;
+
+  /// None leaves the picture out.
+  final double pictureWidth;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final image = pictureWidth == 0
+        ? null
+        : ref.watch(
+            libraryRecordsProvider(query).select(
+              (state) => state.items
+                  .map((record) => record.item.images.firstOrNull)
+                  .nonNulls
+                  .firstOrNull,
+            ),
+          );
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: AppPressable(
+        radius: AppTokens.cardRadius,
+        onTap: onTap,
+        child: AppShape.clip(
+          AppTokens.cardRadius,
+          Stack(
+            children: [
+              if (image != null)
+                PositionedDirectional(
+                  top: 0,
+                  bottom: 0,
+                  end: 0,
+                  width: pictureWidth,
+                  child: ExcludeSemantics(
+                    child: ClipPath(
+                      clipper: const SlantClipper(),
+                      child: Image(
+                        image: MediaImagePolicy.preview(
+                          image,
+                          logicalWidth: pictureWidth,
+                          devicePixelRatio: MediaQuery.devicePixelRatioOf(
+                            context,
+                          ),
+                        ),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+                ),
+              Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  16,
+                  16,
+                  image == null ? 12 : pictureWidth,
+                  14,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Icon(icon),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 2),
+                    // Kept while empty, so the pair stand level.
+                    Text(
+                      detail ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontFeatures: AppTheme.tabular,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -467,7 +558,6 @@ class _ReleaseLink extends ConsumerWidget {
     return _Link(
       label: '检查更新',
       icon: AppIcons.appUpdate,
-      tone: newer == null ? null : '嘉然',
       detail: switch (check) {
         AsyncLoading() => '正在检查…',
         AsyncData(value: final release?) => '新版本 ${release.version}',
@@ -488,7 +578,6 @@ class _AnnouncementLink extends ConsumerWidget {
     return _Link(
       label: '公告',
       icon: AppIcons.announcement,
-      tone: '贝拉',
       detail: unread == 0 ? null : '$unread 条未读',
       highlight: unread > 0,
       onTap: () => context.go('/mine/announcements'),
@@ -501,7 +590,6 @@ class _Link extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.onTap,
-    this.tone,
     this.trailing = AppIcons.disclosure,
     this.detail,
     this.highlight = false,
@@ -510,24 +598,21 @@ class _Link extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onTap;
 
-  /// The member colour of the row's badge; none is a neutral badge.
-  final String? tone;
   final IconData trailing;
 
-  /// A short value before the chevron, in the accent when [highlight].
+  /// A short value before the chevron, in the accent with the icon when
+  /// [highlight].
   final String? detail;
   final bool highlight;
 
-  static const _badge = 32.0;
-
   /// Where a row's label starts, and so where the hairline above it does.
-  static const textStart = 16.0 + _badge + AppTokens.rowLeadingGap;
+  static const textStart = 16.0 + 24 + AppTokens.rowLeadingGap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AppRow(
-      leading: ToneBadge(icon: icon, member: tone, size: _badge),
+      leading: Icon(icon, color: highlight ? theme.colorScheme.primary : null),
       title: Text(label),
       value: detail == null
           ? null
@@ -630,11 +715,10 @@ class AboutPage extends ConsumerWidget {
     }
 
     List<Widget> rows(List<(String, String, IconData)> entries) => [
-      for (final (index, entry) in entries.indexed)
+      for (final entry in entries)
         _Link(
           label: entry.$1,
           icon: entry.$3,
-          tone: MinePage.tones[index % MinePage.tones.length],
           trailing: AppIcons.externalLink,
           onTap: () => open(entry.$2),
         ),
@@ -722,7 +806,6 @@ class AboutPage extends ConsumerWidget {
                     _Link(
                       label: '赞助支持',
                       icon: AppIcons.favoriteOn,
-                      tone: '嘉然',
                       detail: 'len5010.me/sponsor',
                       trailing: AppIcons.externalLink,
                       onTap: () => open('https://len5010.me/sponsor/'),

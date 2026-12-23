@@ -48,7 +48,7 @@ class MusicPlaylistsView extends ConsumerWidget {
     final entries = [
       (
         favorite == null
-            ? const ToneBadge(icon: AppIcons.favoriteOn, member: '嘉然', size: 36)
+            ? const IconBadge(icon: AppIcons.favoriteOn, size: 36)
             : MusicCover.fromTrack(favorite, size: 44),
         '我的收藏',
         kept.hasError
@@ -60,7 +60,7 @@ class MusicPlaylistsView extends ConsumerWidget {
       ),
       (
         recentId == null
-            ? const ToneBadge(icon: AppIcons.history, member: '乃琳', size: 36)
+            ? const IconBadge(icon: AppIcons.history, size: 36)
             : MusicCover(trackId: recentId, members: const [], size: 44),
         '最近播放',
         !signedIn
@@ -75,7 +75,7 @@ class MusicPlaylistsView extends ConsumerWidget {
         '/music/recent',
       ),
       (
-        const ToneBadge(icon: AppIcons.downloaded, member: '贝拉', size: 36),
+        const IconBadge(icon: AppIcons.downloaded, size: 36),
         '已下载',
         downloads.failed
             ? '读取失败'

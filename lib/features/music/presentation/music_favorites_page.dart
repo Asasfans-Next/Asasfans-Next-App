@@ -185,13 +185,9 @@ class _FavoriteSongs extends ConsumerWidget {
                   '我的收藏',
                   ['${items.length} 首'],
                 ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    MusicPlayActions(tracks: tracks),
-                    _DownloadAll(tracks: tracks),
-                  ],
+                MusicPlayActions(
+                  tracks: tracks,
+                  trailing: [_DownloadAll(tracks: tracks)],
                 ),
               ],
             ),
@@ -369,30 +365,33 @@ class _DownloadAll extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final downloads = ref.watch(musicDownloadsProvider);
     if (downloads.batch case (:final done, :final total)) {
-      return AppButton.withIcon(
+      return AppButton.icon(
         tonal: true,
+        tooltip: '取消下载 $done/$total',
         onPressed: downloads.cancelAll,
-        icon: const Icon(AppIcons.close),
-        label: Text(
-          '取消下载 $done/$total',
-          style: const TextStyle(fontFeatures: AppTheme.tabular),
+        icon: Badge(
+          label: Text(
+            '$done/$total',
+            style: const TextStyle(fontFeatures: AppTheme.tabular),
+          ),
+          child: const Icon(AppIcons.close),
         ),
       );
     }
     if (downloads.loaded &&
         tracks.isNotEmpty &&
         tracks.every((t) => downloads.of(t.id) != null)) {
-      return const AppButton.withIcon(
+      return const AppButton.icon(
         tonal: true,
+        tooltip: '已全部下载',
         onPressed: null,
         icon: Icon(AppIcons.downloaded),
-        label: Text('已全部下载'),
       );
     }
-    return AppButton.withIcon(
+    return AppButton.icon(
       tonal: true,
+      tooltip: '下载全部',
       icon: const Icon(AppIcons.download),
-      label: const Text('下载全部'),
       onPressed: tracks.isEmpty
           ? null
           : () => libraryAction(context, () async {

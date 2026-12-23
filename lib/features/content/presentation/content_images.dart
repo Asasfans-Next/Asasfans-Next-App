@@ -35,12 +35,12 @@ class ContentAvatar extends StatelessWidget {
         ? null
         : MemberTone.of(member, Theme.of(context).brightness);
     final fallback = ColoredBox(
-      color: tone?.wash ?? colors.primaryContainer,
+      color: tone?.wash ?? colors.surfaceContainerHigh,
       child: Center(
         child: Text(
           name.isEmpty ? '?' : name.characters.first,
           style: TextStyle(
-            color: tone?.text ?? colors.onPrimaryContainer,
+            color: tone?.text ?? colors.onSurfaceVariant,
             fontSize: size * .4,
             fontWeight: FontWeight.w600,
           ),

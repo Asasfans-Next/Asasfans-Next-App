@@ -31,7 +31,7 @@ import '../application/content_providers.dart';
 import '../application/fanart_feed_controller.dart';
 import '../domain/community_video_repository.dart';
 import '../domain/fanart_repository.dart';
-import 'channel_tabs.dart';
+import '../../../shared/widgets/channel_tabs.dart';
 import 'community_feed_view.dart';
 import 'content_search_control.dart';
 import 'dynamic_feed_view.dart';

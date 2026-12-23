@@ -48,6 +48,7 @@ import '../../operations/application/operations_controller.dart';
 import '../../operations/presentation/operation_widgets.dart';
 import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/media_image_policy.dart';
+import '../../../shared/widgets/member_tone.dart';
 import '../../music/application/music_browse.dart';
 import '../../music/application/music_providers.dart';
 import '../../music/data/asfm_api.dart';
@@ -1069,10 +1070,9 @@ class _MusicDay extends ConsumerWidget {
       }
     }
     final years = anniversaries.keys.toList()..sort((a, b) => b.compareTo(a));
-    // An older year names the year in place of the weekday.
-    final day = date.year != today.year
-        ? '${date.year}年${date.month}月${date.day}日'
-        : '${date.month}月${date.day}日 星期${'一二三四五六日'[date.weekday - 1]}';
+    final day =
+        '${date.year == today.year ? '' : '${date.year}年'}'
+        '${date.month}月${date.day}日';
     return AppCard(
       padding: EdgeInsets.zero,
       child: AppShape.clip(
@@ -1092,7 +1092,7 @@ class _MusicDay extends ConsumerWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // The day itself, then its first songs under a rule.
+                // The day itself, then its first songs.
                 AppPressable(
                   onTap: () => context.push(musicSessionPath(session.id)),
                   child: Row(
@@ -1108,20 +1108,29 @@ class _MusicDay extends ConsumerWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                day,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: AppTheme.tabular,
-                                ),
+                              Wrap(
+                                spacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    day,
+                                    style: theme.textTheme.titleLarge?.copyWith(
+                                      fontFamily: AppTheme.titleFamily,
+                                    ),
+                                  ),
+                                  Text(
+                                    '周${'一二三四五六日'[date.weekday - 1]}',
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${session.members.join('、')} · ${tracks.length} 首',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
+                              const SizedBox(height: 4),
+                              MemberNames(
+                                members: session.members,
+                                label:
+                                    '${session.members.join('、')} · ${tracks.length} 首',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                   fontFeatures: AppTheme.tabular,
@@ -1158,8 +1167,6 @@ class _MusicDay extends ConsumerWidget {
                     ],
                   ),
                 ),
-                const Divider(height: 1, indent: 16),
-                const SizedBox(height: 6),
                 Padding(
                   padding: EdgeInsets.only(
                     bottom: anniversaries.isEmpty ? 6 : 0,
@@ -1173,6 +1180,8 @@ class _MusicDay extends ConsumerWidget {
                             track: track,
                             selected: track.id == currentId,
                             onPlay: () => play(index),
+                            // The card's head has said which day.
+                            dated: false,
                             availableWidth: constraints.maxWidth / columns,
                           ),
                         ),
@@ -1251,8 +1260,15 @@ class _ClipsSection extends ConsumerWidget {
                         LayoutBuilder(
                           builder: (context, constraints) {
                             // Covers first: two across on a phone, one row
-                            // of four once each keeps a readable title.
-                            final columns = constraints.maxWidth >= 700 ? 4 : 2;
+                            // of four once each keeps a readable title, and
+                            // one across where large text would squeeze out
+                            // who made it.
+                            final columns = constraints.maxWidth >= 700
+                                ? 4
+                                : MediaQuery.textScalerOf(context).scale(1) >
+                                      1.5
+                                ? 1
+                                : 2;
                             final gap = SliverContentMasonry.spacingFor(
                               constraints.maxWidth,
                             );

@@ -263,12 +263,7 @@ class _MusicSessionPageState extends ConsumerState<MusicSessionPage> {
           ),
         ),
         if (title.tags.isNotEmpty)
-          Text(
-            title.tags.join(' '),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.primary,
-            ),
-          ),
+          Text(title.tags.join(' '), style: theme.textTheme.bodySmall),
         MusicPlayActions(
           tracks: tracks,
           fromReplay: true,
@@ -277,29 +272,37 @@ class _MusicSessionPageState extends ConsumerState<MusicSessionPage> {
       ],
     );
     return AppCard(
+      padding: EdgeInsets.zero,
       child: LayoutBuilder(
         builder: (context, box) {
+          // On a phone the picture runs to the card's edges.
           final wide = box.maxWidth >= AppTokens.medium;
           final image = musicArtwork(
             context,
             width: wide ? box.maxWidth.clamp(0, 960) / 3 : box.maxWidth,
             wide: true,
+            radius: wide ? AppTokens.smallRadius : 0,
             members: session.members,
             cover: session.replayCover,
             frame: session.frame,
           );
           return wide
-              ? Row(
-                  spacing: 16,
-                  children: [
-                    image,
-                    Expanded(child: info),
-                  ],
+              ? Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    spacing: 16,
+                    children: [
+                      image,
+                      Expanded(child: info),
+                    ],
+                  ),
                 )
               : Column(
-                  spacing: 12,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [image, info],
+                  children: [
+                    image,
+                    Padding(padding: const EdgeInsets.all(16), child: info),
+                  ],
                 );
         },
       ),

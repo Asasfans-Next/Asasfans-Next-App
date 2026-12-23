@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../../app/theme/app_theme.dart';
 import '../theme/app_icons.dart';
 import 'app_controls.dart';
+import 'app_page_bar.dart';
+import 'channel_tabs.dart';
 import 'glass/app_glass_scope.dart';
 
 /// A root page's own title, part of its content: it scrolls away with the
@@ -16,6 +18,7 @@ class RootHeading extends StatelessWidget {
     this.subtitle,
     this.actions = const [],
     this.fadeOutOnScroll = false,
+    this.inBar = false,
   });
 
   final String title;
@@ -25,6 +28,10 @@ class RootHeading extends StatelessWidget {
   final Object? subtitle;
   final List<Widget> actions;
   final bool fadeOutOnScroll;
+
+  /// Beside the page bar's buttons, on their row: the list starts that much
+  /// higher (`pageInsets(top: -AppPageBar.rowExtent)`).
+  final bool inBar;
 
   static const double _defaultScrollFadeThreshold = 36.0;
 
@@ -83,7 +90,15 @@ class RootHeading extends StatelessWidget {
       ],
     );
     final Widget content;
-    if (subtitle != null) {
+    if (inBar) {
+      content = Padding(
+        padding: const EdgeInsets.only(
+          top: AppPageBar.above,
+          bottom: AppPageBar.below,
+        ),
+        child: Semantics(header: true, child: RootTitle(title)),
+      );
+    } else if (subtitle != null) {
       content = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -201,7 +216,7 @@ class SectionHeading extends StatelessWidget {
     final theme = Theme.of(context);
     final link = theme.textTheme.labelLarge?.copyWith(
       fontSize: 14,
-      color: theme.colorScheme.primary,
+      color: theme.colorScheme.onSurfaceVariant,
     );
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 44),
@@ -236,7 +251,10 @@ class SectionHeading extends StatelessWidget {
             AppButton.icon(
               tooltip: action,
               onPressed: onAction,
-              icon: Icon(AppIcons.disclosure, color: theme.colorScheme.primary),
+              icon: Icon(
+                AppIcons.disclosure,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             )
           else if (action != null && onAction != null)
             // The words end where the section does; the pill's own padding
@@ -252,7 +270,7 @@ class SectionHeading extends StatelessWidget {
                     Icon(
                       AppIcons.disclosure,
                       size: 18,
-                      color: theme.colorScheme.primary,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ],
                 ),

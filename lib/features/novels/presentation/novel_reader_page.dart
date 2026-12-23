@@ -37,11 +37,10 @@ String formatNovelCharCount(int count) {
 }
 
 /// Archive times are Shanghai wall-clock values; show the calendar date.
-String formatNovelDate(DateTime value, {bool includeTime = false}) =>
-    '${value.year.toString().padLeft(4, '0')}-'
-    '${value.month.toString().padLeft(2, '0')}-'
-    '${value.day.toString().padLeft(2, '0')}'
-    '${includeTime ? ' ${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}' : ''}';
+String formatNovelDate(DateTime value) =>
+    '${value.year.toString().padLeft(4, '0')}.'
+    '${value.month.toString().padLeft(2, '0')}.'
+    '${value.day.toString().padLeft(2, '0')}';
 
 Future<void> openNovelSource(
   BuildContext context,

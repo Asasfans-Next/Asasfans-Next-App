@@ -71,7 +71,7 @@ abstract final class CalendarAgenda {
     day,
     allDay: true,
   ).subtract(Duration(days: day.weekday - 1));
-  static String date(DateTime day) => '${day.month} 月 ${day.day} 日';
+  static String date(DateTime day) => '${day.month}月${day.day}日';
   static String time(DateTime instant) {
     final time = instant.toLocal();
     return '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
@@ -84,9 +84,9 @@ abstract final class CalendarAgenda {
         event.end.subtract(const Duration(days: 1)),
         allDay: true,
       );
-      return '${start.year} 年 ${date(start)}${last == start ? '' : ' — ${last.year == start.year ? '' : '${last.year} 年 '}${date(last)}'} · 全天';
+      return '${start.year}年${date(start)}${last == start ? '' : ' — ${last.year == start.year ? '' : '${last.year}年'}${date(last)}'} · 全天';
     }
     final end = CalendarTime.dayOf(event.end);
-    return '${start.year} 年 ${date(start)} ${time(event.start)} — ${end == start ? '' : '${end.year == start.year ? '' : '${end.year} 年 '}${date(end)} '}${time(event.end)}';
+    return '${start.year}年${date(start)} ${time(event.start)} — ${end == start ? '' : '${end.year == start.year ? '' : '${end.year}年'}${date(end)} '}${time(event.end)}';
   }
 }

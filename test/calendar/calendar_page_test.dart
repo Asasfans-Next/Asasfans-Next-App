@@ -165,7 +165,7 @@ void main() {
     await tester.pumpWidget(_app(_StubRepository(), month: september));
     await tester.pumpAndSettle();
 
-    expect(find.text('2026 年 9 月'), findsOneWidget);
+    expect(find.text('2026年9月'), findsOneWidget);
     expect(find.text('30'), findsOneWidget);
   });
 
@@ -232,7 +232,7 @@ void main() {
     await tester.pump();
     expect(
       copied,
-      '嘉然杂谈\n2026 年 9 月 21 日 20:00 — 22:00\nhttps://live.bilibili.com/22637261',
+      '嘉然杂谈\n2026年9月21日 20:00 — 22:00\nhttps://live.bilibili.com/22637261',
     );
     expect(find.byTooltip('已复制'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
@@ -512,10 +512,10 @@ void main() {
     await tester.tap(find.byTooltip('下个月'));
     await tester.pumpAndSettle();
 
-    expect(find.text('2026 年 10 月'), findsOneWidget);
-    expect(find.textContaining('10 月'), findsWidgets);
+    expect(find.text('2026年10月'), findsOneWidget);
+    expect(find.textContaining('10月'), findsWidgets);
     // The heading has no subtitle; changing the month leaves no old date.
-    expect(find.textContaining('9 月'), findsNothing);
+    expect(find.textContaining('9月'), findsNothing);
   });
 
   testWidgets('manual refresh actually forces source revalidation', (

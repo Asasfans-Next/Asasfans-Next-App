@@ -16,6 +16,7 @@ import '../../../shared/widgets/media_card_surface.dart';
 import '../../../shared/widgets/media_image_policy.dart';
 import '../../../shared/widgets/query_summary.dart';
 import '../../../shared/widgets/sliver_content_masonry.dart';
+import '../../../shared/widgets/member_tone.dart';
 import '../../content/application/fanart_feed_controller.dart' show FeedStatus;
 import '../../content/presentation/content_images.dart';
 import '../../content/presentation/content_search_control.dart';
@@ -436,137 +437,61 @@ class _NovelCard extends ConsumerWidget {
       height: 1.6,
       color: colors.onSurface.withValues(alpha: .8),
     );
-    // Four lines of the excerpt, at the reader's text size.
-    final box =
-        MediaQuery.textScalerOf(context).scale(excerpt?.fontSize ?? 14) *
-            1.6 *
-            4 +
-        24;
+    final names = [for (final character in item.characters) character.wire];
     return MediaCardSurface(
       onTap: () => openNovel(context, item),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppTokens.cardPadding,
-              AppTokens.cardPadding,
-              AppTokens.cardPadding,
-              10,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    ContentAvatar(
-                      name: item.authorName,
-                      size: MediaQuery.textScalerOf(context).scale(32),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            author,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          Text(
-                            item.createdAt == null
-                                ? '豆瓣同人'
-                                : formatNovelDate(
-                                    item.createdAt!,
-                                    includeTime: true,
-                                  ),
-                            style: muted,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                if (item.characters.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  NovelCharacterTags(characters: item.characters),
-                ],
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppTokens.cardPadding,
-            ),
-            child: AppShape.clip(
-              AppShape.inner(AppTokens.cardRadius, AppTokens.cardPadding),
-              ColoredBox(
-                color: colors.surfaceContainerHighest.withValues(alpha: .6),
-                child: SizedBox(
-                  height: box,
-                  child: item.isR18
-                      ? const _HiddenText()
-                      : Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (item.images.isNotEmpty)
-                              _Thumbnails(images: item.images.take(2)),
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Text(
-                                  item.excerpt.isEmpty
-                                      ? '暂无预览文本'
-                                      : item.excerpt.trim(),
-                                  maxLines: 4,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: excerpt,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppTokens.cardPadding,
-              12,
-              AppTokens.cardPadding,
-              4,
-            ),
-            child: Text(
+      child: Padding(
+        padding: const EdgeInsets.all(AppTokens.cardPadding),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
               item.title.isEmpty ? '无题' : item.title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                height: 1.35,
+              style: theme.textTheme.titleMedium?.copyWith(height: 1.35),
+            ),
+            const SizedBox(height: 4),
+            MemberNames(
+              members: [for (final name in names) ...AppTheme.membersIn(name)],
+              label: [
+                if (names.isNotEmpty) names.join('、'),
+                author,
+              ].join(' · '),
+              style: muted,
+            ),
+            const SizedBox(height: 10),
+            if (item.isR18)
+              const SizedBox(height: 88, child: _HiddenText())
+            else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      item.excerpt.isEmpty ? '暂无预览文本' : item.excerpt.trim(),
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: excerpt,
+                    ),
+                  ),
+                  if (item.images.firstOrNull case final image?) ...[
+                    const SizedBox(width: 12),
+                    _Thumbnail(image: image),
+                  ],
+                ],
               ),
-            ),
-          ),
-          const Divider(
-            height: 13,
-            indent: AppTokens.cardPadding,
-            endIndent: AppTokens.cardPadding,
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppTokens.cardPadding,
-              0,
-              AppTokens.cardPadding - 8,
-              8,
-            ),
-            child: Row(
+            const SizedBox(height: 10),
+            Row(
               children: [
                 Expanded(
                   child: Text(
-                    formatNovelCharCount(item.charCount),
+                    [
+                      item.createdAt == null
+                          ? '豆瓣同人'
+                          : formatNovelDate(item.createdAt!),
+                      formatNovelCharCount(item.charCount),
+                    ].join(' · '),
                     style: muted,
                   ),
                 ),
@@ -576,62 +501,46 @@ class _NovelCard extends ConsumerWidget {
                   AppButton(
                     onPressed: () =>
                         openNovelSource(context, ref, item.sourceUrl!),
-                    child: Text(
-                      '查看原帖 ↗',
-                      style: muted?.copyWith(color: colors.primary),
-                    ),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                    child: Text(
-                      item.isR18 ? '作品信息 →' : '阅读全文 →',
-                      style: muted?.copyWith(color: colors.primary),
-                    ),
+                    child: const Text('查看原帖 ↗'),
                   ),
               ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Up to two pictures from the post, stacked down the box's leading edge.
-/// Decorative: the card opens the novel, whose page shows them in full.
-class _Thumbnails extends StatelessWidget {
-  const _Thumbnails({required this.images});
-  final Iterable<Uri> images;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return ExcludeSemantics(
-      child: SizedBox(
-        width: 88,
-        child: Column(
-          spacing: 1,
-          children: [
-            for (final uri in images)
-              Expanded(
-                child: Image(
-                  image: MediaImagePolicy.preview(
-                    uri,
-                    logicalWidth: 88,
-                    devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-                  ),
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) =>
-                      ColoredBox(color: colors.surfaceContainerHigh),
-                ),
-              ),
           ],
         ),
       ),
     );
   }
+}
+
+/// The post's first picture, beside its words. Decorative: the card opens the
+/// novel, whose page shows every picture in full.
+class _Thumbnail extends StatelessWidget {
+  const _Thumbnail({required this.image});
+  final Uri image;
+  static const _size = 80.0;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: AppShape.clip(
+      AppTokens.smallRadius,
+      Image(
+        image: MediaImagePolicy.preview(
+          image,
+          logicalWidth: _size,
+          devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+        ),
+        width: _size,
+        height: _size,
+        fit: BoxFit.cover,
+        errorBuilder: (context, _, _) => SizedBox.square(
+          dimension: _size,
+          child: ColoredBox(
+            color: Theme.of(context).colorScheme.surfaceContainerHigh,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Where an R18 work's excerpt would be: the archive never serves its text,
@@ -647,7 +556,7 @@ class _HiddenText extends StatelessWidget {
     return Stack(
       children: [
         Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             crossAxisAlignment: CrossAxisAlignment.start,

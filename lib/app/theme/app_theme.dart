@@ -28,9 +28,12 @@ abstract final class AppTheme {
   /// platform font.
   static const titleFamily = 'AsasfansTitle';
 
-  /// Every character a root title can show: the root names in use and
-  /// Today's date title ("12月14日 星期日").
-  static const titleGlyphs = '0123456789月日星期一二三四五六电台历我的';
+  /// Every character a root title can show: the root names in use, the
+  /// channels and radio sections that stand as titles, and dates
+  /// ("12月14日 星期日", "2025年9月22日 周一").
+  static const titleGlyphs =
+      '0123456789月日星期一二三四五六电台历我的'
+      '曲库场次作品歌单回顾创视频动态小说周年';
 
   /// Member colours, keyed by the calendar's member names.
   static const memberColors = <String, Color>{
@@ -142,8 +145,8 @@ abstract final class AppTheme {
               : (dark ? AppTokens.dividerDark : AppTokens.dividerLight),
           surfaceTint: Colors.transparent,
           inverseSurface: dark
-              ? const Color(0xFFEDEAF0)
-              : const Color(0xFF2A2730),
+              ? const Color(0xFFF2F0F5)
+              : const Color(0xFF1F1C26),
           onInverseSurface: dark ? AppTokens.textLight : AppTokens.textDark,
         );
     final base = ThemeData(useMaterial3: true, colorScheme: colors);
@@ -249,11 +252,7 @@ abstract final class AppTheme {
         : BorderSide.none;
     final cardShape = AppShape.border(
       AppTokens.cardRadius,
-      side: BorderSide(
-        color: highContrast
-            ? colors.outline
-            : colors.outlineVariant.withValues(alpha: .7),
-      ),
+      side: contrastBorder,
     );
     final menuShape = AppShape.border(AppTokens.controlRadius);
     return base.copyWith(
@@ -335,20 +334,20 @@ abstract final class AppTheme {
         ),
       ),
       chipTheme: base.chipTheme.copyWith(
-        // Chips follow AppButton: grey while off, pink tint once chosen.
+        // Chips follow AppButton: grey while off, ink once chosen.
         backgroundColor: control,
-        selectedColor: colors.primaryContainer,
-        checkmarkColor: colors.onPrimaryContainer,
+        selectedColor: colors.inverseSurface,
+        checkmarkColor: colors.onInverseSurface,
         secondaryLabelStyle: text.labelLarge?.copyWith(
-          color: colors.onPrimaryContainer,
+          color: colors.onInverseSurface,
         ),
         side: contrastBorder,
         shape: AppShape.pill,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: colors.primary,
-          foregroundColor: colors.onPrimary,
+          backgroundColor: colors.inverseSurface,
+          foregroundColor: colors.onInverseSurface,
           shape: AppShape.pill,
         ),
       ),

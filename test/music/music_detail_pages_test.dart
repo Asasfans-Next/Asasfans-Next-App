@@ -390,10 +390,10 @@ void main() {
     for (final section in MusicSection.values) {
       router.go(musicSectionPath(section));
       await tester.pumpAndSettle();
-      expect(find.text('反馈'), findsOneWidget, reason: section.label);
+      expect(find.byTooltip('反馈'), findsOneWidget, reason: section.label);
     }
     // Nothing in the player: it opens on 缺少版本.
-    await tester.tap(find.text('反馈'));
+    await tester.tap(find.byTooltip('反馈'));
     await tester.pumpAndSettle();
     expect(find.text('BV 号或 B 站链接'), findsOneWidget);
     await tester.tap(find.byTooltip('关闭'));

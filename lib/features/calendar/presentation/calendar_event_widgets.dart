@@ -20,6 +20,7 @@ import '../../../shared/widgets/app_panel.dart';
 import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/keyword_marks.dart';
 import '../../../shared/widgets/member_tone.dart';
+import '../../../shared/widgets/slant.dart';
 import '../application/calendar_follow_selection.dart';
 import '../application/calendar_reminders.dart';
 import '../domain/calendar_agenda.dart';
@@ -117,9 +118,8 @@ String? calendarEventTiming(CalendarEvent event, DateTime now) {
 }
 
 /// One agenda line: time, who (a bar in their colours), what, and its kind
-/// in words. [highlight] lifts the line onto a wash of its member's colour
-/// with how soon it starts, for the next thing on a day; given [now], a
-/// line that is over steps back.
+/// in words. [highlight] says how soon the line starts, for the next thing on
+/// a day; given [now], a line that is over steps back.
 class CalendarAgendaRow extends ConsumerWidget {
   const CalendarAgendaRow({
     required this.event,
@@ -146,8 +146,10 @@ class CalendarAgendaRow extends ConsumerWidget {
   final bool highlight;
 
   static const _inset = 10.0;
-  static const _barWidth = 4.0;
-  static const _barGap = 12.0;
+  static const _barThickness = 4.0;
+  static const _barLength = 32.0;
+  static final _barWidth = MemberBar.widthFor(_barThickness, _barLength);
+  static const _barGap = 8.0;
 
   /// The time column: as wide as its widest words at this text size, so the
   /// rows of a list line up and a time never breaks across lines when the
@@ -250,8 +252,8 @@ class CalendarAgendaRow extends ConsumerWidget {
       fallback: muted || over
           ? colors.outlineVariant
           : calendarEventColor(event),
-      thickness: _barWidth,
-      length: 38,
+      thickness: _barThickness,
+      length: _barLength,
     );
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -347,26 +349,19 @@ class CalendarAgendaRow extends ConsumerWidget {
           onTap: () => showCalendarEvent(context, event),
           radius: AppTokens.controlRadius,
           pressScale: 0.985,
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: lifted ? tone.wash : null,
-              // Inside a card's padding, so the corners follow the card's.
-              shape: AppShape.control,
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 56),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: _inset,
-                  vertical: lifted ? 10 : 7,
-                ),
-                child: LayoutBuilder(
-                  builder: (context, constraints) => Row(
-                    children: [
-                      Expanded(child: line(constraints.maxWidth + _inset * 2)),
-                      CalendarFollowButton(event: event, iconOnly: true),
-                    ],
-                  ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: _inset,
+                vertical: 7,
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) => Row(
+                  children: [
+                    Expanded(child: line(constraints.maxWidth + _inset * 2)),
+                    CalendarFollowButton(event: event, iconOnly: true),
+                  ],
                 ),
               ),
             ),
@@ -465,7 +460,7 @@ class CalendarDayCell extends ConsumerWidget {
       fontWeight: isSelected || isToday ? FontWeight.w700 : FontWeight.w500,
       fontFeatures: AppTheme.tabular,
       color: isSelected
-          ? colors.onPrimaryContainer
+          ? colors.onInverseSurface
           : isToday
           ? colors.primary
           : colors.onSurface,
@@ -508,7 +503,7 @@ class CalendarDayCell extends ConsumerWidget {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: isSelected
-                            ? colors.primaryContainer
+                            ? colors.inverseSurface
                             : Colors.transparent,
                         border: Border.all(
                           color: isToday
@@ -539,23 +534,21 @@ class CalendarDayCell extends ConsumerWidget {
             ),
             const SizedBox(height: 4),
             SizedBox(
-              height: 5,
+              height: 7,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // One dot per event in its member's colour.
-                  for (final event in events.take(3))
-                    Container(
-                      width: 5,
-                      height: 5,
-                      margin: const EdgeInsets.symmetric(horizontal: 1),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: event.isCancelled || event.hasEnded(now)
+                  // One stroke per event in its member's colour.
+                  SlantStrokes(
+                    colors: [
+                      for (final event in events.take(3))
+                        event.isCancelled || event.hasEnded(now)
                             ? colors.outlineVariant
                             : calendarEventColor(event),
-                      ),
-                    ),
+                    ],
+                    height: 7,
+                    stroke: 4,
+                  ),
                 ],
               ),
             ),

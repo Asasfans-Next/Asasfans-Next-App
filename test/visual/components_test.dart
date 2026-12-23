@@ -1,7 +1,7 @@
 import 'package:asasfans_next/app/theme/app_theme.dart';
 import 'package:asasfans_next/features/calendar/domain/calendar_event.dart';
 import 'package:asasfans_next/features/calendar/presentation/calendar_event_widgets.dart';
-import 'package:asasfans_next/features/content/presentation/channel_tabs.dart';
+import 'package:asasfans_next/shared/widgets/channel_tabs.dart';
 import 'package:asasfans_next/features/content/presentation/fanart_card.dart';
 import 'package:asasfans_next/features/content/presentation/video_card.dart';
 import 'package:asasfans_next/shared/widgets/app_controls.dart';

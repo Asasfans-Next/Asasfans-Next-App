@@ -216,13 +216,13 @@ class _AppGlassNavigationState extends State<AppGlassNavigation> {
                             style: TextButton.styleFrom(
                               padding: EdgeInsets.zero,
                               shape: const StadiumBorder(),
-                              // The pink tint every selected choice
-                              // uses, as the liquid bar's indicator.
+                              // Where one is: the accent's words on a
+                              // neutral plate, as the liquid bar's.
                               backgroundColor: widget.selected == i
-                                  ? colors.primaryContainer
+                                  ? colors.onSurface.withValues(alpha: .08)
                                   : null,
                               foregroundColor: widget.selected == i
-                                  ? colors.onPrimaryContainer
+                                  ? colors.primary
                                   : AppGlassSurface.foregroundColor(
                                       colors.brightness,
                                     ),
@@ -313,7 +313,7 @@ class _AppGlassNavigationState extends State<AppGlassNavigation> {
           backgroundQuality: AppGlassStyle.qualityOf(context),
           selectedIconColor: colors.primary,
           unselectedIconColor: colors.onSurfaceVariant,
-          indicatorColor: AppTheme.brand.withValues(alpha: .24),
+          indicatorColor: colors.onSurface.withValues(alpha: .10),
           maskingQuality: MaskingQuality.high,
         ),
       );
@@ -412,7 +412,7 @@ class AppSidebar extends StatelessWidget {
 
   static Color paneColor(Brightness brightness) => brightness == Brightness.dark
       ? const Color(0xFF151518)
-      : const Color(0xFFF1EEF0);
+      : const Color(0xFFEEEDF2);
 
   Uri get _location => Uri.parse(
     location ??
@@ -492,7 +492,7 @@ class AppSidebar extends StatelessWidget {
         theme.platform == TargetPlatform.macOS ||
         theme.platform == TargetPlatform.iOS;
     final showKeycap = MediaQuery.textScalerOf(context).scale(1) <= 1.25;
-    final fieldFill = dark ? const Color(0xFF202025) : const Color(0xFFE5DFE3);
+    final fieldFill = dark ? const Color(0xFF202025) : const Color(0xFFE2E0E8);
     final keycapFill = dark
         ? const Color(0xFF2C2C33)
         : Colors.white.withValues(alpha: .72);

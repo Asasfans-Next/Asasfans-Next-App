@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/app_tokens.dart';
 import '../app_motion.dart';
 import 'app_glass_scope.dart';
@@ -138,34 +137,17 @@ class AppGlassButton extends StatelessWidget {
   final Widget? leading;
   final String? tooltip;
 
-  /// Accent-tinted primary floating CTA (at most one per screen).
+  /// Ink-filled primary floating CTA (at most one per screen).
   final bool primary;
   final bool selected;
   final bool iconOnly;
   final double size;
 
-  /// White on the solid accent has about 6.4:1 contrast, or about 5.4:1
-  /// with the glass fill at .86 opacity over white.
-  static const Color primaryForeground = Colors.white;
-
-  static Color primaryFill({required bool liquid}) =>
-      liquid ? AppTheme.accent.withValues(alpha: .86) : AppTheme.accent;
-
-  static Color selectedFill(Brightness brightness, {required bool liquid}) {
-    final base = brightness == Brightness.dark
-        ? AppTokens.selectedDark
-        : AppTokens.selectedLight;
-    return liquid ? base.withValues(alpha: .84) : base;
-  }
-
-  static Color selectedForeground(
-    Brightness brightness, {
-    required bool liquid,
-  }) => brightness == Brightness.dark
-      ? AppTheme.onSelectedDark
-      // The darkest accent keeps contrast at or above 4.5:1 on light
-      // glass at .84 opacity over dark backdrops.
-      : (liquid ? AppTheme.onAccentDark : AppTheme.onSelectedLight);
+  /// What a primary or selected button is filled with: ink, and on glass
+  /// ink at .88, which keeps its words at or above 4.5:1 over any backdrop.
+  static Color inkFill(ColorScheme colors, {required bool liquid}) => liquid
+      ? colors.inverseSurface.withValues(alpha: .88)
+      : colors.inverseSurface;
 
   @override
   Widget build(BuildContext context) => _AppGlassButtonBody(
@@ -327,13 +309,8 @@ class _AppGlassButtonBodyState extends State<_AppGlassButtonBody> {
     final insideGroup = groupScope != null;
 
     final Color foreground;
-    if (widget.primary) {
-      foreground = AppGlassButton.primaryForeground;
-    } else if (widget.selected) {
-      foreground = AppGlassButton.selectedForeground(
-        brightness,
-        liquid: liquid,
-      );
+    if (widget.primary || widget.selected) {
+      foreground = colors.onInverseSurface;
     } else {
       foreground = AppGlassSurface.foregroundColor(brightness);
     }
@@ -341,7 +318,9 @@ class _AppGlassButtonBodyState extends State<_AppGlassButtonBody> {
     final OutlinedBorder outlineShape = widget.iconOnly
         ? AppShape.circle
         : AppShape.pill;
-    final Color focusRingColor = widget.primary ? Colors.white : colors.primary;
+    final Color focusRingColor = widget.primary || widget.selected
+        ? colors.onInverseSurface
+        : colors.primary;
 
     final innerContent = _buildInnerContent(
       context,
@@ -361,10 +340,8 @@ class _AppGlassButtonBodyState extends State<_AppGlassButtonBody> {
       final slotHeight = widget.iconOnly
           ? slotBase
           : math.max(slotBase, scaledLabelHeight);
-      final Color? slotFill = widget.primary
-          ? AppGlassButton.primaryFill(liquid: liquid)
-          : widget.selected
-          ? AppGlassButton.selectedFill(brightness, liquid: liquid)
+      final Color? slotFill = widget.primary || widget.selected
+          ? AppGlassButton.inkFill(colors, liquid: liquid)
           : null;
       final BorderSide slotBorder = highContrast && slotFill != null
           ? BorderSide(color: colors.outline, width: 1.5)
@@ -398,34 +375,18 @@ class _AppGlassButtonBodyState extends State<_AppGlassButtonBody> {
       final LiquidGlassSettings? glassSettings;
       final Color? solidColor;
       final Color? solidBorderColor;
-      if (widget.primary) {
-        final fill = AppGlassButton.primaryFill(liquid: true);
+      if (widget.primary || widget.selected) {
+        final fill = AppGlassButton.inkFill(colors, liquid: true);
         glassSettings = AppGlassStyle.tintedSettings(
           brightness,
           enabled ? fill : fill.withValues(alpha: .50),
         );
         solidColor = enabled
-            ? AppTheme.accent
-            : AppTheme.accent.withValues(alpha: .48);
+            ? colors.inverseSurface
+            : colors.inverseSurface.withValues(alpha: .48);
         solidBorderColor = highContrast
-            ? colors.onSurface
-            : (brightness == Brightness.dark
-                  ? AppTheme.brand
-                  : AppTheme.onSelectedLight);
-      } else if (widget.selected) {
-        final fill = AppGlassButton.selectedFill(brightness, liquid: true);
-        glassSettings = AppGlassStyle.tintedSettings(
-          brightness,
-          enabled ? fill : fill.withValues(alpha: .50),
-        );
-        solidColor = enabled
-            ? colors.primaryContainer
-            : colors.primaryContainer.withValues(alpha: .55);
-        solidBorderColor = highContrast
-            ? colors.primary
-            : AppTheme.brand.withValues(
-                alpha: brightness == Brightness.dark ? .55 : .85,
-              );
+            ? colors.outline
+            : colors.inverseSurface;
       } else {
         glassSettings = null;
         solidColor = null;

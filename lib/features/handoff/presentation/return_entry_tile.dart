@@ -6,7 +6,6 @@ import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_toast.dart';
-import '../../../shared/widgets/member_tone.dart';
 import '../application/handoff_providers.dart';
 
 /// The opt-in for the floating return entry.
@@ -69,7 +68,7 @@ class _ReturnEntryTileState extends ConsumerState<ReturnEntryTile> {
     }
     final tooOld = capability?.block == ReturnEntryBlock.osTooOld;
     return AppRow(
-      leading: const ToneBadge(icon: AppIcons.returnOverlay, member: '贝拉'),
+      leading: const Icon(AppIcons.returnOverlay),
       title: const Text('悬浮返回球'),
       subtitle: Text(tooOld ? '需要 Android 8.0 以上' : '看 B 站时点球回到刚才的列表'),
       onTap: tooOld ? null : () => _toggle(!controller.enabled),

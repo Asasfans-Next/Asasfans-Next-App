@@ -244,6 +244,10 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
           body: Builder(
             builder: (context) {
               final insets = pageInsets(context);
+              final titleTop = pageInsets(
+                context,
+                top: -AppPageBar.rowExtent,
+              ).top;
               if (wide) {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -254,13 +258,13 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
                         key: const ValueKey('calendar-sidebar'),
                         padding: EdgeInsets.fromLTRB(
                           gutter,
-                          insets.top,
+                          titleTop,
                           gutter / 2,
                           insets.bottom,
                         ),
                         children: [
-                          const RootHeading(title: '日历'),
-                          const SizedBox(height: 16),
+                          const RootHeading(title: '日历', inBar: true),
+                          const SizedBox(height: 8),
                           dates(collapsible: false),
                           const SizedBox(height: AppTokens.itemGap),
                           _MonthOverview(
@@ -303,13 +307,17 @@ class _CalendarPageState extends ConsumerState<CalendarPage>
                 key: const ValueKey('calendar-compact'),
                 padding: EdgeInsets.fromLTRB(
                   gutter,
-                  insets.top,
+                  titleTop,
                   gutter,
                   insets.bottom,
                 ),
                 children: [
-                  const RootHeading(title: '日历', fadeOutOnScroll: true),
-                  const SizedBox(height: 16),
+                  const RootHeading(
+                    title: '日历',
+                    inBar: true,
+                    fadeOutOnScroll: true,
+                  ),
+                  const SizedBox(height: 8),
                   dates(collapsible: true),
                   const SizedBox(height: AppTokens.itemGap),
                   // One row of controls under the dates: day or week, and
@@ -429,14 +437,13 @@ class _MonthHeader extends StatelessWidget {
         ),
         Expanded(
           child: Text(
-            '${month.year} 年 ${month.month} 月',
+            '${month.year}年${month.month}月',
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              fontFeatures: AppTheme.tabular,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontFamily: AppTheme.titleFamily),
           ),
         ),
         AppButton.icon(
@@ -1095,6 +1102,8 @@ class _Agenda extends StatelessWidget {
                         ? '${CalendarAgenda.date(from)} — ${CalendarAgenda.date(until.subtract(const Duration(days: 1)))}'
                         : CalendarAgenda.date(day),
                     style: theme.textTheme.titleLarge?.copyWith(
+                      // The title face has no dash for a week's range.
+                      fontFamily: week ? null : AppTheme.titleFamily,
                       fontFeatures: AppTheme.tabular,
                     ),
                   ),
@@ -1107,7 +1116,7 @@ class _Agenda extends StatelessWidget {
             ],
           ),
         ),
-        if (going != null)
+        if (going case final going? when going > 0)
           Padding(
             padding: const EdgeInsets.only(left: 12),
             child: Text(
@@ -1168,9 +1177,11 @@ class _Agenda extends StatelessWidget {
           AppCard(
             padding: EdgeInsets.zero,
             child: AppEmpty(
+              // The heading above has said which day it is.
+              compact: true,
               icon: AppIcons.calendarFollows,
               title:
-                  '${week ? '这一周' : CalendarAgenda.date(day)}${onReset != null ? '没有符合条件的安排' : '没有安排'}',
+                  '${week ? '这一周' : ''}${onReset != null ? '没有符合条件的安排' : '没有安排'}',
               actionLabel: '清除筛选',
               onAction: onReset,
             ),
@@ -1308,24 +1319,12 @@ class _DayTag extends StatelessWidget {
       -1 => '昨天',
       _ => '周${'一二三四五六日'[day.weekday - 1]}',
     };
-    final current = gap == 0;
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: current
-            ? theme.colorScheme.primaryContainer
-            : theme.colorScheme.surfaceContainerHigh,
-        shape: const StadiumBorder(),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-        child: Text(
-          label,
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: current
-                ? theme.colorScheme.onPrimaryContainer
-                : theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
+    return Text(
+      label,
+      style: theme.textTheme.labelLarge?.copyWith(
+        color: gap == 0
+            ? theme.colorScheme.primary
+            : theme.colorScheme.onSurfaceVariant,
       ),
     );
   }

@@ -25,9 +25,6 @@ class ToolsSheet extends ConsumerStatefulWidget {
 }
 
 class _ToolsSheetState extends ConsumerState<ToolsSheet> {
-  /// Neighbouring rows take neighbouring support colours.
-  static const _tones = ['嘉然', '乃琳', '贝拉', '心宜', '思诺', 'A-SOUL'];
-
   String _keyword = '';
   bool _opening = false;
   bool _openFailed = false;
@@ -80,10 +77,7 @@ class _ToolsSheetState extends ConsumerState<ToolsSheet> {
       children: [
         for (final tool in tools)
           AppRow(
-            leading: ToneBadge(
-              icon: _toolIcon(tool.id),
-              member: _tones[communityTools.indexOf(tool) % _tones.length],
-            ),
+            leading: IconBadge(icon: _toolIcon(tool.id)),
             title: Text(
               tool.name,
               maxLines: 1,
@@ -144,10 +138,7 @@ class _ToolsSheetState extends ConsumerState<ToolsSheet> {
                 AppSection(
                   children: [
                     AppRow(
-                      leading: const ToneBadge(
-                        icon: AppIcons.search,
-                        member: '嘉然',
-                      ),
+                      leading: const IconBadge(icon: AppIcons.search),
                       title: const Text('全局搜索'),
                       showChevron: true,
                       onTap: _search,

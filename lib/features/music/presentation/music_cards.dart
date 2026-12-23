@@ -188,8 +188,6 @@ class MusicSessionCard extends ConsumerWidget {
   const MusicSessionCard({super.key, required this.session});
   final FmSession session;
 
-  static const _padding = 8.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
@@ -205,63 +203,59 @@ class MusicSessionCard extends ConsumerWidget {
       child: AppPressable(
         onTap: () => unawaited(context.push(musicSessionPath(session.id))),
         radius: AppTokens.cardRadius,
-        child: Padding(
-          padding: const EdgeInsets.all(_padding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              LayoutBuilder(
-                builder: (context, constraints) => musicArtwork(
-                  context,
-                  members: session.members,
-                  cover: session.replayCover,
-                  frame: session.frame,
-                  width: constraints.maxWidth,
-                  wide: true,
-                  radius: AppShape.inner(AppTokens.cardRadius, _padding),
-                ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) => musicArtwork(
+                context,
+                members: session.members,
+                cover: session.replayCover,
+                frame: session.frame,
+                width: constraints.maxWidth,
+                wide: true,
+                radius: 0,
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 10, 0, 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 12, 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        MemberNames(
+                          members: session.members,
+                          label: members,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
                           ),
-                          Text(
-                            members,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
+                        ),
+                        Text(
+                          '${date.month}月${date.day}日$hour · ${session.songCount} 首',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontFeatures: AppTheme.tabular,
                           ),
-                          Text(
-                            '${date.month}月${date.day}日$hour · ${session.songCount} 首',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                              fontFeatures: AppTheme.tabular,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    if (musicSessionPlayable(session))
-                      MusicSessionPlayButton(session: session),
-                  ],
-                ),
+                  ),
+                  if (musicSessionPlayable(session))
+                    MusicSessionPlayButton(session: session),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -352,8 +346,6 @@ class MusicPlaylistCard extends StatelessWidget {
   final String? count;
   final List<String> members;
 
-  static const _padding = 8.0;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -362,61 +354,57 @@ class MusicPlaylistCard extends StatelessWidget {
       child: AppPressable(
         onTap: onTap,
         radius: AppTokens.cardRadius,
-        child: Padding(
-          padding: const EdgeInsets.all(_padding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Stack(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Stack(
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) => musicArtwork(
+                    context,
+                    cover: cover,
+                    frame: frame,
+                    members: members,
+                    width: constraints.maxWidth,
+                    radius: 0,
+                  ),
+                ),
+                if (play != null) Positioned(right: 8, bottom: 8, child: play!),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 12, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  LayoutBuilder(
-                    builder: (context, constraints) => musicArtwork(
-                      context,
-                      cover: cover,
-                      frame: frame,
-                      members: members,
-                      width: constraints.maxWidth,
-                      radius: AppShape.inner(AppTokens.cardRadius, _padding),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  Text(
+                    detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontFeatures: AppTheme.tabular,
                     ),
                   ),
-                  if (play != null)
-                    Positioned(right: 4, bottom: 4, child: play!),
-                ],
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                  if (count != null)
                     Text(
-                      title,
+                      count!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
-                    ),
-                    Text(
-                      detail,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      style: theme.textTheme.labelSmall?.copyWith(
                         fontFeatures: AppTheme.tabular,
                       ),
                     ),
-                    if (count != null)
-                      Text(
-                        count!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          fontFeatures: AppTheme.tabular,
-                        ),
-                      ),
-                  ],
-                ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

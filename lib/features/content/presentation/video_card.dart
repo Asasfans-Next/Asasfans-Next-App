@@ -99,7 +99,7 @@ class VideoCard extends ConsumerWidget {
                   mid: video.creatorId,
                   minHeight: _bylineExtent(scaler),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    padding: const EdgeInsets.only(right: 2),
                     child: Text(
                       video.creatorName.isEmpty ? '未知作者' : video.creatorName,
                       maxLines: 1,
@@ -160,17 +160,16 @@ class VideoCard extends ConsumerWidget {
             ),
             const SizedBox(height: _gap),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: SizedBox(
-                height: _titleExtent(scaler),
-                child: Text(
-                  video.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    height: 1.4,
-                    fontWeight: FontWeight.w500,
-                  ),
+              padding: const EdgeInsets.only(right: 2),
+              // Only the lines it has, so who made it follows the words; the
+              // grid's row keeps the room of two.
+              child: Text(
+                video.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  height: 1.4,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
@@ -196,10 +195,10 @@ class VideoCard extends ConsumerWidget {
       value >= 10000 ? '${(value / 10000).toStringAsFixed(1)}万' : '$value';
   static String _date(DateTime value) {
     final date = value.toLocal();
-    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    return '${date.year}.${date.month.toString().padLeft(2, '0')}.${date.day.toString().padLeft(2, '0')}';
   }
 
-  /// A short date for a crowded line: 今天, 昨天, 9-24, or 2025-9-24 for an
+  /// A short date for a crowded line: 今天, 昨天, 9月24日, or 2025.9.24 for an
   /// earlier year. The full date stays in [fullDate] for assistive text.
   static String compactDate(DateTime value, DateTime now) {
     final date = value.toLocal();
@@ -212,8 +211,8 @@ class VideoCard extends ConsumerWidget {
     ).difference(day).inDays;
     if (days == 0) return '今天';
     if (days == 1) return '昨天';
-    if (date.year == today.year) return '${date.month}-${date.day}';
-    return '${date.year}-${date.month}-${date.day}';
+    if (date.year == today.year) return '${date.month}月${date.day}日';
+    return '${date.year}.${date.month}.${date.day}';
   }
 
   static String fullDate(DateTime value) {

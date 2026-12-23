@@ -123,11 +123,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                     padding: const EdgeInsets.all(AppTokens.cardPadding),
                     child: Row(
                       children: [
-                        const ToneBadge(
-                          icon: AppIcons.backup,
-                          member: '嘉然',
-                          size: 56,
-                        ),
+                        const IconBadge(icon: AppIcons.backup, size: 56),
                         const SizedBox(width: 16),
                         Expanded(
                           child: Column(

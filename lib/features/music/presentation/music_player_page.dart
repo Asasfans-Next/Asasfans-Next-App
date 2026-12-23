@@ -18,6 +18,7 @@ import '../../../shared/widgets/app_panel.dart';
 import '../../../shared/widgets/app_pressable.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/glass/app_glass_button.dart';
+import '../../../shared/widgets/member_tone.dart';
 import '../application/music_audio_handler.dart';
 import '../application/music_browse.dart';
 import '../application/music_providers.dart';
@@ -353,6 +354,71 @@ class _PlayerBar extends ConsumerWidget implements PreferredSizeWidget {
   }
 }
 
+const _catalog = {
+  'asoul_csv': '曲库档案',
+  'vtb_studio': 'VTB-STUDIO',
+  'netease_radio': '网易云电台',
+  'netease_studio': '网易云精修',
+  'bili_official': 'B 站官方',
+  'bili_studio': 'B 站工作室',
+  'bili_clip': 'B 站切片',
+  'qq_music': 'QQ 音乐',
+};
+
+/// What the catalogue knows about the song on: its version, who sang it
+/// first, whether it was checked and where it came from.
+Future<void> _showSongFacts(
+  BuildContext context,
+  MusicTrack track,
+  FmPerformance current,
+) {
+  final version = track.versionLabel.isNotEmpty
+      ? track.versionLabel
+      : current.track.versionLabel;
+  final sources = current.sources.map((s) => _catalog[s]).nonNulls.join('、');
+  final facts = [
+    if (version.isNotEmpty) ('版本', version),
+    if (_nonEmpty(current.originalArtist) case final artist?) ('原唱', artist),
+    (
+      '核验',
+      switch (current.verificationState) {
+        'verified' => '已核验',
+        'conflict' => '资料有冲突',
+        _ => '待核验',
+      },
+    ),
+    if (sources.isNotEmpty) ('来源', sources),
+  ];
+  return showAppDialog<void>(
+    context,
+    builder: (context) => AppDialog(
+      maxWidth: 360,
+      title: Text(track.title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          for (final (name, value) in facts)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 16,
+              children: [
+                Text(
+                  name,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                Expanded(child: Text(value)),
+              ],
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
 List<AppMenuEntry> _moreMenuItems(
   BuildContext context,
   WidgetRef ref,
@@ -412,7 +478,26 @@ List<AppMenuEntry> _moreMenuItems(
           }
         },
       ),
-    if (link != null) const AppMenuDivider(),
+    if (current != null)
+      AppMenuItem(
+        icon: AppIcons.info,
+        label: '歌曲信息',
+        onSelected: () {
+          if (context.mounted) {
+            unawaited(_showSongFacts(context, track, current));
+          }
+        },
+      ),
+    AppMenuItem(
+      icon: AppIcons.feedback,
+      label: '反馈问题',
+      onSelected: () {
+        if (context.mounted) {
+          unawaited(showMusicFeedback(context, track: track));
+        }
+      },
+    ),
+    const AppMenuDivider(),
     AppMenuItem(
       icon: AppIcons.resetZoom,
       label: '全屏歌词',
@@ -502,17 +587,6 @@ class _QueuePanel extends ConsumerWidget {
   }
 }
 
-const _catalog = {
-  'asoul_csv': '曲库档案',
-  'vtb_studio': 'VTB-STUDIO',
-  'netease_radio': '网易云电台',
-  'netease_studio': '网易云精修',
-  'bili_official': 'B 站官方',
-  'bili_studio': 'B 站工作室',
-  'bili_clip': 'B 站切片',
-  'qq_music': 'QQ 音乐',
-};
-
 class _PlayerContent extends ConsumerWidget {
   const _PlayerContent({
     required this.handler,
@@ -543,13 +617,6 @@ class _PlayerContent extends ConsumerWidget {
         : (current?.track.versionLabel ?? '');
     final originalArtist = _nonEmpty(current?.originalArtist);
     final muted = ref.watch(musicAudioHandlerProvider.select((h) => h.muted));
-    final verification = switch (current?.verificationState) {
-      'verified' => '已核验',
-      'conflict' => '资料有冲突',
-      _ => '待核验',
-    };
-    final sources =
-        current?.sources.map((s) => _catalog[s]).nonNulls.join('、') ?? '';
     final singersLine = [
       if (track.singers.isNotEmpty) track.singers,
       if (track.dateLabel.isNotEmpty) track.dateLabel,
@@ -568,13 +635,14 @@ class _PlayerContent extends ConsumerWidget {
             // Reserve room for the controls before giving space to the cover.
             // Large text can still scroll without reducing its scale.
             final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+            // A phone sets the volume with its own keys, so the slider is in
+            // the player's settings there.
             final controlsHeight =
-                400 +
-                (current == null ? 0 : 24) +
+                (onToggleLyrics == null ? 340 : 256) +
                 (metaLine.isNotEmpty ? 20 : 0) +
                 120 * (textScale - 1);
             final size = math.min(
-              math.min(constraints.maxWidth, 360.0),
+              math.min(constraints.maxWidth, 420.0),
               math.max(96.0, availableHeight - controlsHeight),
             );
             return AnimatedSwitcher(
@@ -648,10 +716,9 @@ class _PlayerContent extends ConsumerWidget {
         ),
         if (singersLine.isNotEmpty) ...[
           const SizedBox(height: 4),
-          Text(
-            singersLine,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          MemberNames(
+            members: track.members,
+            label: singersLine,
             style: theme.textTheme.bodyLarge?.copyWith(
               color: colors.onSurfaceVariant,
             ),
@@ -668,39 +735,6 @@ class _PlayerContent extends ConsumerWidget {
             ),
           ),
         ],
-        Row(
-          spacing: 8,
-          children: [
-            Expanded(
-              child: Wrap(
-                spacing: 16,
-                children: [
-                  if (current != null)
-                    Text(
-                      '核验  $verification',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  if (sources.isNotEmpty)
-                    Text(
-                      '来源  $sources',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            AppButton.withIcon(
-              tonal: true,
-              icon: const Icon(AppIcons.feedback),
-              label: const Text('反馈问题'),
-              onPressed: () =>
-                  unawaited(showMusicFeedback(context, track: track)),
-            ),
-          ],
-        ),
         const SizedBox(height: 12),
         MusicProgress(handler: handler),
         MusicFailureLine(handler: handler),
@@ -732,9 +766,9 @@ class _PlayerContent extends ConsumerWidget {
             icon: const Icon(AppIcons.muted),
             label: const Text('取消静音'),
           )
-        else
+        else if (onToggleLyrics == null)
           const MusicVolumeControl(),
-        const SizedBox(height: 16),
+        if (muted || onToggleLyrics == null) const SizedBox(height: 16),
         LayoutBuilder(
           builder: (context, constraints) {
             Future<void> open(Uri link, String failure) => openMusicWatch(

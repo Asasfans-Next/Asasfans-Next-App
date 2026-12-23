@@ -118,7 +118,7 @@ class FanartCard extends StatelessWidget {
       final markStyle = theme.textTheme.headlineSmall?.copyWith(
         color: members.length == 1
             ? MemberTone.of(members.single, theme.brightness).text
-            : colors.primary,
+            : colors.onSurfaceVariant,
         height: 1,
       );
       Widget excerpt(int lines) => Column(
@@ -141,7 +141,7 @@ class FanartCard extends StatelessWidget {
                 MemberTone.of(members.single, theme.brightness).wash,
                 colors.surfaceContainerLow,
               )
-            : colors.surfaceContainerHigh,
+            : colors.surfaceContainerLow,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
           // A bounded excerpt, ending on an ellipsis: as tall as the words

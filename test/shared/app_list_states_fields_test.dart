@@ -29,7 +29,7 @@ void main() {
           title: Text('普通图标行'),
         );
         const rowBadge = AppRow(
-          leading: ToneBadge(icon: AppIcons.music, member: '嘉然'),
+          leading: IconBadge(icon: AppIcons.music),
           title: Text('徽章图标行'),
           value: Text('128 首'),
           showChevron: true,
@@ -172,10 +172,7 @@ void main() {
                     header: '窄屏大字号分组',
                     children: [
                       AppRow(
-                        leading: const ToneBadge(
-                          icon: AppIcons.announcement,
-                          member: '贝拉',
-                        ),
+                        leading: const IconBadge(icon: AppIcons.announcement),
                         title: const Text('公告与活动通知中心'),
                         subtitle: const Text('最近更新于 2026-11-22'),
                         value: const Text('12 条未读消息'),

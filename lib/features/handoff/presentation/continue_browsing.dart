@@ -111,7 +111,7 @@ class ContinueBrowsingRow extends ConsumerWidget {
           child: AppSection(
             children: [
               AppRow(
-                leading: const ToneBadge(icon: AppIcons.history, member: '嘉然'),
+                leading: const IconBadge(icon: AppIcons.history),
                 title: Semantics(
                   button: true,
                   label: '继续挑选：$where',

@@ -738,5 +738,5 @@ class _DynamicFilterPanelState extends ConsumerState<_DynamicFilterPanel> {
   }
 
   static String _day(DateTime date) =>
-      '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+      '${date.year}.${date.month.toString().padLeft(2, '0')}.${date.day.toString().padLeft(2, '0')}';
 }

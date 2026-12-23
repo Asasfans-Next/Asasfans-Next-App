@@ -206,12 +206,12 @@ class FeedMark extends StatelessWidget {
     return ExcludeSemantics(
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.primaryContainer.withValues(alpha: .7),
+          color: colors.surfaceContainerHigh,
           shape: BoxShape.circle,
         ),
         child: SizedBox.square(
           dimension: 68,
-          child: Icon(icon, size: 30, color: colors.primary),
+          child: Icon(icon, size: 30, color: colors.onSurfaceVariant),
         ),
       ),
     );

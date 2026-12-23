@@ -3,23 +3,24 @@ import 'package:flutter/material.dart';
 export 'app_shape.dart';
 
 abstract final class AppTokens {
-  // A warm, nearly neutral page; white content cards sit on it with a
-  // hairline and a soft shadow. Magenta is kept for selection and emphasis, so
-  // it is never washed across whole surfaces.
-  static const pageLight = Color(0xFFF7F5F6);
+  // A cool, nearly neutral page with white cards on it, told apart by tone
+  // alone. Colour has three jobs and no others: ink (inverseSurface) is what
+  // can be done or has been chosen, magenta is what is on now (playing, kept,
+  // the current place), and a member's colour is that member.
+  static const pageLight = Color(0xFFF4F3F6);
   static const pageDark = Color(0xFF111113);
   static const contentLight = Colors.white;
-  static const contentDark = Color(0xFF1A1A1E);
-  static const controlLight = Color(0xFFE9E2E7);
+  static const contentDark = Color(0xFF1C1C21);
+  static const controlLight = Color(0xFFE8E6EB);
   static const controlDark = Color(0xFF25252A);
 
   /// A segmented control's thumb in dark mode, where it casts no shadow.
   static const thumbDark = Color(0xFF3A3A42);
-  static const textLight = Color(0xFF1F1D24);
+  static const textLight = Color(0xFF1B1820);
   static const textDark = Color(0xFFF2F0F4);
-  static const secondaryLight = Color(0xFF6B6670);
+  static const secondaryLight = Color(0xFF66626E);
   static const secondaryDark = Color(0xFFA8A3B0);
-  static const dividerLight = Color(0xFFECE6EA);
+  static const dividerLight = Color(0xFFE9E7EE);
   static const dividerDark = Color(0xFF2C2C32);
 
   // Backgrounds for selected controls in light and dark themes.

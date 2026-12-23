@@ -116,10 +116,10 @@ void main() {
       expect(find.text('30'), findsNothing);
       await tester.tap(find.byTooltip('下个月'));
       await tester.pumpAndSettle();
-      expect(find.text('2026 年 10 月'), findsOneWidget);
+      expect(find.text('2026年10月'), findsOneWidget);
       await tester.tap(find.byTooltip('回到今天'));
       await tester.pumpAndSettle();
-      expect(find.text('2026 年 9 月'), findsOneWidget);
+      expect(find.text('2026年9月'), findsOneWidget);
       expect(find.text('今晚歌会'), findsOneWidget);
     },
   );
@@ -187,7 +187,7 @@ void main() {
     expect(find.text('之后'), findsNothing);
     expect(find.text('九月安排'), findsOneWidget);
     expect(find.text('十月安排'), findsOneWidget);
-    expect(find.text('9 月 28 日 — 10 月 4 日'), findsOneWidget);
+    expect(find.text('9月28日 — 10月4日'), findsOneWidget);
   });
 
   testWidgets('entry without a URL opens a native detail with full fields', (

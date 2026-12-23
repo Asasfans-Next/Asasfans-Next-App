@@ -28,7 +28,7 @@ void main() {
     expect(CalendarAgenda.occursOn(e, DateTime.utc(2026, 9, 21)), isTrue);
     expect(CalendarAgenda.occursOn(e, DateTime.utc(2026, 9, 22)), isTrue);
     expect(CalendarAgenda.occursOn(e, DateTime.utc(2026, 9, 23)), isFalse);
-    expect(CalendarAgenda.range(e), '2026 年 9 月 21 日 23:00 — 9 月 23 日 00:00');
+    expect(CalendarAgenda.range(e), '2026年9月21日 23:00 — 9月23日 00:00');
   });
 
   test('all-day dates remain pure dates with an exclusive end', () {
@@ -40,7 +40,7 @@ void main() {
     );
     expect(CalendarAgenda.occursOn(e, DateTime.utc(2027, 1, 1)), isTrue);
     expect(CalendarAgenda.occursOn(e, DateTime.utc(2027, 1, 2)), isFalse);
-    expect(CalendarAgenda.range(e), '2026 年 12 月 31 日 — 2027 年 1 月 1 日 · 全天');
+    expect(CalendarAgenda.range(e), '2026年12月31日 — 2027年1月1日 · 全天');
     expect(
       CalendarAgenda.range(
         event(
@@ -50,7 +50,7 @@ void main() {
           allDay: true,
         ),
       ),
-      '2026 年 9 月 21 日 · 全天',
+      '2026年9月21日 · 全天',
     );
   });
 

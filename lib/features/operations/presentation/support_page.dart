@@ -9,7 +9,6 @@ import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_list.dart';
 import '../../../shared/widgets/app_page_bar.dart';
 import '../../../shared/widgets/app_toast.dart';
-import '../../../shared/widgets/member_tone.dart';
 import '../../feedback/application/feedback_providers.dart';
 import '../../feedback/domain/feedback_report.dart';
 import '../application/operations_controller.dart';
@@ -21,8 +20,8 @@ class SupportPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final support =
         ref.watch(operationsProvider).data.support ?? AppSupport.defaults;
-    AppRow link(String label, IconData icon, String tone, Uri uri) => AppRow(
-      leading: ToneBadge(icon: icon, member: tone),
+    AppRow link(String label, IconData icon, Uri uri) => AppRow(
+      leading: Icon(icon),
       title: Text(label),
       trailing: const Icon(AppIcons.externalLink),
       onTap: () => _open(context, ref, uri),
@@ -45,15 +44,10 @@ class SupportPage extends ConsumerWidget {
                   header: '联系与帮助',
                   children: [
                     if (support.contact case final uri?)
-                      link('联系开发者', AppIcons.contact, '贝拉', uri),
+                      link('联系开发者', AppIcons.contact, uri),
                     if (support.help case final uri?)
-                      link('帮助与下载', AppIcons.help, '心宜', uri),
-                    link(
-                      'GitHub Issues',
-                      AppIcons.feedback,
-                      '乃琳',
-                      support.feedback,
-                    ),
+                      link('帮助与下载', AppIcons.help, uri),
+                    link('GitHub Issues', AppIcons.feedback, support.feedback),
                   ],
                 ),
               ],

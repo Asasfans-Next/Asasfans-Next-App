@@ -1,7 +1,7 @@
 import 'package:asasfans_next/app/providers.dart';
 import 'package:asasfans_next/core/platform/external_link_service.dart';
 import 'package:asasfans_next/features/content/domain/fanart_repository.dart';
-import 'package:asasfans_next/features/content/presentation/channel_tabs.dart';
+import 'package:asasfans_next/shared/widgets/channel_tabs.dart';
 import 'package:asasfans_next/features/content/presentation/fanart_detail_page.dart';
 import 'package:asasfans_next/features/content/presentation/fanart_card.dart';
 import 'package:asasfans_next/features/content/presentation/video_card.dart';
@@ -242,7 +242,7 @@ void main() {
     await tester.tap(week);
     await settleVisual(tester);
     // The whole fixture week (21–27 Sep) is listed, beyond the selected day.
-    expect(find.textContaining('9 月 21 日 — 9 月 27 日'), findsOneWidget);
+    expect(find.textContaining('9月21日 — 9月27日'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.textContaining('读信电台'),
       160,
@@ -257,10 +257,10 @@ void main() {
     final now = DateTime(2026, 9, 26, 12);
     expect(VideoCard.compactDate(DateTime(2026, 9, 26, 9), now), '今天');
     expect(VideoCard.compactDate(DateTime(2026, 9, 25, 23, 30), now), '昨天');
-    expect(VideoCard.compactDate(DateTime(2026, 9, 2, 12), now), '9-2');
+    expect(VideoCard.compactDate(DateTime(2026, 9, 2, 12), now), '9月2日');
     expect(
       VideoCard.compactDate(DateTime(2025, 12, 31, 12), now),
-      '2025-12-31',
+      '2025.12.31',
     );
     expect(VideoCard.fullDate(DateTime(2026, 1, 1, 4)), '2026年1月1日');
     // A UTC instant is told by the local day it falls on.

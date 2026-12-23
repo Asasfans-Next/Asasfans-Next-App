@@ -23,8 +23,8 @@ bool _canAnimate(BuildContext context) =>
 /// Ordinary page actions. Every control is a pill, or a circle when it is
 /// only an icon; containers (cards, menus, panels) keep rounded corners, so
 /// what can be pressed reads apart from what holds content. Four kinds:
-/// [primary] (solid accent, at most one per area), [selected] (a choice
-/// that is on: pink tint), [tonal] (a choice that is off, or a secondary
+/// [primary] (solid ink, at most one per area), [selected] (a choice that
+/// is on: ink as well), [tonal] (a choice that is off, or a secondary
 /// action: grey tint) and plain (text or icon on the surface beneath).
 ///
 /// Material and geometry are independent: repeated controls never allocate
@@ -74,7 +74,7 @@ class AppButton extends StatefulWidget {
   final Widget child;
   final bool selected;
 
-  /// The main action in an area uses a solid accent fill.
+  /// The main action in an area uses a solid ink fill.
   final bool primary;
   final String? tooltip;
   final bool iconOnly;
@@ -188,10 +188,8 @@ class _AppButtonState extends State<AppButton>
         (widget.filled
             ? AppSegments.heightFor(context)
             : AppTokens.controlTarget(context));
-    final background = widget.primary
-        ? colors.primary
-        : widget.selected
-        ? colors.primaryContainer
+    final background = widget.primary || widget.selected
+        ? colors.inverseSurface
         : insideGlassGroup
         ? Colors.transparent
         : widget.filled
@@ -199,10 +197,8 @@ class _AppButtonState extends State<AppButton>
         : widget.tonal
         ? colors.surfaceContainerHigh
         : Colors.transparent;
-    final foreground = widget.primary
-        ? colors.onPrimary
-        : widget.selected
-        ? colors.onPrimaryContainer
+    final foreground = widget.primary || widget.selected
+        ? colors.onInverseSurface
         : insideGlassGroup
         ? AppGlassSurface.foregroundColor(colors.brightness)
         : colors.onSurface;
@@ -264,10 +260,7 @@ class _AppButtonState extends State<AppButton>
         if (states.contains(WidgetState.focused) &&
             FocusManager.instance.highlightMode ==
                 FocusHighlightMode.traditional) {
-          return BorderSide(
-            color: widget.primary ? colors.onSurface : colors.primary,
-            width: 2,
-          );
+          return BorderSide(color: colors.primary, width: 2);
         }
         return null;
       }),
@@ -613,7 +606,7 @@ class _AppSegmentsState<T> extends State<AppSegments<T>>
     final selectedStyle = label.copyWith(
       fontSize: 14,
       fontWeight: FontWeight.w700,
-      color: colors.primary,
+      color: colors.onSurface,
     );
     final normalStyle = label.copyWith(
       fontSize: 14,
@@ -1034,8 +1027,8 @@ class _AppSwitchState extends State<AppSwitch> with TickerProviderStateMixin {
   }
 }
 
-/// A quiet content card: the content surface, a hairline and the card's
-/// lift. Ink inside it paints on the card, not on the page beneath.
+/// A quiet content card: the content surface and the card's lift, with no
+/// outline of its own. Ink inside it paints on the card, not on the page beneath.
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
@@ -1049,9 +1042,9 @@ class AppCard extends StatelessWidget {
   final Color? color;
   final double radius;
 
-  /// The card's surface, border and lift: a crisp hairline separates the card
-  /// on both light and dark canvases, paired with a subtle neutral contact
-  /// shadow on light pages.
+  /// The card's surface and lift: its tone against the page tells it apart,
+  /// with a subtle neutral contact shadow on light pages. High contrast
+  /// outlines it.
   static Decoration decorationOf(
     BuildContext context, {
     Color? color,
@@ -1060,11 +1053,9 @@ class AppCard extends StatelessWidget {
   }) {
     final colors = Theme.of(context).colorScheme;
     final highContrast = MediaQuery.highContrastOf(context);
-    final side = BorderSide(
-      color: highContrast
-          ? colors.outline
-          : colors.outlineVariant.withValues(alpha: .75),
-    );
+    final side = highContrast
+        ? BorderSide(color: colors.outline)
+        : BorderSide.none;
     return ShapeDecoration(
       color: color ?? colors.surfaceContainerLow,
       shape: AppShape.border(radius, side: side),

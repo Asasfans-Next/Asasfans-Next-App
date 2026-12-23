@@ -8,7 +8,7 @@ import '../../../app/theme/app_tokens.dart';
 import '../../../shared/theme/app_icons.dart';
 import '../../../shared/widgets/app_controls.dart';
 import '../../../shared/widgets/app_page_bar.dart';
-import '../../../shared/widgets/page_heading.dart';
+import '../../../shared/widgets/channel_tabs.dart';
 import '../application/music_browse.dart';
 import '../application/music_providers.dart';
 import 'music_browse_views.dart';
@@ -47,6 +47,7 @@ class MusicPage extends StatelessWidget {
   }
 }
 
+/// The sections, as the page's title, with 反馈 at the line's end.
 class _MusicHeading extends ConsumerWidget {
   const _MusicHeading({required this.section});
   final MusicSection section;
@@ -55,55 +56,33 @@ class _MusicHeading extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => LayoutBuilder(
     builder: (context, constraints) {
       final gutter = AppTokens.gutter(constraints.maxWidth);
-      final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
-      final segments = AppSegments<MusicSection>(
-        values: MusicSection.values,
-        labelOf: (section) => section.label,
-        selected: section,
-        onChanged: (next) => context.go(musicSectionPath(next)),
-      );
-      final width = 56 * MusicSection.values.length * scale;
       return Padding(
         padding: EdgeInsets.fromLTRB(
           gutter,
           MediaQuery.paddingOf(context).top + 8,
-          gutter,
+          gutter - 8,
           0,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Row(
           children: [
-            RootHeading(
-              title: '电台',
-              fadeOutOnScroll: true,
-              actions: [
-                AppButton.withIcon(
-                  tonal: true,
-                  icon: const Icon(AppIcons.feedback),
-                  label: const Text('反馈'),
-                  onPressed: () => unawaited(
-                    showMusicFeedback(
-                      context,
-                      track: ref.read(musicAudioHandlerProvider).current,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            // Six segments keep a usable width each: past the page's width
-            // they slide sideways rather than squeeze.
-            if (constraints.maxWidth - gutter * 2 >= width)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: SizedBox(width: width, child: segments),
-              )
-            else
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                child: SizedBox(width: width, child: segments),
+            Expanded(
+              child: ChannelTabs<MusicSection>(
+                values: MusicSection.values,
+                labelOf: (section) => section.label,
+                selected: section,
+                onChanged: (next) => context.go(musicSectionPath(next)),
               ),
+            ),
+            AppButton.icon(
+              tooltip: '反馈',
+              icon: const Icon(AppIcons.feedback),
+              onPressed: () => unawaited(
+                showMusicFeedback(
+                  context,
+                  track: ref.read(musicAudioHandlerProvider).current,
+                ),
+              ),
+            ),
           ],
         ),
       );
