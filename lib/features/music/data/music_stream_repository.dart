@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
+import '../../../core/network/api_failure.dart';
 import '../domain/music_track.dart';
 import 'asfm_api.dart';
 
@@ -14,6 +15,7 @@ class MusicSource {
     this.end,
     this.anchor,
     this.origin,
+    this.relayed = false,
     this.parts = const [],
   });
 
@@ -50,6 +52,18 @@ class MusicSource {
   final FmReplayAnchor? anchor;
   // CDN clips start at zero. Lyrics retain the original recording's clock.
   final MusicSource? origin;
+
+  /// Whether the radio passes this NetEase audio on, for when NetEase itself
+  /// cannot be reached.
+  final bool relayed;
+
+  MusicSource get _relay => MusicSource(
+    kind,
+    neteaseId: neteaseId,
+    start: start,
+    end: end,
+    relayed: true,
+  );
 
   /// The one-part replays a replay crossing video parts plays in turn;
   /// empty for every other source. The source itself describes the first.
@@ -279,7 +293,8 @@ class MusicStreamRepository {
   /// [choices] in the order to try them, as on the web radio: NetEase first,
   /// where [preference] picks between its studio and live versions, then the
   /// AS CDN copy, then B 站. The copy moves up to right behind the recording
-  /// it was cut from.
+  /// it was cut from. Without a copy, each NetEase version is followed by the
+  /// radio passing it on.
   Future<List<MusicSource>> playbackSources(
     String id,
     List<MusicSource> choices,
@@ -314,7 +329,10 @@ class MusicStreamRepository {
     return {
       for (final kind in order) ...[
         if (kind == MusicSourceKind.bilibili) ...copies,
-        ...choices.where((s) => s.kind == kind),
+        for (final s in choices.where((s) => s.kind == kind)) ...[
+          s,
+          if (copies.isEmpty && s.neteaseId != null) s._relay,
+        ],
         ...copies.where((s) => s.origin?.kind == kind),
       ],
     }.toList();
@@ -399,6 +417,21 @@ class MusicStreamRepository {
         type: source.uri!.path.endsWith('.mp3') ? 'mp3' : 'm4a',
         source: source,
       );
+    }
+    if (source.relayed) {
+      try {
+        final (:gain, :type) = await _api.neteaseStream(id);
+        return MusicStream(
+          _api.neteaseAudio(id),
+          gain,
+          DateTime.now(),
+          type: type,
+          source: source,
+        );
+      } on ApiFailure catch (failure) {
+        if (failure.kind == ApiFailureKind.notFound) return null;
+        rethrow;
+      }
     }
     await prefetch([id]);
     final stream = _cache[id];

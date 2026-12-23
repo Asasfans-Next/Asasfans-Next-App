@@ -60,6 +60,24 @@ Future<void> playMusicList(
   );
 }
 
+/// Plays everything [query] finds from the row at [index] of [tracks], the
+/// part of it read so far.
+Future<void> playMusicCatalog(
+  WidgetRef ref,
+  MusicSongQuery query,
+  List<MusicTrack> tracks,
+  int index,
+) {
+  final track = tracks[index];
+  final handler = ref.read(musicAudioHandlerProvider);
+  final api = ref.read(asfmApiProvider);
+  if (handler.current?.id == track.id ||
+      api.seen(track.id)?.hasAudio == false) {
+    return playMusicList(ref, tracks, index);
+  }
+  return handler.playCatalog(api, query, start: track.id);
+}
+
 /// 播放全部 and 随机播放: the playable tracks of [tracks] from the first, or
 /// shuffled into a new queue without changing the play mode. Does nothing
 /// when none can play; callers disable the button then.

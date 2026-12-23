@@ -870,7 +870,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       (s) => s.origin != null && s.origin!.kind == preferred,
     );
     final others = choices.where((s) => s.kind != preferred);
-    bool fresh(MusicSource s) => !_stalled.contains(s.key);
+    bool fresh(MusicSource s) => s.relayed || !_stalled.contains(s.key);
     // Playback that broke off goes on from a recording's AS CDN copy, or from
     // another source when the copy broke; the broken one is tried last. So is
     // one that ran out of time.
@@ -880,6 +880,7 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
     final ordered = {
       if (!moveOn) ...chosen,
       ...copies,
+      ...chosen.where((s) => s.relayed),
       ...others.where(fresh),
       ...others,
       ...chosen,
@@ -889,36 +890,33 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
       _tried = choice.key;
       final replaceable =
           choice.neteaseId != null &&
+          !choice.relayed &&
           fresh(choice) &&
           ordered.skip(i + 1).any(fresh);
-      // A lone signed URL can expire before the cache does.
-      final attempts = ordered.length == 1 && choice.neteaseId != null ? 2 : 1;
-      for (var attempt = 0; attempt < attempts; attempt++) {
-        final MusicStream? stream;
-        try {
-          stream = await _streams.resolveSource(choice);
-        } on Object {
-          if (stale()) return null;
-          failed = true;
-          continue;
-        }
-        if (stale()) return null;
-        if (stream == null) break;
-        final uri =
-            choice.kind == MusicSourceKind.bilibili &&
-                _sources.contains(MusicSourceKind.cdn)
-            ? stream.uri.replace(
-                queryParameters: {...stream.uri.queryParameters, 'origin': '1'},
-              )
-            : stream.uri;
-        if (await open(uri, stream.gain, choice, replaceable: replaceable)) {
-          return _Open.playing;
-        }
+      final MusicStream? stream;
+      try {
+        stream = await _streams.resolveSource(choice);
+      } on Object {
         if (stale()) return null;
         failed = true;
-        if (replaceable && !fresh(choice)) ordered.add(choice);
-        if (choice.neteaseId case final key?) _streams.invalidate(key);
+        continue;
       }
+      if (stale()) return null;
+      if (stream == null) continue;
+      final uri =
+          choice.kind == MusicSourceKind.bilibili &&
+              _sources.contains(MusicSourceKind.cdn)
+          ? stream.uri.replace(
+              queryParameters: {...stream.uri.queryParameters, 'origin': '1'},
+            )
+          : stream.uri;
+      if (await open(uri, stream.gain, choice, replaceable: replaceable)) {
+        return _Open.playing;
+      }
+      if (stale()) return null;
+      failed = true;
+      if (replaceable && !fresh(choice)) ordered.add(choice);
+      if (choice.neteaseId case final key?) _streams.invalidate(key);
     }
     return failed ? _Open.failed : _Open.unavailable;
   }
@@ -939,6 +937,11 @@ class MusicAudioHandler extends BaseAudioHandler with ChangeNotifier {
   Future<void> _recover({bool stalled = false}) async {
     if (_recovering || current == null || failure != null) return;
     _recovering = true;
+    // NetEase breaking off again after a new address is as good as stalled.
+    if (_active case final active?
+        when _retried && active.neteaseId != null && !active.relayed) {
+      stalled = _stalled.add(active.key) || stalled;
+    }
     try {
       if (_retried && !stalled) {
         failure = '音频加载失败，请重试或切换下一首';

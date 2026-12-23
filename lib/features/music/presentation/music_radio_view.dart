@@ -62,6 +62,7 @@ MusicSongQuery _songs({String q = '', _Pick? pick}) => (
   genre: pick?.genre,
   lyricsOnly: musicSongQuery.lyricsOnly,
   studioOnly: musicSongQuery.studioOnly,
+  sungOnly: musicSongQuery.sungOnly,
 );
 
 class MusicRadioView extends ConsumerWidget {

@@ -78,6 +78,7 @@ final searchSongsProvider = FutureProvider.autoDispose
         genre: musicSongQuery.genre,
         lyricsOnly: musicSongQuery.lyricsOnly,
         studioOnly: musicSongQuery.studioOnly,
+        sungOnly: musicSongQuery.sungOnly,
       ), limit: 5);
       return FmPage(
         [for (final item in page.items) item.track],

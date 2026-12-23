@@ -153,6 +153,7 @@ void main() {
     studioOnly: true,
     playableOnly: true,
     biliOnly: true,
+    sungOnly: true,
   );
 
   test(
@@ -201,6 +202,7 @@ void main() {
         'studioOnly': 'true',
         'playableOnly': 'true',
         'hasBiliOnly': 'true',
+        'performancesOnly': 'true',
       };
       await api.songs(filters(), cursor: 'next', limit: 50);
       expect(adapter.requests.last.queryParameters, {
@@ -527,6 +529,7 @@ void main() {
       genre: null,
       lyricsOnly: false,
       studioOnly: false,
+      sungOnly: false,
     ));
     final asked = adapter.requests.single;
     expect(asked.path, '/api/songs');
@@ -627,7 +630,7 @@ void main() {
     );
     expect(
       musicImageUrl(cover: 'https://a/b.jpg', frame: 'f-1', pixels: 900),
-      asfmApiRoot.resolve('frames/f-1-1280.webp').toString(),
+      'https://dl.len5010.top/fm/frames/f-1-1280.webp',
     );
   });
 

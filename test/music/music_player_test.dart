@@ -193,8 +193,9 @@ class _Streams extends MusicStreamRepository {
 
   @override
   Future<MusicStream?> resolveSource(MusicSource source) async {
-    asked.add(source.key);
-    if (gone.contains(source.key)) return null;
+    final name = source.relayed ? '${source.key} relay' : source.key;
+    asked.add(name);
+    if (gone.contains(name)) return null;
     return MusicStream(
       Uri.parse('https://example.com/${source.key}.mp3'),
       0,
@@ -952,7 +953,7 @@ void main() {
     expect(handler.playing, isTrue);
 
     // 取不到地址的音源也算试过，反馈照样带上它。
-    streams.gone.add('netease');
+    streams.gone.addAll(['netease', 'netease relay']);
     await open([netease]);
     expect(handler.failure, MusicAudioHandler.noSource);
     expect(handler.sourceKey, 'netease');
@@ -966,28 +967,44 @@ void main() {
     await pass(20);
     expect(streams.asked, ['netease']);
 
-    // 没有别的音源时一直等。
-    await open([netease]);
+    // 没有切片时，同一首录音改由电台转发，转发的不再计时。
+    unawaited(handler.stop());
+    await pass(0);
+    await open([netease, bilibili], at: 9);
+    await pass(6);
+    expect(streams.asked, ['netease', 'netease relay']);
+    expect(openedAt, 9);
+    expect(handler.source, MusicSourceKind.netease);
+    expect(handler.playing, isTrue);
+    await emit(buffering, at: 12);
     await pass(60);
-    expect(handler.loading, isTrue);
+    expect(streams.asked, hasLength(2));
     stuck = {};
-    await open([netease]);
-    await emit(buffering);
-    await pass(60);
-    expect(streams.asked, ['netease']);
-    expect(handler.failure, isNull);
+
+    // 中断后先重新要一次地址，再中断就由电台转发。
+    await open([netease, bilibili]);
+    for (final next in ['netease', 'netease relay']) {
+      await emit(ready, at: 9, error: 1);
+      await pass(0);
+      expect(streams.asked.last, next);
+      expect(openedAt, 9);
+      expect(handler.playing, isTrue);
+    }
+    expect(streams.asked, hasLength(3));
 
     // 出错重试过一次后断流，仍然换到还没试过的音源。
+    broken = {'netease_studio relay'};
     await open([studio, netease, bilibili]);
     await emit(ready, at: 9, error: 1);
     await pass(0);
     expect(streams.asked, ['netease_studio', 'netease_studio']);
-    for (final next in ['netease', 'bilibili']) {
+    for (final next in ['netease', 'netease relay']) {
       await emit(buffering, at: 9);
       await pass(6);
       expect(streams.asked.last, next);
       expect(handler.failure, isNull);
     }
+    broken = {};
     // 接手的音源出错时照样重试一次。
     await emit(ready, at: 9, error: 2);
     await pass(0);
@@ -999,12 +1016,12 @@ void main() {
     unawaited(handler.stop());
     await pass(0);
     stuck = {'netease'};
-    broken = {'bilibili'};
+    broken = {'netease relay', 'bilibili'};
     await open([netease, bilibili]);
     await pass(6);
-    expect(streams.asked, ['netease', 'bilibili', 'netease']);
+    expect(streams.asked, ['netease', 'netease relay', 'bilibili', 'netease']);
     await pass(60);
-    expect(streams.asked, hasLength(3));
+    expect(streams.asked, hasLength(4));
     expect(handler.loading, isTrue);
     expect(handler.failure, isNull);
 

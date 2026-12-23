@@ -86,6 +86,7 @@ MusicSongQuery _edit(
     studioOnly: studioOnly ?? filters.studioOnly,
     biliOnly: biliOnly ?? filters.biliOnly,
     lyricsOnly: lyricsOnly ?? filters.lyricsOnly,
+    sungOnly: query.sungOnly,
   );
 }
 

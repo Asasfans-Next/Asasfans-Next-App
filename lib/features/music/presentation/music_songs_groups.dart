@@ -52,17 +52,7 @@ Widget _songGroups(
       selected: track.id == currentId,
       dated: !bySession && query.sort != 'newest' && query.sort != 'oldest',
       note: note,
-      onPlay: () {
-        if (track.id == currentId || item?.hasAudio == false) {
-          unawaited(playMusicList(ref, tracks, index));
-        } else {
-          unawaited(
-            ref
-                .read(musicAudioHandlerProvider)
-                .playCatalog(api, query, start: track.id),
-          );
-        }
-      },
+      onPlay: () => unawaited(playMusicCatalog(ref, query, tracks, index)),
     );
   }
 

@@ -432,7 +432,10 @@ class MusicSongTile extends ConsumerWidget {
         ? (track.singers.isEmpty ? 'A-SOUL' : track.singers)
         : track.title;
     final singers = byWork ? '' : track.singers;
-    final date = dated ? track.dateLabel : '';
+    // A release says so even under a heading that gives the day.
+    final date = (dated || track.isRelease) && track.date != null
+        ? track.dateLine
+        : '';
     final record =
         ref.read(asfmApiProvider).seen(track.id) ??
         (saved ? ref.watch(musicCurrentProvider(track.id)).valueOrNull : null);
@@ -445,7 +448,7 @@ class MusicSongTile extends ConsumerWidget {
         ? musicDuration(track.duration)
         : '';
     final tail = [
-      if (!columns && date.isNotEmpty) date,
+      if (!(columns && dated) && date.isNotEmpty) date,
       if (!columns && !dated && duration.isNotEmpty) duration,
       if (note case final note? when note.isNotEmpty) note,
     ].join(' · ');
@@ -609,7 +612,11 @@ class MusicSongTile extends ConsumerWidget {
                   const SizedBox(width: 16),
                   SizedBox(
                     width: dateColumnWidth,
-                    child: Text(date, maxLines: 1, style: columnStyle),
+                    child: Text(
+                      dated ? track.dateLabel : '',
+                      maxLines: 1,
+                      style: columnStyle,
+                    ),
                   ),
                   SizedBox(
                     width: durationColumnWidth,

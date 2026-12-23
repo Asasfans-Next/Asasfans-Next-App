@@ -134,6 +134,7 @@ void main() {
       genre: null,
       lyricsOnly: false,
       studioOnly: false,
+      sungOnly: false,
     );
     await tester.tap(find.descendant(of: _years, matching: find.text('2020')));
     await tester.pumpAndSettle();

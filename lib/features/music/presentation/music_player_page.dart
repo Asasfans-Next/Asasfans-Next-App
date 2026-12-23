@@ -378,6 +378,8 @@ Future<void> _showSongFacts(
   final sources = current.sources.map((s) => _catalog[s]).nonNulls.join('、');
   final facts = [
     if (version.isNotEmpty) ('版本', version),
+    if (track.dateLabel.isNotEmpty)
+      (track.isRelease ? '发行日期' : '日期', track.dateLabel),
     if (_nonEmpty(current.originalArtist) case final artist?) ('原唱', artist),
     (
       '核验',
@@ -619,7 +621,7 @@ class _PlayerContent extends ConsumerWidget {
     final muted = ref.watch(musicAudioHandlerProvider.select((h) => h.muted));
     final singersLine = [
       if (track.singers.isNotEmpty) track.singers,
-      if (track.dateLabel.isNotEmpty) track.dateLabel,
+      if (track.dateLabel.isNotEmpty) track.dateLine,
       if (track.isLive && versionLabel.isEmpty) 'Live',
     ].join(' · ');
     final metaLine = [

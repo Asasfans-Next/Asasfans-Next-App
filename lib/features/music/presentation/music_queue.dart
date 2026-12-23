@@ -46,7 +46,7 @@ class MusicQueue extends StatelessWidget {
     Widget row(MusicTrack track, int index, {bool reorderable = false}) {
       final subtitle = [
         if (track.singers.isNotEmpty) track.singers,
-        if (track.dateLabel.isNotEmpty) track.dateLabel,
+        if (track.dateLabel.isNotEmpty) track.dateLine,
       ].join(' · ');
       void remove() => unawaited(handler.removeTrack(index));
       return Material(

@@ -146,7 +146,10 @@ class MusicWorkPage extends ConsumerWidget {
                     if (work.chineseTitle case final title?
                         when title != work.title)
                       title,
-                    if (work.members.isNotEmpty) work.members.join('、'),
+                    if (work.members.isNotEmpty)
+                      work.members.join('、')
+                    else if (all.any((song) => song.track.isRelease))
+                      'A-SOUL',
                     if (work.originalArtist case final artist?)
                       '原唱 $artist${confirmed ? '' : '（待确认）'}'
                     else

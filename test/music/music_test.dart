@@ -398,7 +398,11 @@ void main() {
     loads.clear();
     await handler.playTracks(songs);
     expect(handler.index, 0);
+    // The radio passes on what could not be opened from NetEase.
     expect(loads, hasLength(2));
+    expect(streams.resolved.sublist(streams.resolved.length - 2), ['11', '11']);
+    expect(handler.source, MusicSourceKind.studio);
+    await handler.useSource(MusicSourceKind.netease);
     expect(handler.source, MusicSourceKind.netease);
     expect(handler.lyricsTiming, (
       source: 'netease',
@@ -912,6 +916,57 @@ void main() {
       expect(musicVolume(-6), closeTo(.5012, .001));
     },
   );
+
+  test('NetEase without a saved copy is backed by the radio passing it on, '
+      'with its gain and format', () async {
+    final adapter = _Adapter([
+      ResponseBody.fromString(
+        jsonEncode({'gain': -3, 'type': 'm4a'}),
+        200,
+        headers: {
+          'content-type': ['application/json'],
+        },
+      ),
+      ResponseBody.fromString('{}', 404),
+    ]);
+    final dio = Dio()..httpClientAdapter = adapter;
+    addTearDown(dio.close);
+    final repo = MusicStreamRepository(
+      dio,
+      api: AsfmApi(dio, root: Uri.parse('https://fm.test/api/')),
+    );
+    const netease = MusicSource(
+      MusicSourceKind.netease,
+      neteaseId: '12',
+      start: Duration(seconds: 7),
+    );
+    const bilibili = MusicSource(MusicSourceKind.bilibili);
+    Future<List<MusicSource>> order(List<MusicSource> choices) =>
+        repo.playbackSources(
+          'a',
+          choices,
+          MusicSourcePreference.studio,
+          fromReplay: false,
+        );
+    final [direct, relay, last] = await order([netease, bilibili]);
+    expect([direct, last], [netease, bilibili]);
+    expect(relay.relayed, isTrue);
+    expect(relay.start, netease.start);
+    expect(relay.key, netease.key);
+    final stream = await repo.resolveSource(relay);
+    expect(
+      adapter.requests.single.uri,
+      Uri.parse('https://fm.test/api/stream/netease/12'),
+    );
+    expect(
+      stream!.uri,
+      Uri.parse('https://fm.test/api/stream/netease/12/audio'),
+    );
+    expect((stream.gain, stream.type), (-3, 'm4a'));
+    expect(await repo.resolveSource(relay), isNull);
+    const copy = MusicSource(MusicSourceKind.cdn, origin: netease);
+    expect(await order([netease, bilibili, copy]), [netease, copy, bilibili]);
+  });
 
   test(
     'Windows adjusts replay peaks, preserves mute and resets per source',

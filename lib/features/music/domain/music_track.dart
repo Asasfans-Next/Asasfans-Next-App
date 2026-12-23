@@ -45,6 +45,9 @@ class MusicTrack {
   /// generic one; resolved with [musicImageUrl].
   final String? frame;
 
+  /// Whether this is a release from QQ 音乐: [date] is when it came out.
+  bool get isRelease => id.startsWith('qq:');
+
   bool get isLive => status.toLowerCase().contains('live');
   String get singers => members.join('、');
   String get dateLabel => switch (date) {
@@ -52,6 +55,9 @@ class MusicTrack {
       '${date.year}.${date.month.toString().padLeft(2, '0')}.${date.day.toString().padLeft(2, '0')}',
     null => '',
   };
+
+  /// [dateLabel] for a line of its own words, telling a release's date apart.
+  String get dateLine => isRelease ? '发行于 $dateLabel' : dateLabel;
 
   /// What kind of version this is, empty when unknown.
   String get versionLabel => musicVersionLabels[versionType] ?? '';

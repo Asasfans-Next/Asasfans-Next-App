@@ -54,7 +54,7 @@ final _neteasePlaceholder = RegExp(
 String? musicImageUrl({String? cover, String? frame, required double pixels}) {
   if (frame != null) {
     final width = pixels <= 640 ? 640 : 1280;
-    return asfmApiRoot.resolve('frames/$frame-$width.webp').toString();
+    return 'https://dl.len5010.top/fm/frames/$frame-$width.webp';
   }
   if (cover == null) return null;
   var uri = Uri.tryParse(cover.startsWith('//') ? 'https:$cover' : cover);
@@ -697,7 +697,8 @@ class FmLyrics {
 /// [members] is a comma-joined list in [asfmMembers] order, empty for
 /// anyone. [allMembers] requires every listed member. [sort] is newest, oldest,
 /// hot or duration. [graduated] includes songs a member who has left sang
-/// in.
+/// in. [sungOnly] leaves out original recordings, as a member's count of
+/// performances does.
 typedef MusicSongQuery = ({
   String q,
   String scope,
@@ -716,6 +717,7 @@ typedef MusicSongQuery = ({
   bool biliOnly,
   bool lyricsOnly,
   bool studioOnly,
+  bool sungOnly,
 });
 
 const musicSongQuery = (
@@ -736,6 +738,7 @@ const musicSongQuery = (
   genre: null,
   lyricsOnly: false,
   studioOnly: false,
+  sungOnly: false,
 );
 
 /// [sort] is count, latest or title.
@@ -841,6 +844,18 @@ class AsfmApi {
     ),
   );
 
+  /// NetEase song [id] passed on by the radio, which accepts ranges.
+  Uri neteaseAudio(String id) => _root.resolve('stream/netease/$id/audio');
+
+  /// The loudness gain and file format of what [neteaseAudio] serves.
+  Future<({double gain, String type})> neteaseStream(String id) async {
+    final body = _map(await _get('stream/netease/$id'));
+    return (
+      gain: (body['gain'] as num).toDouble(),
+      type: _string(body['type']),
+    );
+  }
+
   Future<FmPage<FmPerformance>> songs(
     MusicSongQuery query, {
     String? cursor,
@@ -896,6 +911,7 @@ class AsfmApi {
     if (query.studioOnly) 'studioOnly': 'true',
     if (query.playableOnly) 'playableOnly': 'true',
     if (query.biliOnly) 'hasBiliOnly': 'true',
+    if (query.sungOnly) 'performancesOnly': 'true',
   };
 
   Map<String, FmSession> _sessions(Object? raw) => _map(

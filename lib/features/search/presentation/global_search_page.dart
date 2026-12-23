@@ -591,6 +591,7 @@ class _SongResults extends ConsumerWidget {
           biliOnly: false,
           lyricsOnly: false,
           studioOnly: false,
+          sungOnly: false,
         ),
       ),
       builder: () {

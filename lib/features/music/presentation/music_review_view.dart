@@ -217,6 +217,7 @@ class _Dashboard extends ConsumerWidget {
           genre: q.genre,
           biliOnly: q.biliOnly,
           studioOnly: q.studioOnly,
+          sungOnly: q.sungOnly,
           year: year?.toString(),
           language: language,
           playableOnly: playable,

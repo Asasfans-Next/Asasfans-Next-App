@@ -644,7 +644,7 @@ class MusicNowPlaying extends StatelessWidget {
         DefaultTextStyle.of(context).style.color ?? theme.colorScheme.onSurface;
     final subtitle = [
       if (track.singers.isNotEmpty) track.singers,
-      if (track.dateLabel.isNotEmpty) track.dateLabel,
+      if (track.dateLabel.isNotEmpty) track.dateLine,
     ].join(' · ');
     return Row(
       children: [

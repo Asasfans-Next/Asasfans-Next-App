@@ -60,11 +60,17 @@ Map<String, Object?> _song(String id, String? date, {bool graduated = false}) =>
       'hasGraduatedMember': graduated,
     };
 
+/// The queries the last [_api] was asked songs by.
+var _asked = <Map<String, String>>[];
+
 AsfmApi _api() {
+  _asked = [];
   final dio = Dio()
     ..interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {
+          final query = options.uri.queryParameters;
+          if (options.uri.pathSegments.first == 'songs') _asked.add(query);
           final data = switch (options.uri.pathSegments) {
             ['works'] when options.uri.queryParameters['cursor'] == 'next' => {
               'items': [
@@ -137,6 +143,24 @@ AsfmApi _api() {
                   'memberLatestPerformanceId': '10',
                 },
               ],
+            },
+            ['songs'] when query['q'] != null => {
+              'items': <Object?>[],
+              'total': 0,
+            },
+            ['songs'] when query['cursor'] == 'next' => {
+              'items': [_song('qq:9', '2026-01-31')],
+              'total': 31,
+            },
+            ['songs'] => {
+              'items': [
+                for (var i = 1; i <= 30; i++) _song('$i', '2026-06-23'),
+              ],
+              'total': 31,
+              'nextCursor': 'next',
+            },
+            ['songs', 'queue'] => {
+              'ids': ['1', '2'],
             },
             ['songs', 'lookup'] => {
               'performances': {
@@ -401,6 +425,43 @@ void main() {
     final queue = container.read(musicAudioHandlerProvider) as _Queue;
     await tester.tap(find.text('播放热门曲目'));
     expect(queue.requested.map((song) => song.id), ['10', '12']);
+  });
+
+  testWidgets('a member\'s 全部演唱 reads on to the end, plays the whole of it '
+      'and is searched by title', (tester) async {
+    final container = await _open(tester, musicMemberPath('乃琳'));
+    final queue = container.read(musicAudioHandlerProvider) as _Queue;
+    await tester.tap(find.text('全部演唱'));
+    await tester.pumpAndSettle();
+    const sung = {
+      'members': '乃琳',
+      'scope': 'title',
+      'performancesOnly': 'true',
+      'sort': 'newest',
+    };
+    expect(_asked.last, {...sung, 'limit': '50'});
+    await tester.tap(find.text('播放全部'));
+    await tester.pumpAndSettle();
+    expect(_asked, contains(equals(sung)));
+    expect(queue.requested.map((song) => song.id), ['1', '2']);
+    // The last page is one release, dated by when it came out.
+    await tester.scrollUntilVisible(
+      find.textContaining('发行于 2026.01.31'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.scrollUntilVisible(
+      find.byType(TextField),
+      -400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(find.byType(TextField), '海芋');
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(_asked.last, {...sung, 'q': '海芋', 'limit': '50'});
+    expect(find.text('没有找到匹配的演唱'), findsOneWidget);
+    await tester.tap(find.text('清除搜索'));
+    await tester.pumpAndSettle();
+    expect(find.text('海芋恋'), findsWidgets);
   });
 
   testWidgets('session id with colon offers its replays without a timeline', (
